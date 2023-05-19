@@ -3,6 +3,9 @@
 enum class PLAYER_ID {
   NEUTRAL_PASSIVE = 15,
   NEUTRAL_AGGRESSIVE = 12,
+  MIN = 1,
+  MAX_NORM = 11,
+  MAX_WITH_NA = 12,
 };
 
 enum class PLAYER_COLOR {
@@ -47,6 +50,17 @@ enum class ALLIANCE_TYPE {
   SHARED_ADVANCED_CONTROL,
   RESCUABLE,
   SHARED_VISION_FORCED,
+};
+
+enum class ALLIANCE_TYPE_BJ {
+  UNALLIED,
+  UNALLIED_VISION,
+  ALLIED,
+  ALLIED_VISION,
+  ALLIED_UNITS,
+  ALLIED_ADVUNITS,
+  NEUTRAL,
+  NEUTRAL_VISION,
 };
 
 enum class DLC_VERSION {
@@ -131,6 +145,15 @@ enum class PLAYER_SLOT_STATE {
   EMPTY,
   PLAYING,
   LEFT,
+};
+
+enum class MAP_CONTROL {
+  USER,
+  COMPUTER,
+  RESCUABLE,
+  NEUTRAL,
+  CREEP,
+  NONE,
 };
 
 enum class GAME_STATE {
@@ -267,8 +290,8 @@ enum class FOG_STATE {
 // Event Id
 
 //===================================================
-// For use with TriggerRegisterGameEvent    
-//===================================================    
+// For use with TriggerRegisterGameEvent
+//===================================================
 enum class EVENT_GAME {
   VICTORY = 0,
   END_LEVEL = 1,
@@ -350,7 +373,7 @@ enum class EVENT_PLAYER_UNIT {
   ISSUED_ORDER = 38,
   ISSUED_POINT_ORDER = 39,
   ISSUED_TARGET_ORDER = 40,
-  ISSUED_UNIT_ORDER = 40,    // for compat
+  ISSUED_UNIT_ORDER = 40, // for compat
 
   SUMMON = 47,
   DROP_ITEM = 48,
@@ -396,8 +419,8 @@ enum class EVENT_UNIT {
 
   STATE_LIMIT = 59,
 
-  // Events which may have a filter for the "other unit"              
-  //                                                                  
+  // Events which may have a filter for the "other unit"
+  //
   ACQUIRED_TARGET = 60,
   TARGET_IN_RANGE = 61,
   ATTACKED = 62,
@@ -410,9 +433,9 @@ enum class EVENT_UNIT {
   UPGRADE_CANCEL = 67,
   UPGRADE_FINISH = 68,
 
-  // Events which involve the specified unit performing               
-  // training of other units                                          
-  //                                                                  
+  // Events which involve the specified unit performing
+  // training of other units
+  //
   TRAIN_START = 69,
   TRAIN_CANCEL = 70,
   TRAIN_FINISH = 71,
@@ -465,7 +488,6 @@ enum class EVENT_DIALOG_BUTTON {
 enum class EVENT_DIALOG {
   CLICK = 91,
 };
-
 
 // Order Ids
 enum class ORDER_ID {
@@ -817,7 +839,7 @@ enum class ORDER_ID {
   whirlwind = 852128,
   windwalk = 852129,
   wispharvest = 852214,
-  
+
   scrollofspeed = 852285,
   cancel = 851976,
   moveslot1 = 852002,
@@ -840,3 +862,38 @@ enum class ORDER_ID {
   instant3 = 851975,
   instant4 = 852019,
 };
+
+struct RGBAColor {
+  uint8_t r, g, b, a;
+};
+
+inline RGBAColor PlayerColor2RGBA(PLAYER_COLOR color) {
+  switch (color) {
+  case PLAYER_COLOR::RED:
+    return {255, 3, 3, 255};
+  case PLAYER_COLOR::BLUE:
+    return {1, 66, 255, 255};
+  case PLAYER_COLOR::CYAN:
+    return {28, 230, 185, 255};
+  case PLAYER_COLOR::PURPLE:
+    return {84, 0, 128, 255};
+  case PLAYER_COLOR::YELLOW:
+    return {255, 255, 0, 255};
+  case PLAYER_COLOR::ORANGE:
+    return {255, 138, 15, 255};
+  case PLAYER_COLOR::GREEN:
+    return {32, 192, 0, 255};
+  case PLAYER_COLOR::PINK:
+    return {230, 90, 175, 255};
+  case PLAYER_COLOR::LIGHT_GRAY:
+    return {150, 150, 150, 255};
+  case PLAYER_COLOR::LIGHT_BLUE:
+    return {126, 191, 241, 255};
+  case PLAYER_COLOR::AQUA:
+    return {16, 98, 70, 255};
+  case PLAYER_COLOR::BROWN:
+    return {78, 42, 4, 255};
+  default:
+    return {255, 255, 255, 255}; // white fallback for passive players
+  }
+}

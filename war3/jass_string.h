@@ -1,9 +1,13 @@
 #pragma once
 #include "../pch.h"
-#include <ranges>
-#include <algorithm>
 
 #include "game_end_event.h"
+#include "jass_vm.h"
+
+#include <ranges>
+#include <algorithm>
+#include <format>
+
 
 template<typename T>
 concept simple_string = std::is_convertible_v<T, const char*> || std::is_same_v<std::remove_cvref_t<T>, std::string>;
@@ -44,7 +48,9 @@ inline HString CreateJassString(const T& arg) {
   return g_string_cache[arg] = ptr2;
 }
 
-inline const char* UnpackJassString(const HString& str) {
+inline const char* UnpackJassString(int str_id) {
+  const int offset = g_gameVersion > GameVersion::V120E ? 4 : 0;
+  HString str = MemPtr(MemRead(MemRead(GetCurrentVM() + 0x2870 + offset) + 0x8) + 16 * str_id).handle;
   MemPtr p = str, ptr2 = p.address + 0x8;
   assert(ptr2.address && "Invalid address when accessing JassString handle for the second offset.");
   MemPtr ptr1 = MemRead(ptr2) + 0x1C;
@@ -62,4 +68,20 @@ inline void DestroyJassString(const HString& str) {
 
   delete static_cast<size_t*>(ptr1.pointer);
   delete static_cast<size_t*>(ptr2.pointer);
+}
+
+inline std::string War3ColorString(const std::string &origin, const std::string &color) {
+  return "|c" + color + origin + "|r";
+}
+
+inline std::string War3ColorString(const std::string &origin, int r, int g, int b, int a = 255) {
+  return War3ColorString(origin, std::format("{:02x}{:02x}{:02x}{:02x}", a, r, g, b));
+}
+
+inline std::string War3ColorString(const std::string &origin, RGBAColor const &color) {
+  return War3ColorString(origin, color.r, color.g, color.b, color.a);
+}
+
+inline std::string War3ColorString(const std::string &origin, PLAYER_COLOR const &color) {
+  return War3ColorString(origin, PlayerColor2RGBA(color));
 }

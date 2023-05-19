@@ -1,4 +1,5 @@
 #include "../pch.h"
+
 #include "jass_vm.h"
 
 MemPtr GetGInsFunc() {

@@ -29,7 +29,7 @@ void KeyboardManager::Unregister(hotkey_t hotkey)
   hotkeys.erase(hotkey);
 }
 
-inline bool IsKeyDown(int code) {
+bool KeyboardManager::IsKeyDown(int code) {
   return GetAsyncKeyState(code) & (1u << 31);
 }
 
@@ -45,6 +45,7 @@ void KeyboardManager::Check(int noRespTimeInMs)
       && (!hotkey.shift || IsKeyDown(VK_SHIFT)))
     {
       hotkey.handler();
+      hotkey.last_tick = curTick;
     }
   }
 }

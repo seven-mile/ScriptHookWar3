@@ -137,6 +137,7 @@ BOOL APIENTRY DllMain(
     {
       wchar_t fileName[MAX_PATH]{};
       ::GetModuleFileName(::GetModuleHandle(NULL), fileName, MAX_PATH);
+      CharLowerBuff(fileName, MAX_PATH);
       if (!std::wstring(fileName).ends_with(L"war3.exe")) {
         // not war3.exe, maybe worldedit, stop injecting
         return FALSE;

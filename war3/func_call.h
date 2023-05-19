@@ -73,7 +73,7 @@ R CallFn(const std::string& func_name, T... args) {
   // deal with return unmarshalling
   if constexpr (!std::is_void_v<R>) {
     if constexpr (simple_string<R>) {
-      return UnpackJassString(retVal.handle);
+      return UnpackJassString(retVal.address);
     } else if constexpr (std::is_floating_point_v<R>) {
       return static_cast<R>(MemRead<float>(&retVal));
     } else if constexpr (std::is_convertible_v<R, int> || std::is_enum_v<R>) {

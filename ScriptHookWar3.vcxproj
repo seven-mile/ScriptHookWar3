@@ -45,7 +45,7 @@
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <LinkIncremental>true</LinkIncremental>
-    <TargetExt>.mix</TargetExt>
+    <TargetExt>.asi</TargetExt>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
     <LinkIncremental>false</LinkIncremental>
@@ -67,7 +67,7 @@
       <ConformanceMode>true</ConformanceMode>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
-      <LanguageStandard>stdcpplatest</LanguageStandard>
+      <LanguageStandard>stdcpp20</LanguageStandard>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
       <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
     </ClCompile>
@@ -77,10 +77,8 @@
       <EnableUAC>false</EnableUAC>
     </Link>
     <PostBuildEvent>
-      <Command>del /Q "D:\GeneralResearch\Warcraft III Classic\$(TargetFileName)"
-xcopy "$(TargetPath)" "D:\GeneralResearch\Warcraft III Classic"
-del /Q "D:\GeneralResearch\Warcraft III Frozen Throne\$(TargetFileName)"
-xcopy "$(TargetPath)" "D:\GeneralResearch\Warcraft III Frozen Throne"</Command>
+      <Command>xcopy "$(TargetPath)" "D:\Local\General\Warcraft III Classic" /Y
+xcopy "$(TargetPath)" "D:\Local\General\Warcraft III Frozen Throne" /Y</Command>
     </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
@@ -93,7 +91,7 @@ xcopy "$(TargetPath)" "D:\GeneralResearch\Warcraft III Frozen Throne"</Command>
       <ConformanceMode>true</ConformanceMode>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
-      <LanguageStandard>stdcpplatest</LanguageStandard>
+      <LanguageStandard>stdcpp20</LanguageStandard>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
     </ClCompile>
@@ -105,10 +103,8 @@ xcopy "$(TargetPath)" "D:\GeneralResearch\Warcraft III Frozen Throne"</Command>
       <EnableUAC>false</EnableUAC>
     </Link>
     <PostBuildEvent>
-      <Command>del /Q "D:\GeneralResearch\Warcraft III Classic\$(TargetFileName)"
-xcopy "$(TargetPath)" "D:\GeneralResearch\Warcraft III Classic"
-del /Q "D:\GeneralResearch\Warcraft III Frozen Throne\$(TargetFileName)"
-xcopy "$(TargetPath)" "D:\GeneralResearch\Warcraft III Frozen Throne"</Command>
+      <Command>xcopy "$(TargetPath)" "D:\Local\General\Warcraft III Classic" /Y
+xcopy "$(TargetPath)" "D:\Local\General\Warcraft III Frozen Throne" /Y</Command>
     </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemGroup>
@@ -142,6 +138,7 @@ xcopy "$(TargetPath)" "D:\GeneralResearch\Warcraft III Frozen Throne"</Command>
     <ClCompile Include="keyboard_manager.cpp" />
     <ClCompile Include="war3\game_end_event.cpp">
       <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">../pch.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">../pch.h</PrecompiledHeaderFile>
     </ClCompile>
     <ClCompile Include="war3\jass_vm.cpp">
       <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">../pch.h</PrecompiledHeaderFile>
