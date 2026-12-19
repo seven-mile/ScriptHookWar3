@@ -1,0 +1,2 @@
+# Deliberately versioned for reproducible read-only static research.
+capstone==5.0.8

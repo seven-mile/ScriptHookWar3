@@ -41,6 +41,8 @@ Release/
 .vs/
 .vscode/
 artifacts/
+__pycache__/
+*.pyc
 # *.sln
 # *.vcxproj
 *.vcxproj.filters
