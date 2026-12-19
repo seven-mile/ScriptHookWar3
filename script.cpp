@@ -340,7 +340,7 @@ void ScriptInit(void) {
     }
 
     pMainMenu->Display();
-  }, VK_F6);
+  }, VK_F7);
 
 }
 
