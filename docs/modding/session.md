@@ -1,6 +1,6 @@
 # 行为、计时器与存档
 
-[教程首页](README.md) · [完整计数器](../../examples/counter/main.lua)
+[教程首页](README.md) · [完整计数器](../../examples/counter/main.lua) · [API 参考](../api/lua-runtime.md)
 
 ## 写一个 main.lua
 

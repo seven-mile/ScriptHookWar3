@@ -61,6 +61,14 @@ struct ObjectLayout {
   bool byteResult() const { return reader == ReaderAbi::StackBool; }
 };
 
+enum class PlayerApi { Manager, Fastcall, Stack };
+struct SelectionLayout {
+  PlayerApi playerApi;
+  size_t playerCall, resolvePlayer, selection;
+  size_t handleCall, toHandle;
+  size_t managerCall{}, manager{}, game{};
+};
+
 struct GameBuild {
   EngineImage image;
   DWORD timestamp, imageSize;
@@ -72,6 +80,7 @@ struct GameBuild {
   size_t internString, stringSite; // VM member and its call or tail jump
   bool hasTables;
   UnitLayout units;
+  SelectionLayout selection;
   ObjectLayout objects;
   std::string_view framePrefix;
   size_t frameHandler;
