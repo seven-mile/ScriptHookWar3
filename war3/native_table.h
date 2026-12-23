@@ -16,19 +16,21 @@ function_name1 [function_names...] ( [argument_type_list] ) return_type ;
 (align 4 bytes using spaces)
 */
 
-struct JassFnRegNode {
-  LPVOID vtable;
-  UINT32 hash_, unused2, unused3, unused4;
-  _Maybenull_ JassFnRegNode* nxtNode;
-  char* fnName;
-  PROC fnAddr;
-  UINT32 argCount;
-  char* protoStr;
-  UINT32 argNameArrCount, argNameArrNonNullCount;
-  _Maybenull_  char** fnArgNames; // c_str array
-  UINT32 unused5, retType;
+// A borrowed view of the common fields. No assumption about node header or tail.
+struct NativeView {
+  const char* fnName{};
+  PROC* target{};
+  UINT32 argCount{};
+  const char* protoStr{};
+  PROC address() const { return target ? *target : nullptr; }
+  explicit operator bool() const { return address() && fnName && protoStr; }
 };
 
-static_assert(sizeof(JassFnRegNode) == 60);
+inline NativeView NativeAt(size_t node, const JassLayout& layout) {
+  if (!node) return {};
+  const auto p = node + layout.nativeName;
+  return {MemRead<const char*>(p), reinterpret_cast<PROC*>(p + sizeof(size_t)),
+          MemRead<UINT32>(p + 2 * sizeof(size_t)), MemRead<const char*>(p + 3 * sizeof(size_t))};
+}
 
-extern JassFnRegNode* GetNativeFuncNode(const char* name);
+NativeView GetNativeFuncNode(const char* name);

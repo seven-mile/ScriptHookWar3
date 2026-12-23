@@ -1,160 +1,32 @@
 # ScriptHookWar3
 
-### Install
+在单机 Warcraft III 的普通 JASS 地图上运行本地 Lua Mod。包可以在载图时修改单位与技能，进入游戏后用 JASS native 操作世界，并在读档时恢复具名动作和整数状态。无需改写原地图。
 
-This is an **ASI Plugin**! You need to install an ASI Loader first, and put the output `ScriptHookWar3.asi` in a proper directory to load it.
+[写第一个 Mod](docs/modding/README.md) · [六客户端能力](docs/modding/clients.md) · [框架设计](docs/design/README.md) · [验证方法](tests/README.md) · [离线 ABI 工具](tools/README.md)
 
-### Usage
+## 构建
 
-#### Use NativeTrainer Directly
+使用 Windows、Visual Studio 2022 或更新版本、MSVC C++ 工具、Windows SDK，以及已启用 MSBuild 集成的 vcpkg。项目默认 v143，其他工具集可传入对应的 PlatformToolset。依赖由 [vcpkg.json](vcpkg.json) 声明，两个目标均使用静态 triplet。
 
-I've implemented a NativeTrainer, which is similar to HKE script.
+在 Developer PowerShell 中运行
 
-To open trainer main menu, just press F5. And you can easily understand how to enable features in it.
-
-To make a building that you are constructing complete right now, press arrow left key (<-).
-
-That's all, enjoy!
-
-#### Calling Jass Native Functions
-
-With the C++ template, ScriptHookWar3 provides a graceful way to call native jass functions:
-
-```cpp
-const int PLAYERID_LOCAL = 0;
-auto ply = CallFn<JassPlayer>("Player", PLAYERID_LOCAL);
-auto grp = CallFn<JassGroup>("CreateGroup");
-CallFn<void>("GroupEnumUnitsSelected", grp, ply, false);
-auto unit = CallFn<JassUnit>("FirstOfGroup", grp);
-const int UNIT_TYPE_HERO = 0;
-if (CallFn<bool>("IsUnitType", unit, UNIT_TYPE_HERO)) {
-  CallFn<void>("AddHeroXP", unit, 1000, true);
-
-  CallFn<void>(
-    "DisplayTimedTextToPlayer",
-    CallFn<JassPlayer>("Player", 0),
-    0.0f,
-    0.0f,
-    10.0f,
-    "ScriptHookWar3: Added!"
-  );
-} else {
-  CallFn<void>(
-    "DisplayTimedTextToPlayer",
-    CallFn<JassPlayer>("Player", 0),
-    0.0f,
-    0.0f,
-    10.0f,
-    "ScriptHookWar3: The selected unit is not hero."
-  );
-}
-
-
+```powershell
+msbuild ScriptHookWar3.sln /p:Configuration=Release /p:Platform=x86
+msbuild ScriptHookWar3.sln /p:Configuration=Release /p:Platform=x64
 ```
 
-#### Function Callback
+| 产物 | 已验证客户端 |
+|---|---|
+| `Release/ScriptHookWar3.asi` | 1.20e、1.24e、1.27a、1.29.2、1.31.1 x86 |
+| `x64/Release/ScriptHookWar3.asi` | 1.31.1 x64 |
 
-1.28 update: **C++ Callback is supported!**
+## 安装与确认
 
-```cpp
-auto trg = CallFn<JassTrigger>("CreateTrigger");
-auto act = CallFn<JassTriggerAction>("TriggerAddAction", trg, []() {
-  DebugOutput("ScriptHookWar3: Action triggered!");
-});
-CallFn<JassEvent>("TriggerRegisterPlayerChatEvent", trg, ply, "war", true);
-```
+1. 使用独立的单机副本，备份存档。把对应位宽的一份 ASI 放进启动宿主的插件目录。早期版本要求 Game.dll 已经映射，1.29 在游戏主程序旁加载。插件识别引擎时不依赖 EXE 文件名，游戏和启动宿主可能另有命名要求。1.31 需要已有的兼容启动宿主，项目不分发宿主或游戏文件。
+2. 在 ASI 旁创建 `mods`，将 [counter](examples/counter) 整个目录复制进去。检查 `mods/counter/mod.toml` 和 `mods/counter/main.lua` 都存在。首次安装包后重启客户端。
+3. 启动前可把环境变量 `SHW3_SESSION_LOG` 设为新日志文件的绝对路径，父目录需存在。进入普通单机地图，观察 counter 的输出。调试输出也可用 Windows 调试查看器读取。
+4. 试试[平衡包](examples/balance)、[黄金英雄](examples/golden)或[三个协作包](examples/packages)。一次只安装一套示例，避免重复 ID。修改脚本后重新载图验证。
 
-Yes, just pass lambda and it will work!
+只运行可信来源的包。Lua VM 隔离不构成安全沙箱，错误的 native 调用可能使游戏退出。使用新测试档，读档时保留同一客户端、插件和包集合。包版本和状态 schema 不能自动迁移存档。
 
-Oh, you don't need callback arguments, since you already have lambda capturing.
-
-#### C++ OOP Wrapper
-
-I wrote some class wrapper for Jass objects, so that you can use
-
-```cpp
-auto ply = JassPlayer::LocalPlayer();
-if (JassHero hero = ply.GetSelectedUnits().FirstUnit()) {
-  hero.SetMoveSpeed(2 * hero.GetMoveSpeed());
-} else {
-  DebugOutput("oops, it is NOT a HERO.");
-}
-```
-
-#### Menu Creator API
-
-It's an extremely powerful shortcut for game menu creation.
-
-The so-called menu is based on game-native dialog and supports ordinary action buttons, switch buttons and navigation between menus.
-
-For example, to create a menu structure like:
-
-```
-Resource
--- Add Money
--- Add Lumber
-
-Selected Unit
--- Scale up / Scale down (change its text and behavior after clicked)
-```
-
-We can simply write
-
-```cpp
-// define your menus
-static ScriptMenu mainMenu, resMenu, unitMenu;
-
-// define main menu layout, there're two submenus
-mainMenu.AddSubMenuButton("Resource", resMenu);
-mainMenu.AddSubMenuButton("Selected Unit", unitMenu);
-// this button exit the menu
-mainMenu.AddActionButton("Exit Menu", [](){});
-
-// define two action buttons
-resMenu.AddActionButton("Add Money", []() {
-    // It's simple, right? I love it.
-    auto ply = JassPlayer::LocalPlayer();
-    ply.SetState(PLAYER_STATE::RESOURCE_GOLD,
-        ply.GetState(PLAYER_STATE::RESOURCE_GOLD) + 9999);
-});
-resMenu.AddActionButton("Add Lumber", []() {
-    auto ply = JassPlayer::LocalPlayer();
-    ply.SetState(PLAYER_STATE::RESOURCE_LUMBER,
-        ply.GetState(PLAYER_STATE::RESOURCE_LUMBER) + 9999);
-});
-// this button return to the previous level
-resMenu.AddSubMenuButton("Return", mainMenu);
-resMenu.AddActionButton("Exit Menu", [](){});
-
-unitMenu.AddSwitchButton("Scale Down", "Scale Up",
-[]() {
-    auto unit = JassPlayer::LocalPlayer().GetSelectedUnits().FirstUnit();
-    unit.SetScale(1.0);
-},
-[]() {
-    auto unit = JassPlayer::LocalPlayer().GetSelectedUnits().FirstUnit();
-    unit.SetScale(2.0);
-});
-unitMenu.AddSubMenuButton("Return", mainMenu);
-unitMenu.AddActionButton("Exit Menu", []() {});
-```
-
-### Game Version
-
-We only support 1.20e by now. But it's easy to adapt other versions if you just need `CallFn<RetTy>`(2 offsets to find: the timer code and the native function pool). The native function pool structure turns into a BST for 1.3+, which needs some extra efforts.
-
-Anyway, I'm focusing on exploring more features rather than support more versions stably. Higher versions will come, but not now I think.
-
-### Coming Refactor
-
-I will refactor the code recently. The structure is kind of confusing, and performance optimization is also needed.
-
-2.7 update: I will probably update this project to C++ 20 Module architecture ;)
-
-### Todo
-
-Now I'm working on providing **C++ function callback binding**. Then you can pass C++ function pointer to a function taking `code`-typed arguments, like `TriggerAddAction`, which provides important event system!
-
-After that, I'm considering write a wrapper for `Dialog`. And maybe OOP wrapper for more jass types, if I'd love to.
-
-1.28 update: They are close to a finish. Now I will try to build a NativeTrainer, which providing similar interface to HKE script inject. But this time the injection happens at runtime and we don't need to modify the map.
+本里程碑只承诺载图时应用物编。运行中重建、Inspector、旧 C++ 菜单、散装 Lua 入口和完整热重载均不随本版提供。

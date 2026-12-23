@@ -3,87 +3,124 @@
 #include "native_table.h"
 #include "jass_string.h"
 #include "func_callback.h"
+#include <bit>
+#include <array>
+#include <cstring>
 
-template<typename T>
-concept callable_object = requires(T func) { { func() } -> std::same_as<void>; };
+// Classic native calls use one pointer-sized argument slot followed by the
+// native name. Reals are indirect on input and returned as bits in EAX.
+struct NativeArg {
+  JassStringArg string;
+  float real;
 
-inline void CollectArgs(LPVOID* stackBin, std::vector<std::function<void()>>& deleterBin) {  }
-
-template<typename U, typename... T>
-inline void CollectArgs(LPVOID* stackBin, std::vector<std::function<void()>>& deleterBin, const U& carg, T... rargs) {
-  CollectArgs(stackBin + 1, deleterBin, rargs...);
-  if constexpr (simple_string<U>) {
-    MemPtr jstr = CreateJassString(carg);
-    *stackBin = jstr.pointer;
-    deleterBin.push_back([str = jstr.handle]() {
-      DestroyJassString(str);
-    });
-  } else if constexpr (callable_object<U>) {
-    MemPtr obj = CreateJassCallback(carg);
-    *stackBin = obj.pointer;
-    // we cannot destroy it after pushing arguments!
-  } else if constexpr (std::is_floating_point_v<U>) {
-    auto parg = new float{ static_cast<float>(carg) };
-    *stackBin = parg;
-    deleterBin.push_back([parg]() { delete parg; });
-  } else if constexpr (std::is_convertible_v<U, INT32> || std::is_enum_v<U>) {
-    *stackBin = reinterpret_cast<LPVOID>(static_cast<INT32>(carg));
-  } else if constexpr (std::is_convertible_v<U, UINT32>) {
-    *stackBin = reinterpret_cast<LPVOID>(static_cast<UINT32>(carg));
-  } else if constexpr (std::is_same_v<U, HObject>) {
-    *stackBin = *reinterpret_cast<LPVOID*>(const_cast<U*>(&carg));
-  } else {
-    static_assert_no_match("Invalid arg type provided for CallFn! Check type U:");
+  size_t Real(float value) {
+    real = value;
+    return reinterpret_cast<size_t>(&real);
   }
+
+  template<class T> size_t Pack(const T& value) {
+    // nullptr also converts to const char*. A null handle must stay a zero word.
+    if constexpr (std::is_null_pointer_v<T>) return 0;
+    else if constexpr (std::is_same_v<T, std::string>) return string.Bind(value.c_str());
+    else if constexpr (simple_string<T>) return string.Bind(value);
+    else if constexpr (std::is_floating_point_v<T>) return Real(static_cast<float>(value));
+    else if constexpr (std::is_same_v<T, HObject>) return reinterpret_cast<size_t>(value);
+    else if constexpr (std::is_invocable_v<T>) return reinterpret_cast<size_t>(CreateJassCallback(value));
+    else return static_cast<size_t>(value);
+  }
+};
+
+#ifdef _M_X64
+// All visible JASS arguments are integer/pointer-class, including R (float*).
+// Generate fixed arities so MSVC supplies shadow space and stack alignment.
+template<size_t... I>
+inline uint32_t InvokeWords(PROC target, const size_t* words, std::index_sequence<I...>) {
+  using Fn = uint32_t(*)(decltype((void)I, size_t{})...);
+  return reinterpret_cast<Fn>(target)(words[I]...);
+}
+
+template<size_t... N>
+constexpr auto WordCalls(std::index_sequence<N...>) {
+  using Thunk = uint32_t(*)(PROC, const size_t*);
+  return std::array<Thunk, sizeof...(N)>{+[](PROC target, const size_t* words) {
+    return InvokeWords(target, words, std::make_index_sequence<N>{});
+  }...};
+}
+inline uint32_t InvokeNative(PROC target, const size_t* words, size_t count) {
+  static constexpr auto calls = WordCalls(std::make_index_sequence<66>{});
+  return count < calls.size() ? calls[count](target, words) : 0;
+}
+#else
+__declspec(noinline) inline size_t InvokeNative(PROC target, const size_t* words, size_t count) {
+  size_t result;
+  const size_t bytes = count * sizeof(size_t);
+  __asm {
+    mov ecx, count
+    mov edx, words
+  push_word:
+    dec ecx
+    push dword ptr [edx + ecx * 4]
+    test ecx, ecx
+    jnz push_word
+    call target
+    add esp, bytes
+    mov result, eax
+  }
+  return result;
+}
+
+#endif
+
+// Only a native S return needs the producing VM. Keep the observation scoped
+// to that invocation, including when a native re-enters another mod.
+struct StringResult {
+  inline static thread_local StringResult* current{};
+  StringResult* outer{};
+  size_t index{}, vm{};
+  static void Record(size_t id, size_t owner) {
+    if (current) {
+      current->index = id;
+      current->vm = owner;
+    }
+  }
+  const char* Call(PROC fn, const size_t* args, size_t count) {
+    index = vm = 0;
+    outer = current;
+    current = this;
+    const auto result = InvokeNative(fn, args, count);
+    current = outer;
+    return result && result == index ? ReadJassString(vm, result) : nullptr;
+  }
+};
+
+inline bool NativeBool(size_t word) {
+  return g_build->jass.byteBoolean ? (word & 0xff) != 0 : word != 0;
 }
 
 template<typename R, typename... T>
-R CallFn(const std::string& func_name, T... args) {
-  constexpr int argSize = sizeof...(T);
-  LPVOID stackBin[argSize + 1];
-  std::vector<std::function<void()>> deleterBin;
-
-  CollectArgs(stackBin, deleterBin, args...);
-  // the last arg: func name
-  *std::rbegin(stackBin) = const_cast<char*>(func_name.c_str());
-
-  // call
-  auto fnPtr = reinterpret_cast<LPVOID>(GetNativeFuncNode(func_name.c_str())->fnAddr);
-  assert(fnPtr && "Cannot find specified jass function!");
-
-  MemPtr argsPtr = nullptr;
-  MemPtr retVal = nullptr;
-  constexpr int allocaSize = sizeof stackBin;
-  __asm {
-    sub esp, allocaSize
-    mov argsPtr, esp
+R CallFn(const std::string& name, const T&... args) {
+  const auto node = GetNativeFuncNode(name.c_str());
+  if (!node || node.argCount != sizeof...(T) || std::string_view(node.protoStr).starts_with("(U")) {
+    OutputDebugStringA(("ScriptHookWar3: missing native or wrong arity " + name + "\n").c_str());
+    return R{};
   }
-  memcpy(argsPtr, stackBin, sizeof stackBin);
-  __asm {
-    call fnPtr
-    mov retVal, eax
-    add esp, allocaSize
-  }
-
-  // delete
-  for (auto&& del : deleterBin) {
-    del();
-  }
-
-  // deal with return unmarshalling
-  if constexpr (!std::is_void_v<R>) {
-    if constexpr (simple_string<R>) {
-      return UnpackJassString(retVal.handle);
-    } else if constexpr (std::is_floating_point_v<R>) {
-      return static_cast<R>(MemRead<float>(&retVal));
-    } else if constexpr (std::is_convertible_v<R, int> || std::is_enum_v<R>) {
-      return (R)retVal.address;
-    } else if constexpr (std::is_same_v<R, HObject>) {
-      return retVal.handle;
-    } else {
-      []() {
-        static_assert_no_match("Invalid return type provided for CallFn! Check type R:");
-      }();
+  NativeArg storage[sizeof...(T) + 1];
+  size_t i = 0;
+  const size_t words[] = {storage[i++].Pack(args)..., reinterpret_cast<size_t>(name.c_str())};
+  if constexpr (simple_string<R>) {
+    const auto text = StringResult{}.Call(node.address(), words, std::size(words));
+    if constexpr (std::is_same_v<R, std::string>) return text ? text : "";
+    else return text;
+  } else {
+    auto result = InvokeNative(node.address(), words, std::size(words));
+    if constexpr (std::is_floating_point_v<R>) return std::bit_cast<float>(result);
+    else if constexpr (std::is_same_v<R, HObject>) return reinterpret_cast<HObject>(static_cast<size_t>(result));
+    else if constexpr (!std::is_void_v<R>) {
+      if (g_build->jass.byteBoolean) {
+        const auto end = std::strchr(node.protoStr, ')');
+        if (end && end[1] == 'B') result = NativeBool(result);
+      }
+      return static_cast<R>(result);
     }
   }
 }

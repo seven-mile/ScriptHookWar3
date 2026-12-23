@@ -1,52 +1,62 @@
 #include "../pch.h"
 #include "jass_vm.h"
 
-MemPtr GetGInsFunc() {
-  // GetInstance is useful for accessing internal resources
-  // war3.exe#497 for 1.20e
-  // 1.20e : Game.dll + AE5C
-  // 1.24e : Game.dll + 4C3FD0
-  if (g_gameVersion == GameVersion::V120E) {
-    return GetProcAddress(::GetModuleHandle(nullptr), MAKEINTRESOURCEA(497));
-  } else if (g_gameVersion == GameVersion::V124E) {
-    return MemPtr(::GetModuleHandle(L"Game.dll")).address + 0x4C3FD0;
-  } else {
-    assert(false && "Invalid Game Version!");
-    return nullptr;
+inline size_t GetInstance(int index) {
+  static const auto func = g_engineBase + g_build->getInstance;
+  if (g_build->stackGlobals)
+    return reinterpret_cast<size_t(__cdecl*)(int)>(func)(index);
+  return reinterpret_cast<size_t(__fastcall*)(int)>(func)(index);
+}
+
+bool HasScriptVM() {
+  const auto manager = GetInstance(5);
+  if (!manager) return false;
+  const auto count = MemRead<uint32_t>(manager + g_build->vmCount);
+  const auto slots = MemRead(manager + g_build->vmCount + sizeof(size_t));
+  if (!slots) return false;
+  for (size_t i = 0; i < count; ++i) {
+    const auto vm = MemRead(slots + sizeof(size_t) * i);
+    if (vm && MemRead(vm + g_build->vmCode) && MemRead(vm + g_build->vmSymbols) &&
+        MemRead(vm + g_build->jass.pool))
+      return true;
   }
+  return false;
 }
 
-inline size_t GetInstance(int index)
-{
-  static auto func = GetGInsFunc();
-  return reinterpret_cast<size_t(__fastcall*)(int)>(func.address)(index);
+reverse_table* GetSymbolTable(size_t vm) {
+  const auto table = vm ? MemRead(vm + g_build->vmSymbols) : 0;
+  return table ? reinterpret_cast<reverse_table*>(MemRead(table + 2 * sizeof(size_t))) : nullptr;
 }
 
-size_t GetCurrentVM(int index)
-{
-  return MemRead(MemRead(GetInstance(5) + 0x90) + 0x4 * index);
+size_t FindSymbol(size_t vm, const char* name) {
+  auto* symbols = GetSymbolTable(vm);
+  size_t index = 0;
+  if (symbols && g_build->jass.indexedSymbols) {
+    auto table = reinterpret_cast<size_t>(symbols);
+    for (size_t i = 1; i < MemRead<uint32_t>(table); ++i) {
+      auto entry = MemRead(MemRead(table + sizeof(size_t)) + sizeof(size_t) * i);
+      auto key = entry ? MemRead<const char*>(entry + 5 * sizeof(size_t)) : nullptr;
+      if (key && !strcmp(key, name)) {
+        index = i;
+        break;
+      }
+    }
+  } else if (auto* symbol = symbols ? symbols->find(name) : nullptr)
+    index = symbol->value;
+  return index;
 }
 
-size_t GetCurrentCodeTable()
-{
-  const int offset = g_gameVersion > GameVersion::V120E ? 4 : 0;
-  // 0x2884 for 1.20e, 0x2888 for higher
-  return MemRead(GetCurrentVM() + 0x2884 + offset);;
-}
-
-size_t GetCurrentCodeRelativeAddr()
-{
-  return MemRead(GetCurrentCodeTable() + 0x8);
-}
-
-reverse_table* GetSymbolTable()
-{
-  const int offset = g_gameVersion > GameVersion::V120E ? 4 : 0;
-  return reinterpret_cast<reverse_table*>
-    (MemRead(MemRead(GetCurrentVM() + 0x2854 + offset) + 0x8));
-}
-
-table<>* GetNativeFuncTable()
-{
-  return reinterpret_cast<table<>*>(GetInstance(5) + 0x18);
+// Hidden U comes from the executing VM, which can be a child of the
+// registration VM. The wait operation uses the same manager stack.
+size_t RunningScriptInstance() {
+  const auto& j = g_build->jass;
+  if (!j.scriptInstance) return 0;
+  const auto manager = GetInstance(5);
+  if (!manager) return 0;
+  const auto depth = MemRead<uint32_t>(manager + 5 * sizeof(size_t));
+  const auto stack = MemRead(manager + 2 * sizeof(size_t));
+  if (!depth || !stack) return 0;
+  const auto vm = MemRead(stack + (depth - 1) * sizeof(size_t));
+  const auto instance = vm ? MemRead(vm + j.scriptInstance) : 0;
+  return instance && MemRead(instance) == g_engineBase + j.scriptVtable ? instance : 0;
 }

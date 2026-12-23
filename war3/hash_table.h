@@ -28,7 +28,7 @@ struct node
 	node* prev_;
 	node_2* lft_;
 	node* rht_;
-	uint32_t    key;
+	uintptr_t   key;
 
 	bool is_vaild() const
 	{

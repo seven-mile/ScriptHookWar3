@@ -1,0 +1,6 @@
+id = "audit"
+version = "1.0.0"
+
+[requires]
+balance = "1.0.0"
+frontier = "*"

@@ -51,7 +51,7 @@ inline uint32_t string_hash_ex(const char* str, size_t size, uint32_t prev)
 		} while (--step != 0);
 	}
 
-	C = C + size;
+	C += static_cast<uint32_t>(size);
 
 	switch (len)
 	{

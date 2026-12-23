@@ -48,3 +48,7 @@ Release/
 # Resource File
 *.rc
 resource.h
+
+# Manifest-mode dependencies and offline tool caches
+/vcpkg_installed/
+__pycache__/

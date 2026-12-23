@@ -1,0 +1,5 @@
+id = "armory"
+version = "1.1.0"
+
+[requires]
+frontier = ">=1.0.0"

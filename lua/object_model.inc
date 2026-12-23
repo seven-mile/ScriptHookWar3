@@ -1,0 +1,213 @@
+R"LUA(
+-- Descriptors are private to this VM. Public catalog queries return copies.
+local families = {units="Unit", abilities="Ability", buffs="AbilityBuff",
+                  upgrades="Upgrade", destructables="Destructable", doodads="Doodad"}
+local catalog, schema = {}, {}
+local refs = {units=0, abilities=1}
+
+local function copy(t)
+    local result = {}
+    for k,v in pairs(t) do result[k]=v end
+    return result
+end
+local function load(family)
+    if catalog[family] then return catalog[family] end
+    local rows = assert(call("schema",family), "missing catalog "..family)
+    local names, ids, columns = {}, {}, {}
+    for id,m in pairs(rows) do
+        ids[#ids+1]=id
+        m.levelled=(tonumber(m["repeat"]) or 0)>0
+        m.column=tonumber(m.data) or 0
+        if m.field and (family~="Unit" or m.useitem~="1" or m.useunit=="1" or m.usehero=="1" or m.usebuilding=="1") then
+            local key=m.field:lower()
+            if family=="Ability" and m.column>0 and m.column<=26 then
+                local name=key..string.char(96+m.column)
+                columns[name]=columns[name] or {}
+                table.insert(columns[name],id)
+            end
+            if names[key]==nil then names[key]=id else names[key]=false end
+        end
+    end
+    table.sort(ids)
+    catalog[family]={rows=rows, names=names, ids=ids, columns=columns}
+    return catalog[family]
+end
+for key,family in pairs(families) do
+    schema[key]={
+        fields=function()
+            local t,result=load(family),{}
+            for i,id in ipairs(t.ids) do result[i]=copy(t.rows[id]) end
+            return result
+        end,
+        field=function(_,id)
+            local row=load(family).rows[id]
+            if row then return copy(row) end
+        end
+    }
+end
+
+-- Domain names deliberately kept separate from the WE storage vocabulary.
+local unitAliases={
+    life={max="uhpm"}, abilities="uabi", hero_abilities="uhab",
+    strength={base="ustr",growth="ustp"}, agility={base="uagi",growth="uagp"},
+    intelligence={base="uint",growth="uinp"}, model="umdl",
+    attacks={{base_damage="ua1b",dice="ua1d",sides="ua1s",cooldown="ua1c"},
+             {base_damage="ua2b",dice="ua2d",sides="ua2s",cooldown="ua2c"}}
+}
+local spellAliases={cast_range="aran",cooldown="acdn",mana_cost="amcs",level_count="alev"}
+local cache={[0]={},[1]={}}
+local state={}
+local object
+local function encode(kind,v)
+    local target=state[v]
+    assert(target and target.kind==kind and target.root==v,"wrong reference target")
+    return target.id
+end
+local function listView(m,read,write)
+    local function ids()
+        local t={}
+        for id in (read() or ""):gmatch("[^,]+") do
+            if id~="_" and id~="-" then t[#t+1]=id end
+        end
+        return t
+    end
+    local methods={}
+    function methods:append(v)
+        local t=ids()
+        t[#t+1]=encode(refs[m.target],v)
+        write(table.concat(t,","))
+    end
+    function methods:remove(v)
+        local t,needle=ids(),encode(refs[m.target],v)
+        for i=#t,1,-1 do if t[i]==needle then table.remove(t,i) end end
+        write(table.concat(t,","))
+    end
+    return setmetatable({},{
+        __len=function() return #ids() end,
+        __index=function(_,i)
+            if methods[i] then return methods[i] end
+            local id=ids()[i]
+            if id then return object(refs[m.target],id) end
+        end,
+        __newindex=function() error("use append/remove or assign the whole list") end
+    })
+end
+local function resolve(s,key)
+    local t=load(s.kind==0 and "Unit" or "Ability")
+    local alias=s.alias and s.alias[key]
+    if type(alias)=="table" then return nil,alias end
+    local id=alias or (t.rows[key] and key) or (type(key)=="string" and t.names[key:lower()])
+    local function applicable(m)
+        if not m.usespecific or m.usespecific=="" or m.usespecific=="_" then return true end
+        local allowed=","..m.usespecific..","
+        local function matches(x) return x and allowed:find(","..x..",",1,true) end
+        return matches(s.base) or matches(s.code)
+    end
+    if not id and type(key)=="string" then
+        for _,candidate in ipairs(t.columns[key:lower()] or {}) do
+            if applicable(t.rows[candidate]) then
+                assert(not id,"ambiguous column "..key)
+                id=candidate
+            end
+        end
+    end
+    local m=assert(t.rows[id],"unknown or ambiguous field "..tostring(key))
+    assert(#id==4,"metadata only: "..id)
+    assert(m.levelled==(s.level>0),"wrong level for "..id)
+    assert(applicable(m),"inapplicable "..id)
+    if s.kind==0 and m.useitem=="1" and m.useunit~="1" and m.usebuilding~="1" and m.usehero~="1" then
+        error("item field "..id)
+    end
+    return m
+end
+local function read(s,m)
+    return call("get",s.kind,s.id,m.id,s.level,m.column)
+end
+local function write(s,m,v)
+    assert(m.wire,"no verified encoding for "..m.type)
+    if m.wire=="string" then assert(type(v)=="string","string required") end
+    call("set",s.kind,s.id,m.id,s.level,m.column,m.wire,v)
+end
+local ops={}
+function ops:derive(id)
+    local s=state[self]
+    call("derive",s.kind,s.id,id)
+    return object(s.kind,id)
+end
+function ops:clone(id)
+    local s=state[self]
+    call("clone",s.kind,s.id,id)
+    return object(s.kind,id)
+end
+local mt={}
+local function view(s,alias,level)
+    local o=setmetatable({},mt)
+    state[o]={kind=s.kind,id=s.id,base=s.base,code=s.code,level=level,alias=alias,root=s.root or o}
+    return o
+end
+function mt:__index(key)
+    local s=state[self]
+    if self==s.root then
+        if key=="id" then return s.id end
+        if ops[key] then return ops[key] end
+        if key=="levels" and s.kind==1 then
+            return setmetatable({},{
+                __index=function(_,n)
+                    assert(math.type(n)=="integer" and n>0 and n<=255,"invalid level")
+                    return view(s,spellAliases,n)
+                end,
+                __newindex=function() error("assign a level field") end
+            })
+        end
+    end
+    local m,nested=resolve(s,key)
+    if nested then return view(s,nested,s.level) end
+    if m.references then
+        return listView(m,function() return read(s,m) end,function(v) write(s,m,v) end)
+    end
+    local value=read(s,m)
+    if value==nil then return nil end
+    if m.type=="bool" then return value~=0 end
+    if refs[m.target] then return object(refs[m.target],value) end
+    return value
+end
+function mt:__newindex(key,v)
+    local s=state[self]
+    local m=assert(resolve(s,key),"assign a field")
+    if m.references then
+        assert(type(v)=="table" and not state[v],"expected reference list")
+        local ids={}
+        for i,item in ipairs(v) do ids[i]=encode(refs[m.target],item) end
+        v=table.concat(ids,",")
+    elseif refs[m.target] then v=encode(refs[m.target],v)
+    elseif m.type=="bool" then
+        assert(type(v)=="boolean","boolean required")
+        v=v and 1 or 0
+    end
+    write(s,m,v)
+end
+object=function(kind,id)
+    local t=cache[kind]
+    if not t[id] then
+        local base,code=call("identity",kind,id)
+        if not base then return nil end
+        t[id]=view({kind=kind,id=id,base=base,code=code},kind==0 and unitAliases or spellAliases,0)
+    end
+    return t[id]
+end
+local function collection(kind)
+    return setmetatable({},{
+        __index=function(_,id) return object(kind,id) end,
+        __newindex=function() error("use derive or clone") end,
+        __pairs=function()
+            local ids,i=call("ids",kind),0
+            return function()
+                i=i+1
+                local id=ids[i]
+                if id then return id,object(kind,id) end
+            end
+        end
+    })
+end
+data={units=collection(0),abilities=collection(1),schema=schema}
+)LUA"
