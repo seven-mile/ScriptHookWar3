@@ -73,6 +73,7 @@
       .hasTables = true,
       .units = {},
       .selection = { PlayerApi::Stack, 0x1b, 0x7b9880, 0x90, 0x27, 0xa03b70 },
+      .assembly = {0xd4a4c0, 0xd4a2a0, 0x40, 0x52},
       .objects = {0xd4a40f, 0xe406d0, 0xe444a0, 0xe0b8c0, 0x19d85d0, {0x1c1caa8, 0x1c1cb50}, ReaderAbi::StackBool,
                   CascFiles{0x331aa0, 0x332330, 0x2d8030,
                             0xe0ba3c, 0xe0bad7, 0x3323a7, 0xe0bb06}},
@@ -109,6 +110,7 @@
       .hasTables = false,
       .units = { 0x2c00a0, 0x27, 0x327540, 0x1e4, 0x78e6c0, 0x8722bc, 0x29b2e0 },
       .selection = { PlayerApi::Manager, 0xce, 0x327540, 0x34, 0xcb, 0x327a10, 0xc1, 0x29b2e0, 0x8722bc },
+      .assembly = {0x18d0c0, 0x18cb50, 0x11, 0x1f},
       .objects = {0x18ccbe, 0x3c2800, 0x3c2820, 0x3e1d50, 0x709298, {0x712dfc, 0x712d6c} },
       .framePrefix = "\x55\x8b\xec\x81\xec\xfc\x00\x00\x00"sv,
       .lookupPrefix = "\x55\x8b\xec\x51\x53\x56\x8b\xf1\x57\xb9\x05\x00\x00\x00\x89\x75\xfc"sv,
@@ -141,6 +143,7 @@
       .hasTables = true,
       .units = { 0x3c6450, 4, 0x3be7f0, 0x1e8, 0x8c468c },
       .selection = { PlayerApi::Fastcall, 0x18, 0x3be010, 0x34, 0x2e, 0x4317c0, 0x24, 0x3a8ba0, 0xacd44c },
+      .assembly = {0x256f70, 0x256cd0, 0x11, 0x1f},
       .objects = {0x256ea1, 0x70d0a0, 0x70d080, 0x728c80, 0x944d68, {0x93e69c, 0x93e6fc} },
       .framePrefix = "\x6a\xff\x68"sv, .frameHandler = 0x835f6b,
       .lookupPrefix = "\x56\x8b\xf1\xb9\x05\x00\x00\x00"sv,
@@ -172,6 +175,7 @@
       .hasTables = true,
       .units = { 0x1e6670, 6, 0x1d1550, 0x1e8, 0x9addbc },
       .selection = { PlayerApi::Fastcall, 0x1a, 0x1d03d0, 0x34, 0x30, 0x2651d0, 0x26, 0x1c3200, 0xbe4238 },
+      .assembly = {0x6958a0, 0x6955f0, 0x11, 0x1f},
       .objects = {0x6957e0, 0x6d7e50, 0x6e8520, 0x702d60, 0x95211c, {0xa4ddec, 0xa4de44} },
       .framePrefix = "\x55\x8b\xec\x6a\xff\x68"sv, .frameHandler = 0x8db7a8,
       .lookupPrefix = "\x56\x8b\xf1\xb9\x05\x00\x00\x00"sv,
@@ -203,6 +207,7 @@
       .hasTables = true,
       .units = {},
       .selection = { PlayerApi::Stack, 0x1d, 0x82770, 0x34, 0x46, 0xe72c0, 0x29, 0x77710, 0xd3b6f4 },
+      .assembly = {0x2b7310, 0x2b7060, 0x27, 0x35},
       .objects = {0x2b7250, 0x32eb80, 0x331af0, 0x30e320, 0xa6c818, {0xaa0450, 0xaa04a8}, ReaderAbi::Stack,
                   StormArchive{0x39740, 0x37ef0, 0x28980, 0x28e48, 0x2898a,
                                {0x28fe7, 0x28a17}, 0x32eb99, 0x30e438}},
@@ -239,6 +244,7 @@
       .hasTables = true,
       .units = {},
       .selection = { PlayerApi::Stack, 0x19, 0x700380, 0x48, 0x23, 0x8eee90 },
+      .assembly = {0xbe1f60, 0xbe1db0, 0x27, 0x35},
       .objects = {0xbe1ed3, 0xcb6a00, 0xcb9ca0, 0xc8ccc0, 0x172f55c, {0x1830d30, 0x1830d88}, ReaderAbi::StackBool,
                   CascFiles{0x2d77d0, 0x2d7db0, 0x28c130,
                             0xc8cdb0, 0xc8ce52, 0x2d7e09, 0xc8ce8b}},
@@ -270,7 +276,10 @@
     for (const auto& build : builds)
       for (const auto& spec : objects::families) {
         const auto k = spec.kind;
-        if (!build.objects.files[k]) return false;
+        if (!build.objects.files[k] || !build.assembly.entry || !build.assembly.layer) return false;
+        for (const auto& other : objects::families)
+          if (other.kind != k && build.assembly.category[k] == build.assembly.category[other.kind])
+            return false;
         if (auto& v = build.view; v && (!v->owner[k] || !v->readers[k] || !v->metadata[k] ||
                                         !v->readerCtor[k] || !v->metadataCtor[k]))
           return false;

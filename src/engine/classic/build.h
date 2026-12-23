@@ -117,6 +117,10 @@ struct GameBuild {
   bool hasTables;
   UnitLayout units;
   SelectionLayout selection;
+  struct Assembly {
+    size_t entry, layer, firstCall, secondCall;
+    ::objects::ByKind<unsigned> category{0, 4};
+  } assembly;
   ObjectLayout objects;
   std::string_view framePrefix;
   size_t frameHandler;

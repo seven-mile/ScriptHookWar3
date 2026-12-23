@@ -88,13 +88,9 @@ namespace classic {
           if (!owners[kind].file || MemRead(owners[kind].file) != vtable ||
               owners[kind].metadata != live.metadata[kind])
             return false;
-          bytes[kind] = map[kind];
-          if (!objects::wire::Merge(bytes[kind], objects::wire::encode(source, edits, kind), kind,
-                                    nullptr, nullptr, true))
-            return false;
           files[kind].init(layout.fileCtor);
           memcpy(files[kind].bytes, &vtable, sizeof vtable);
-          if (!parseSource(bytes[kind], files[kind].bytes))
+          if (!buildFile(source, edits, kind, map[kind], bytes[kind], files[kind].bytes))
             return false;
           meta[kind].init(layout.metadataCtor[kind]);
           readers[kind].init(layout.readerCtor[kind]);
