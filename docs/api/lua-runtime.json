@@ -1,0 +1,129 @@
+{
+  "intro": "本文件由 tools/gen-api-reference.py 从 src/lua/lua_mods.cpp 中 `Vm::Load` 的注册语句机械提取生成，人工只维护下面每条的签名与说明文字（见 docs/api/lua-runtime.json），不要直接改 lua-runtime.md。范围只覆盖固定命名的 session/runtime 全局（game、jass、selection、war3、玩家对象、工厂阶段的 ctx 参数）；data.* 与 objects.* 是按物编 schema 反射出的动态字段，不是一组固定函数名，继续以叙述方式写在 docs/modding/objects.md。调用前的阶段、玩家、单位有效性等约束见 Mod 作者指南，这里只记录名称、签名与一句话说明。",
+  "tables": {
+    "game": {
+      "title": "game — 日志与游戏计时",
+      "summary": "随 Session 一起创建的全局表，覆盖写日志和两种游戏拥有的计时/事件登记。详见[行为、计时器与存档](../modding/session.md)。",
+      "entries": {
+        "log": {
+          "signature": "game.log(message: string)",
+          "summary": "把字符串写入引擎日志和调试输出，用于排查问题。"
+        },
+        "trigger_count": {
+          "signature": "game.trigger_count() -> integer",
+          "summary": "仅在触发器 action 内可用，返回当前触发器的 GetTriggerExecCount。"
+        },
+        "every": {
+          "signature": "game.every(seconds: number, action: string)",
+          "summary": "注册由游戏保存的计时动作，名字必须出现在 actions 表中，只能在 on_create 调用一次；读档后由游戏恢复进度。"
+        },
+        "on_loaded": {
+          "signature": "game.on_loaded(action: string)",
+          "summary": "监听游戏载入事件并触发具名 action，调用约定同 game.every。"
+        }
+      }
+    },
+    "jass": {
+      "title": "jass — 原始 JASS native 调用",
+      "summary": "按签名动态转发任意 JASS native，可用 native 取决于客户端版本。详见[JASS 与实例 API](../modding/native.md)。",
+      "entries": {
+        "call": {
+          "signature": "jass.call(name: string, ...) -> any",
+          "summary": "按 native 当前签名检查参数并转发调用，返回值类型随签名而定。"
+        },
+        "signature": {
+          "signature": "jass.signature(name: string) -> string?",
+          "summary": "查询某个 native 在当前客户端的签名字符串，不存在时返回 nil。"
+        },
+        "code": {
+          "signature": "jass.code(action: string|function) -> code",
+          "summary": "把具名 action 或匿名函数包装成可传给 native 的 code 句柄；匿名版本只在当前 Session 有效。"
+        }
+      }
+    },
+    "selection": {
+      "title": "selection — 本地玩家选择",
+      "summary": "只读查询本地 UI 的选集与 Tab 高亮子组，不创建 JASS group，也不能预测命令接收者。详见[本地选择与 Tab 焦点](../modding/selection.md)。",
+      "entries": {
+        "primary": {
+          "signature": "selection.primary() -> unit?",
+          "summary": "当前高亮子组的代表单位；空选或焦点不在当前选集内时为 nil。"
+        },
+        "subgroup": {
+          "signature": "selection.subgroup() -> unit[]",
+          "summary": "当前高亮子组的成员数组，没有高亮子组时为空表。"
+        },
+        "subgroups": {
+          "signature": "selection.subgroups() -> unit[][], integer?",
+          "summary": "按原生顺序排列的全部子组，以及当前子组的一基下标；没有当前组时下标为 nil。"
+        },
+        "units": {
+          "signature": "selection.units() -> unit[]",
+          "summary": "此刻全部选中单位的数组，空选返回空表；元素顺序不能用来判断焦点。"
+        },
+        "count": {
+          "signature": "selection.count() -> integer",
+          "summary": "选中的单位数，包含其他子组。"
+        },
+        "contains": {
+          "signature": "selection.contains(unit: unit) -> boolean",
+          "summary": "查询传入的 JASS unit 句柄是否在当前选集中。"
+        }
+      }
+    },
+    "war3": {
+      "title": "war3 — 主武器实例读写",
+      "summary": "读取或写入单位主武器的实例数值，只影响这一个实例。详见[JASS 与实例 API](../modding/native.md)。",
+      "entries": {
+        "weapon1": {
+          "signature": "war3.weapon1(unit: unit) -> {base_damage, dice, sides, cooldown, bonus_damage?, attack_speed_multiplier?}?",
+          "summary": "读取主武器快照；bonus_damage 和 attack_speed_multiplier 仅前三个已测客户端提供，使用前检查是否为 nil。"
+        },
+        "set_weapon1_base_damage": {
+          "signature": "war3.set_weapon1_base_damage(unit: unit, value: integer)",
+          "summary": "写入主武器基础伤害，接受 0 到 1000000 的整数。"
+        },
+        "set_weapon1_cooldown": {
+          "signature": "war3.set_weapon1_cooldown(unit: unit, seconds: number)",
+          "summary": "写入主武器冷却，接受 0.1 到 3600 秒。"
+        }
+      }
+    },
+    "player": {
+      "title": "player — 玩家引用方法",
+      "summary": "由 `ctx.game.player(id)` 返回的玩家句柄上可调用的方法。",
+      "entries": {
+        "id": {
+          "signature": "player:id() -> integer",
+          "summary": "返回 GetPlayerId。"
+        },
+        "gold": {
+          "signature": "player:gold() -> integer",
+          "summary": "返回当前金钱（GetPlayerState 的 PLAYER_STATE_RESOURCE_GOLD）。"
+        },
+        "unit_count": {
+          "signature": "player:unit_count() -> integer",
+          "summary": "返回包含正在训练中单位的 GetPlayerUnitCount。"
+        }
+      }
+    },
+    "ctx": {
+      "title": "ctx — 仅 Session factory 阶段可用",
+      "summary": "main.lua 返回的 factory 函数在 Session 建立时收到的唯一参数，只能捕获闭包，不能读取已恢复的持久化 state。详见[行为、计时器与存档](../modding/session.md)。",
+      "entries": {
+        "game.player": {
+          "signature": "ctx.game.player(id: integer) -> player",
+          "summary": "取得 0 到 15 号玩家的引用；World 结束后调用会报错。"
+        },
+        "session.every": {
+          "signature": "ctx.session.every(seconds: number, fn: function)",
+          "summary": "注册跟随当前 Session 的计时闭包，使用模拟时间；Session 丢弃后失效，读档后重新计时。"
+        },
+        "session.time": {
+          "signature": "ctx.session.time() -> number",
+          "summary": "返回当前 Session 的模拟时间（秒）；在时间可用之前调用会报错。"
+        }
+      }
+    }
+  }
+}

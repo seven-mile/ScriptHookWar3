@@ -1,6 +1,6 @@
 # JASS 与实例 API
 
-[作者首页](README.md) · [生命周期](session.md) · [本地选择](selection.md)
+[作者首页](README.md) · [生命周期](session.md) · [本地选择](selection.md) · [API 参考](../api/lua-runtime.md)
 
 在 main.lua 的生命周期处理函数中调用 native。Data Stage 没有游戏世界。即使签名正确，也要自行确认当前阶段、玩家、单位和其他句柄有效。不要在 on_end 访问游戏。
 

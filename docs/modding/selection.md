@@ -20,14 +20,7 @@ return function(ctx)
 end
 ```
 
-| 查询 | 返回值 |
-|---|---|
-| `selection.primary()` | 本地 UI 当前聚焦的单位。空选或焦点不在当前选集内时返回 nil |
-| `selection.subgroup()` | 当前高亮子组的单位数组。没有高亮子组时为空表 |
-| `selection.subgroups()` | 两个返回值，按原生顺序排列的子组数组和当前子组的下标（从 1 开始）。没有当前组时下标为 nil，空选时数组也为空 |
-| `selection.units()` | 此刻所有选中单位的 Lua 数组。空选返回空表。元素顺序不能用来判断焦点 |
-| `selection.count()` | 选中的单位数，包括其他子组 |
-| `selection.contains(u)` | 传入一个 JASS unit 句柄，查询它是否在选集中 |
+六个查询的完整签名见 [Lua 运行时 API 参考](../api/lua-runtime.md#selection--本地玩家选择)：`primary`、`subgroup`、`subgroups`、`units`、`count`、`contains`。
 
 返回值可以直接传给 `jass.call`，也可以和其他来源的 unit 句柄用 `==` 比较。一个子组内有多只同类单位时，`primary()` 只返回游戏指定的那一只。要处理高亮成员，请遍历 `selection.subgroup()`。要同时显示各组和焦点，可以在一次调用中取得同一时刻的快照。
 
