@@ -1,5 +1,4 @@
 #pragma once
-#include "engine/classic/jass/hash_table.h"
 #include "engine/classic/jass/native_table.h"
 
 bool HasScriptVM();

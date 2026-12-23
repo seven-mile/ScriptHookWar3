@@ -25,27 +25,52 @@ bool HasScriptVM() {
   return false;
 }
 
-reverse_table* GetSymbolTable(size_t vm) {
-  const auto table = vm ? MemRead(vm + g_build->vmSymbols) : 0;
-  return table ? reinterpret_cast<reverse_table*>(MemRead(table + 2 * sizeof(size_t))) : nullptr;
+namespace {
+
+size_t FindReverse(size_t table, const ReverseSymbols& symbols, const char* name) {
+  const auto count = MemRead<uint32_t>(table + symbols.count);
+  const auto nodes = MemRead(table + symbols.nodes);
+  if (!nodes) return 0;
+
+  for (size_t i = 0; i < count; ++i) {
+    const auto entry = MemRead(nodes + sizeof(size_t) * i);
+    const auto key = entry ? MemRead<const char*>(entry + symbols.key) : nullptr;
+    if (key && !strcmp(key, name))
+      return MemRead<uint32_t>(entry + symbols.value);
+  }
+  return 0;
+}
+
+size_t FindIndexed(size_t table, const IndexedSymbols& symbols, const char* name) {
+  const auto count = MemRead<uint32_t>(table + symbols.count);
+  const auto nodes = MemRead(table + symbols.nodes);
+  if (!nodes) return 0;
+
+  for (size_t i = 1; i < count; ++i) {
+    const auto entry = MemRead(nodes + sizeof(size_t) * i);
+    const auto key = entry ? MemRead<const char*>(entry + symbols.key) : nullptr;
+    if (key && !strcmp(key, name))
+      return i;
+  }
+  return 0;
+}
+
 }
 
 size_t FindSymbol(size_t vm, const char* name) {
-  auto* symbols = GetSymbolTable(vm);
-  size_t index = 0;
-  if (symbols && g_build->jass.indexedSymbols) {
-    auto table = reinterpret_cast<size_t>(symbols);
-    for (size_t i = 1; i < MemRead<uint32_t>(table); ++i) {
-      auto entry = MemRead(MemRead(table + sizeof(size_t)) + sizeof(size_t) * i);
-      auto key = entry ? MemRead<const char*>(entry + 5 * sizeof(size_t)) : nullptr;
-      if (key && !strcmp(key, name)) {
-        index = i;
-        break;
-      }
-    }
-  } else if (auto* symbol = symbols ? symbols->find(name) : nullptr)
-    index = symbol->value;
-  return index;
+  if (!vm || !name || !g_build) return 0;
+  const auto owner = MemRead(vm + g_build->vmSymbols);
+  if (!owner) return 0;
+  const auto& symbols = g_build->jass.symbols;
+  if (const auto* reverse = std::get_if<ReverseSymbols>(&symbols)) {
+    const auto table = MemRead(owner + reverse->table);
+    return table ? FindReverse(table, *reverse, name) : 0;
+  }
+  if (const auto* indexed = std::get_if<IndexedSymbols>(&symbols)) {
+    const auto table = MemRead(owner + indexed->table);
+    return table ? FindIndexed(table, *indexed, name) : 0;
+  }
+  return 0;
 }
 
 // Hidden U comes from the executing VM, which can be a child of the
