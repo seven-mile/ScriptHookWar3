@@ -1,12 +1,10 @@
 #include "../../pch.h"
 #include "assets.h"
-#include "object_abi.h"
 #include "../../objects/source.h"
 #include <bit>
 #include "objects.h"
 #include <detours/detours.h>
 
-namespace x31 = classic::abi::exe131;
 namespace {
   void(__cdecl* clearLayers)();
   void __cdecl onClearLayers() {
@@ -29,34 +27,44 @@ bool AttachMapLayers(size_t base, const GameBuild& build) {
                          f.keys, f.sections, f.count, f.value};
   for (size_t i = 0; i < std::size(targets); ++i)
     if (!calls(f.sites[i], targets[i])) return false;
-  // The same 46 inputs. Win32 compares a byte offset, Win64 counts entries.
+  // Existing Win32 readers compare a byte offset, Win64 counts entries.
+  auto pointerAt = [base](size_t operand) {
 #ifdef _M_X64
-  if (MemReadOffsetPtr<size_t>(base + f.sites[9]) != base + f.paths ||
-      MemRead<uint32_t>(base + f.pathCountSite) != x31::profileCount ||
-      MemRead<uint32_t>(base + 0xcb8ff6) != 0xb10f41f0) return false;
-  return objects.assets == AssetsApi::Casc &&
-         calls(0xe0ba3c, x31::fileExists) && calls(0xe0bad7, x31::fileRead) &&
-         calls(0x3323a7, x31::fileAlloc) &&
-         MemReadOffsetPtr<size_t>(base + 0xe0bb06) == base + objects.streamVtable &&
-         classic::bindCasc(base);
+    return MemReadOffsetPtr<size_t>(base + operand);
 #else
-  if (MemRead(base + f.sites[9]) != base + f.paths ||
-      MemRead(base + f.pathCountSite) != 4 * x31::profileCount) return false;
-  if (f.api == SourceApi::SharedDb && !calls(0xb64c3a, x31::copyDb)) return false;
-  if (objects.assets == AssetsApi::StormDll) return true;
-  if (objects.assets == AssetsApi::Casc)
-    return MemRead(base + 0xc8ce8b) == base + objects.streamVtable &&
-           calls(0xc8cdb0, x31::fileExists) && calls(0xc8ce52, x31::fileRead) &&
-           calls(0x2d7e09, x31::fileAlloc) && classic::bindCasc(base);
-  if (!calls(0x28e48, 0x39740) || !calls(0x2898a, 0x37ef0) || !calls(0x28fe7, 0x28980) ||
-      !calls(0x28a17, 0x28980) || MemRead(base + 0x30e438) != base + objects.streamVtable ||
-      memcmp(reinterpret_cast<void*>(base + 0x32eb99), "\x83\xc4\x14", 3))
+    return MemRead(base + operand);
+#endif
+  };
+  const auto count = sizeof(void*) == 8 ? f.profileCount : 4 * f.profileCount;
+  if (!count || pointerAt(f.sites[9]) != base + f.paths ||
+      MemRead<uint32_t>(base + f.pathCountSite) != count) return false;
+  if (f.api == SourceApi::SharedDb) {
+#ifdef _M_X64
+    if (MemRead<uint32_t>(base + f.retainSite) != 0xb10f41f0) return false;
+#else
+    if (!calls(f.retainSite, f.copyDb)) return false;
+#endif
+  }
+
+  if (std::holds_alternative<StormDll>(objects.assets)) return true;
+  if (const auto* files = std::get_if<CascFiles>(&objects.assets))
+    return pointerAt(files->streamOperand) == base + objects.streamVtable &&
+           calls(files->existsCall, files->exists) && calls(files->readCall, files->read) &&
+           calls(files->allocCall, files->alloc) &&
+           classic::bindCasc(base + files->exists, base + files->read, base + files->alloc);
+
+  const auto* archive = std::get_if<StormArchive>(&objects.assets);
+  if (!archive || !calls(archive->openCall, archive->open) ||
+      !calls(archive->closeCall, archive->close) ||
+      !calls(archive->clearCalls[0], archive->clearLayers) ||
+      !calls(archive->clearCalls[1], archive->clearLayers) ||
+      pointerAt(archive->streamOperand) != base + objects.streamVtable ||
+      memcmp(reinterpret_cast<void*>(base + archive->stackCleanup), "\x83\xc4\x14", 3))
     return false;
-  classic::bindArchive(base + 0x39740, base + 0x37ef0);
-  clearLayers = reinterpret_cast<decltype(clearLayers)>(base + 0x28980);
+  classic::bindArchive(base + archive->open, base + archive->close);
+  clearLayers = reinterpret_cast<decltype(clearLayers)>(base + archive->clearLayers);
   return DetourAttach(reinterpret_cast<PVOID*>(&clearLayers),
                       reinterpret_cast<PVOID>(onClearLayers)) == NO_ERROR;
-#endif
 }
 
 // Read the same typed grid used by the unit source constructor. Snapshot
@@ -171,7 +179,7 @@ namespace {
 #else
         SharedDb copy{};
         using Copy = SharedDb*(__thiscall*)(SharedDb*, const SharedDb*);
-        reinterpret_cast<Copy>(g_engineBase + x31::copyDb)(&copy, &db);
+        reinterpret_cast<Copy>(g_engineBase + nativeSource().copyDb)(&copy, &db);
         return copy;
 #endif
       } else
@@ -235,9 +243,8 @@ namespace {
       }
       // Same order as the native profile pass. The shared database stays
       // private throughout enumeration, including nested value queries.
-      static_assert(classic::abi::exe129::profileCount == x31::profileCount);
       auto paths = reinterpret_cast<const char* const*>(g_engineBase + nativeSource().paths);
-      for (size_t i = 0; i < x31::profileCount; ++i) {
+      for (size_t i = 0; i < nativeSource().profileCount; ++i) {
         if constexpr (Shared) {
           using Load = void(__cdecl*)(Db, const char*, int, int);
           reinterpret_cast<Load>(g_engineBase + nativeSource().load)(argument(), paths[i], 0, 0);

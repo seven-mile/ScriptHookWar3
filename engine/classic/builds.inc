@@ -1,24 +1,23 @@
-// Exact client descriptors. Included inside the adapter and its fixture.
-  using namespace std::string_view_literals;
+// Exact client descriptors and additional per-image validation.
 #ifndef _M_X64
   constexpr SourceBindings source120{
       SourceApi::Fastcall, 0x416c0, 0x42d00, 0x707a54, 0x44fb0, 0xaf0a, 0x45210,
       0x46500, 0x465c0, 0x46460, 0x46170, 0x70d4f8,
-      {0x1ab045, 0x5480, 0x114323, 0x1144fa, 0x11437b, 0x114494, 0x1144f3, 0x114401, 0x46412, 0x10e812}, 0x10e832};
+      {0x1ab045, 0x5480, 0x114323, 0x1144fa, 0x11437b, 0x114494, 0x1144f3, 0x114401, 0x46412, 0x10e812}, 0x10e832, 46};
   constexpr SourceBindings source124{
       SourceApi::Fastcall, 0x4cc290, 0x4ca830, 0x966b60, 0x4d23d0, 0x4c4ba0, 0x4d31c0,
       0x4d2c50, 0x4d1070, 0x4d2be0, 0x4d2bc0, 0x949838,
-      {0x2a8775, 0x5d50, 0x30c1f3, 0x30c3c1, 0x30c219, 0x30c354, 0x30c3ba, 0x30c2ab, 0x30cc5a, 0x310bf2}, 0x310c12};
+      {0x2a8775, 0x5d50, 0x30c1f3, 0x30c3c1, 0x30c219, 0x30c354, 0x30c3ba, 0x30c2ab, 0x30cc5a, 0x310bf2}, 0x310c12, 46};
   constexpr SourceBindings source127{
       SourceApi::Fastcall, 0x17c020, 0x17bc30, 0x964548, 0x18ae80, 0x4f1a0, 0x18b1d0,
       0x18af20, 0x18af60, 0x18afa0, 0x1897b0, 0x9884b0,
-      {0x66b8ca, 0x25ca0, 0x329ca3, 0x335dd9, 0x31f0bb, 0x335d74, 0x335dd2, 0x335cd5, 0x18afc0, 0x3336d2}, 0x3336f1};
+      {0x66b8ca, 0x25ca0, 0x329ca3, 0x335dd9, 0x31f0bb, 0x335d74, 0x335dd2, 0x335cd5, 0x18afc0, 0x3336d2}, 0x3336f1, 46};
   namespace v129 = classic::abi::exe129;
   constexpr SourceBindings source129{
       SourceApi::Cdecl, v129::slkOpen, v129::slkClose, v129::slkVtable,
       v129::txtCreate, v129::txtRelease, v129::txtLoad, v129::txtKeys,
       v129::txtSections, v129::txtCount, v129::txtValue, v129::profilePaths,
-      {0x294f1a, 0x1cd00c, 0x1cfeb0, 0x1d000b, 0x1cfefb, 0x308046, 0x1d0005, 0x1c38cd, 0x14b464, 0x1cfee2}, 0x1cff08};
+      {0x294f1a, 0x1cd00c, 0x1cfeb0, 0x1d000b, 0x1cfefb, 0x308046, 0x1d0005, 0x1c38cd, 0x14b464, 0x1cfee2}, 0x1cff08, v129::profileCount};
 #endif
   namespace v131 = classic::abi::exe131;
   constexpr SourceBindings source131{
@@ -26,14 +25,43 @@
       v131::txtCreate, v131::moveDb, v131::txtLoad, v131::txtKeys,
       v131::txtSections, v131::txtCount, v131::txtValue, v131::profilePaths,
 #ifdef _M_X64
-      {0xd2a915, 0x2c196c, 0xcba14c, 0xcba159, 0xcb9016, 0xcba4c9, 0xcba5f7, 0xcb9b3b, 0xcb9d5c, 0xc0b5d5}, 0xc0b5da};
+      {0xd2a915, 0x2c196c, 0xcba14c, 0xcba159, 0xcb9016, 0xcba4c9, 0xcba5f7, 0xcb9b3b, 0xcb9d5c, 0xc0b5d5}, 0xc0b5da, v131::profileCount, 0, 0xcb8ff6};
 #else
-      {0xbc6319, 0x277713, 0xb648dd, 0xb64c60, 0xb63c3a, 0xb64b60, 0xb64c3f, 0xb6498c, 0xb645c9, 0xacbc36}, 0xacbc58};
+      {0xbc6319, 0x277713, 0xb648dd, 0xb64c60, 0xb63c3a, 0xb64b60, 0xb64c3f, 0xb6498c, 0xb645c9, 0xacbc36}, 0xacbc58, v131::profileCount, v131::copyDb, 0xb64c3a};
+#endif
+  // Supplemental evidence belongs to the exact image, independent of startup.
+#ifdef _M_X64
+  bool verify131(size_t base, const GameBuild& b) {
+    const Probe p{base, b};
+    return p.calls(0x1379446, 0x315090) && p.calls(0x1028060, b.reset) &&
+           p.calls(0x10289f7, b.reset) && p.calls(0x13791b4, b.getInstance) &&
+           p.matches(0x1028b60, "\x8b\x49\x08\xe9"sv) &&
+           MemReadOffsetPtr<size_t>(base + 0x1028b64) == base + 0x13791a0 &&
+           MemRead(base + 0x1c03a08 + 12 * sizeof(size_t)) == base + b.update;
+  }
+#else
+  bool verify129(size_t base, const GameBuild& b) {
+    const Probe p{base, b};
+    return p.calls(0x4d2cc4, b.reverseInsert) && p.calls(0x4d2ccf, b.assignName);
+  }
+  bool verify131(size_t base, const GameBuild& b) {
+    const Probe p{base, b};
+    return p.calls(0x11576fc, b.reverseInsert) && p.calls(0x115770a, b.assignName) &&
+        p.matches(0x1157707, "\x89\x70\x14"sv) &&
+        p.matches(0x115a1be, "\x8b\x88\x60\x28\x00\x00"sv) &&
+        p.matches(0x1151441, "\x8b\x48\x14\x8b\x40\x08\x8b\x4c\x88\xfc"sv) &&
+        p.calls(0x114f43a, 0x2bfb70) &&
+        p.calls(0xe5f523, b.reset) && p.calls(0xe5fd9a, b.reset) &&
+        p.calls(0xe5fec9, 0x114f240) &&
+        p.calls(0x114f245, b.getInstance) &&
+        p.matches(0x11588e3, "\x8b\x89\x80\x28\x00\x00"sv) &&
+        MemRead(base + 0x1825828 + 12 * 4) == base + b.update;
+  }
 #endif
   constexpr GameBuild builds[] = {
 #ifdef _M_X64
     {
-      .timestamp = sessionTimestamp, .imageSize = sessionImageSize,
+      .timestamp = 0x5cf873d1, .imageSize = 0x2647000,
       .getInstance = 0x314c60, .lookupNative = 0x1379c10, .lookupCall = 0x1379c1e,
       .update = 0xc73490, .clockCall = 0xc73526, .clockSetter = 0x10e5d30, .reset = 0x1379420,
       .internCode = 0x13843a0, .codeName = 0x1384500, .resolveCode = 0x138c4e0,
@@ -41,7 +69,9 @@
       .vmCode = 0x4908, .vmSymbols = 0x4898, .internString = 0x1389340, .stringSite = 0x13791fc,
       .hasTables = true,
       .units = {},
-      .objects = {0xd4a40f, 0xe406d0, 0x1c1caa8, 0xe444a0, 0xe0b8c0, 0x19d85d0, 0x1c1cb50, ReaderAbi::StackBool, AssetsApi::Casc},
+      .objects = {0xd4a40f, 0xe406d0, 0x1c1caa8, 0xe444a0, 0xe0b8c0, 0x19d85d0, 0x1c1cb50, ReaderAbi::StackBool,
+                  CascFiles{v131::fileExists, v131::fileRead, v131::fileAlloc,
+                            0xe0ba3c, 0xe0bad7, 0x3323a7, 0xe0bb06}},
       .framePrefix = "\x48\x8b\xc4\x55\x56\x57\x41\x56\x41\x57"sv,
       .lookupPrefix = "\x40\x53\x48\x83\xec\x20\x48\x8b\xd9\xb9\x05"sv,
       .internPrefix = "\x48\x89\x74\x24\x18\x57\x48\x83\xec\x20"sv,
@@ -50,7 +80,7 @@
       .vmCount = 0x110, .stackGlobals = true,
       .jass = {.nativeName = 0x28, .pool = 0x48e0, .poolCount = 0, .byteBoolean = true, .scriptInstance = 0x48a0, .scriptVtable = 0x1c62748, .indexedSymbols = true},
       .weapon = WeaponAccess::Blz, .weaponIndex = 0,
-      .source = &source131,
+      .source = &source131, .startup = Startup::MessageLoop, .verifyExtra = verify131,
     },
 #else
     // 1.20e uses the Game.dll import thunk for War3.exe ordinal 497.
@@ -124,7 +154,9 @@
       .vmCode = 0x2888, .vmSymbols = 0x2858, .internString = 0x4d7230, .stringSite = 0x4cbe7e,
       .hasTables = true,
       .units = {},
-      .objects = {0x2b7250, 0x32eb80, 0xaa0450, 0x331af0, 0x30e320, 0xa6c818, 0xaa04a8, ReaderAbi::Stack, AssetsApi::StormExe},
+      .objects = {0x2b7250, 0x32eb80, 0xaa0450, 0x331af0, 0x30e320, 0xa6c818, 0xaa04a8, ReaderAbi::Stack,
+                  StormArchive{0x39740, 0x37ef0, 0x28980, 0x28e48, 0x2898a,
+                               {0x28fe7, 0x28a17}, 0x32eb99, 0x30e438}},
       .framePrefix = "\x53\x8b\xdc\x83\xec\x08\x83\xe4\xf8"sv,
       .lookupPrefix = "\x55\x8b\xec\x6a\x05"sv,
       .internPrefix = "\x55\x8b\xec\x53\x8b\xd9"sv,
@@ -134,7 +166,7 @@
       .vmCount = 0x90, .stackGlobals = true,
       .jass = {.nativeName = 0x18, .pool = 0x2874, .poolCount = 0, .indexedSymbols = true},
       .weapon = WeaponAccess::Blz, .weaponIndex = 1,
-      .source = &source129,
+      .source = &source129, .verifyExtra = verify129,
     },
     // JASS maps only. No in-world Publication.
     {
@@ -146,7 +178,9 @@
       .vmCode = 0x2894, .vmSymbols = 0x285c, .internString = 0x115bf70, .stringSite = 0x114f27b,
       .hasTables = true,
       .units = {},
-      .objects = {0xbe1ed3, 0xcb6a00, 0x1830d30, 0xcb9ca0, 0xc8ccc0, 0x172f55c, 0x1830d88, ReaderAbi::StackBool, AssetsApi::Casc},
+      .objects = {0xbe1ed3, 0xcb6a00, 0x1830d30, 0xcb9ca0, 0xc8ccc0, 0x172f55c, 0x1830d88, ReaderAbi::StackBool,
+                  CascFiles{v131::fileExists, v131::fileRead, v131::fileAlloc,
+                            0xc8cdb0, 0xc8ce52, 0x2d7e09, 0xc8ce8b}},
       .framePrefix = "\x53\x8b\xdc\x83\xec\x08\x83\xe4\xf8"sv,
       .lookupPrefix = "\x55\x8b\xec\x6a\x05"sv,
       .internPrefix = "\x55\x8b\xec\x51\x53\x57\x8b\xf9\x8b\x9f\x98\x28"sv,
@@ -156,7 +190,7 @@
       .vmCount = 0x90, .stackGlobals = true,
       .jass = {.nativeName = 0x14, .pool = 0x2880, .poolCount = 0, .byteBoolean = true, .scriptInstance = 0x2860, .scriptVtable = 0x1858970, .reverseKey = 0x14, .indexedSymbols = true},
       .weapon = WeaponAccess::Blz, .weaponIndex = 0,
-      .source = &source131,
+      .source = &source131, .startup = Startup::MessageLoop, .verifyExtra = verify131,
     },
 #endif
   };

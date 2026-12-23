@@ -1,5 +1,6 @@
 #pragma once
 #include <string_view>
+#include <variant>
 
 // Module-relative addresses, for both Game.dll and EXE clients.
 struct JassLayout {
@@ -19,7 +20,17 @@ struct UnitLayout {
 
 enum class ReaderAbi { Fastcall, Stack, StackBool };
 enum class SourceApi { Fastcall, Cdecl, SharedDb };
-enum class AssetsApi { StormDll, StormExe, Casc };
+enum class Startup { Attach, MessageLoop };
+struct StormDll {};
+struct StormArchive {
+  size_t open, close, clearLayers;
+  size_t openCall, closeCall, clearCalls[2], stackCleanup;
+  size_t streamOperand;
+};
+struct CascFiles {
+  size_t exists, read, alloc;
+  size_t existsCall, readCall, allocCall, streamOperand;
+};
 struct SourceBindings {
   SourceApi api;
   size_t slkOpen, slkClose, slkVtable;
@@ -27,12 +38,15 @@ struct SourceBindings {
   // Engine consumers of each operation, in the same order (no vtable).
   size_t sites[10];
   size_t pathCountSite;
+  uint32_t profileCount;
+  // Shared TXT ownership. Win32 calls the copy constructor, Win64 inlines retain.
+  size_t copyDb{}, retainSite{};
 };
 enum class WeaponAccess { Component, Blz };
 struct ObjectLayout {
   size_t caller, load, unitVtable, callback, readFile, streamVtable, abilityVtable;
   ReaderAbi reader = ReaderAbi::Fastcall;
-  AssetsApi assets = AssetsApi::StormDll;
+  std::variant<StormDll, StormArchive, CascFiles> assets{};
   bool stackReader() const { return reader != ReaderAbi::Fastcall; }
   bool byteResult() const { return reader == ReaderAbi::StackBool; }
 };
@@ -62,6 +76,8 @@ struct GameBuild {
   WeaponAccess weapon = WeaponAccess::Component;
   unsigned weaponIndex{};
   const SourceBindings* source;
+  Startup startup = Startup::Attach;
+  bool (*verifyExtra)(size_t, const GameBuild&) = nullptr;
 };
 
 // Published together after the startup transaction. Only the host selects
@@ -71,6 +87,4 @@ inline const GameBuild* g_build{};
 bool InstallSessionHooks(size_t base, const GameBuild& build);
 bool StartAdapter(size_t base);
 
-inline constexpr DWORD sessionTimestamp = sizeof(void*) == 8 ? 0x5cf873d1 : 0x5cf8737a;
-inline constexpr DWORD sessionImageSize = sizeof(void*) == 8 ? 0x2647000 : 0x1f95000;
 void SessionTrace(const char* message);

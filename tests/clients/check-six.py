@@ -14,6 +14,7 @@ for i, name in enumerate(paths):
         if any(key in line for key in (".lua:", "failed", "rejected", "mismatch")):
             raise SystemExit(f"{name}: {line}")
     # Compare order AND multiplicity. Ignore intermediate manager resets.
+    startup = ["module", "attached", "message loop"] if i >= 4 else ["module"]
     packages = ["package frontier 1.0.0", r"asset verified SHW3\frontier\crest.tga",
                 "package armory 1.1.0", "package balance 1.0.0", "package audit 1.0.0"]
     load = ["war3map.w3a", f"SHW3 profiles {profiles[i]} true", *packages,
@@ -21,12 +22,12 @@ for i, name in enumerate(paths):
             f"parsed units {501 if i < 4 else 529} bytes result 1"]
     sample = ["six advanced 77", "sample 685a3731 1400 25", "sample 685a3732 1600 25"]
     expected = [
-        "installed", *load, "VM probe", "start", r"ready SHW3\frontier\crest.tga",
+        *startup, "installed", *load, "VM probe", "start", r"ready SHW3\frontier\crest.tga",
         "ready 1.0.0", "six save", *sample, "six load", "end",
         *load, "six restored 42", "six early 42", "VM probe", "start",
         r"restored SHW3\frontier\crest.tga", "restored 1.0.0", *sample, "six complete", "end",
     ]
-    events = [s for s in lines if s in expected or s.startswith(
+    events = [s for s in lines if s in expected or s in ("attached", "message loop") or s.startswith(
         ("package ", "parsed ", "sample ", "six ", "SHW3 profiles "))]
     if gameplay and events == expected[:-1]:
         print(name, "OK (through six complete)")

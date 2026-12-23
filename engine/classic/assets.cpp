@@ -6,7 +6,6 @@
 #define __STORMLIB_NO_STATIC_LINK__
 #include <StormLib.h>
 #include "assets.h"
-#include "object_abi.h"
 #include <detours/detours.h>
 #include <memory>
 #include <atomic>
@@ -76,11 +75,10 @@ namespace classic {
       return load(path, out, size, tail, flags, scope, completion);
     }
   } // namespace
-  bool bindCasc(size_t base) {
-    using namespace abi::exe131;
-    exists = reinterpret_cast<Exists>(base + fileExists);
-    load = reinterpret_cast<Load>(base + fileRead);
-    alloc = reinterpret_cast<Alloc>(base + fileAlloc);
+  bool bindCasc(size_t fileExists, size_t fileRead, size_t fileAlloc) {
+    exists = reinterpret_cast<Exists>(fileExists);
+    load = reinterpret_cast<Load>(fileRead);
+    alloc = reinterpret_cast<Alloc>(fileAlloc);
     return DetourAttach(reinterpret_cast<PVOID*>(&exists), reinterpret_cast<PVOID>(onExists)) ==
                NO_ERROR &&
            DetourAttach(reinterpret_cast<PVOID*>(&load), reinterpret_cast<PVOID>(onLoad)) ==
