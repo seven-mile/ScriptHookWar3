@@ -1,4 +1,5 @@
 #pragma once
+#include "objects/database.h"
 #include <string_view>
 #include <variant>
 #include <optional>
@@ -53,10 +54,10 @@ struct SourceBindings {
   // Shared TXT ownership. Win32 calls the copy constructor, Win64 inlines retain.
   size_t copyDb{}, retainSite{};
 };
-// All pairs are ordered unit, ability. Table and owner offsets are bytes.
+// Family columns follow objects::families. Table and owner offsets are bytes.
 struct SourceViewLayout {
-  size_t table, owner[2];
-  size_t readers[2], metadata[2], readerCtor[2], metadataCtor[2];
+  size_t table;
+  objects::ByKind<size_t> owner, readers, metadata, readerCtor, metadataCtor;
   size_t fileCtor, bind;
   int manager = 13;
   static constexpr size_t storage = sizeof(size_t) == 8 ? 0x308 : 0x248;
@@ -88,7 +89,8 @@ struct PublicationLayout {
 };
 enum class WeaponAccess { Component, Blz };
 struct ObjectLayout {
-  size_t caller, load, unitVtable, callback, readFile, streamVtable, abilityVtable;
+  size_t caller, load, callback, readFile, streamVtable;
+  objects::ByKind<size_t> files;
   ReaderAbi reader = ReaderAbi::Fastcall;
   std::variant<StormDll, StormArchive, CascFiles> assets{};
   bool stackReader() const { return reader != ReaderAbi::Fastcall; }

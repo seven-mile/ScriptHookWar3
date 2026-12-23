@@ -247,21 +247,31 @@ namespace classic {
     };
   } // namespace
   Publication publishRecords(const objects::Source& source, const objects::Candidate& candidate,
-                             const std::string (&map)[2]) {
-    if (!install())
-      return Publication::Rejected;
+                             const objects::ByKind<std::string>& map) {
     auto& changes = candidate.changes;
     auto keys = changes.modified;
     keys.insert(changes.consumers.begin(), changes.consumers.end());
+    // The native rebuild order and table columns are independent of the
+    // editable file catalog. Never silently skip an unsupported consumer.
+    struct Pass { objects::Kind kind; int column; };
+    constexpr Pass passes[] = {{objects::Kind::Ability, 1}, {objects::Kind::Unit, 0}};
+    for (const auto& key : keys) {
+      bool supported = false;
+      for (auto pass : passes)
+        if (pass.kind == key.kind) supported = true;
+      if (!supported)
+        return Publication::Rejected;
+    }
+    if (!install())
+      return Publication::Rejected;
     std::vector<Record> batch;
     std::set<int> units;
     std::set<std::pair<int, int>> profiles;
     // Resolve existing nodes before switching sources. A typed reference can
     // point to a pseudo-unit (HERO) or a cold skill without a Definition.
-    for (auto family : {objects::Kind::Ability, objects::Kind::Unit})
+    for (auto [family, k] : passes)
       for (auto& key : keys)
         if (key.kind == family) {
-          int k = family == objects::Kind::Ability;
           int id = _byteswap_ulong(objects::wire::literal(key.id));
           auto body = find(k, id);
           if (!body && !k && changes.modified.contains(key))

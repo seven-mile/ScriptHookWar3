@@ -7,12 +7,12 @@ namespace classic {
   // callers still have to rebuild any materialized Definition/Profile.
   bool updateSource(objects::Database stage, const objects::Database& runtime, objects::Changes& out);
   bool parseSource(const std::string& bytes, void* file);
-  bool activateSource(const objects::Source&, const objects::Database&, const std::string (&map)[2], bool pin = false);
+  bool activateSource(const objects::Source&, const objects::Database&, const objects::ByKind<std::string>& map, bool pin = false);
   void restoreSource();
   enum class Publication { Rejected, Applied, Fault };
   Publication publish(objects::Database stage, const objects::Database& runtime = {});
   Publication publishRecords(const objects::Source&, const objects::Candidate&,
-                             const std::string (&map)[2]);
+                             const objects::ByKind<std::string>& map);
 #ifdef SHW3_TEST_PUBLICATION
   bool requestPublication(bool boost);
   void testPublication();

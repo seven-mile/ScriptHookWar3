@@ -15,8 +15,9 @@ using Records = std::vector<Record>;
 inline void Word(std::string& out, uint32_t n) { out.append(reinterpret_cast<const char*>(&n), 4); }
 
 // Walk both v2 lists. Capture raw overrides only during baseline creation.
-inline bool Merge(std::string& bytes, const Records& records, bool ability, Id* custom = nullptr,
+inline bool Merge(std::string& bytes, const Records& records, Kind objectKind, Id* custom = nullptr,
                   objects::Database* rows = nullptr, bool overlay = false) {
+  const bool indexed = family(objectKind).encoding == FieldEncoding::LevelColumn;
   auto raw = [](Id id) { return std::string(reinterpret_cast<const char*>(&id), 4); };
   size_t pos = 0, countAt = 0;
   auto next = [&](Id& word) {
@@ -54,8 +55,7 @@ inline bool Merge(std::string& bytes, const Records& records, bool ability, Id* 
         return false;
       objects::Definition* row = nullptr;
       if (rows) {
-        auto family = ability ? objects::Kind::Ability : objects::Kind::Unit;
-        row = &(*rows)[{family, raw(id ? id : base)}];
+        row = &(*rows)[{objectKind, raw(id ? id : base)}];
         if (id)
           row->base = raw(base);
       }
@@ -67,7 +67,7 @@ inline bool Merge(std::string& bytes, const Records& records, bool ability, Id* 
         Id key, kind, value, end, level = 0, column = 0;
         if (!next(key) || !next(kind) || kind > 3)
           return false;
-        if (ability && (!next(level) || !next(column)))
+        if (indexed && (!next(level) || !next(column)))
           return false;
         objects::Value v;
         v.type = static_cast<objects::Value::Type>(kind);
@@ -134,10 +134,11 @@ inline Id literal(const std::string& s) {
     memcpy(&n, s.data(), 4);
   return n;
 }
-inline Records encode(const objects::Source& source, const objects::Database& data, bool ability) {
+inline Records encode(const objects::Source& source, const objects::Database& data, Kind objectKind) {
+  const bool indexed = family(objectKind).encoding == FieldEncoding::LevelColumn;
   Records out;
   for (const auto& [key, edits] : data) {
-    if ((key.kind == objects::Kind::Ability) != ability ||
+    if (key.kind != objectKind ||
         (edits.base.empty() && edits.fields.empty()))
       continue;
     auto row = source.effective(data, key);
@@ -149,7 +150,7 @@ inline Records encode(const objects::Source& source, const objects::Database& da
     for (const auto& [field, value] : row.fields) {
       Word(r.bytes, literal(field.id));
       Word(r.bytes, value.type);
-      if (ability) {
+      if (indexed) {
         Word(r.bytes, field.level);
         Word(r.bytes, field.column);
       }

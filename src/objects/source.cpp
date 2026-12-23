@@ -163,16 +163,16 @@ namespace objects {
         tables.emplace(name, std::move(extra));
     }
     if (backend && !backend->profiles(profileValues)) return false;
-    for (auto kind : {Kind::Unit, Kind::Ability}) {
-      bool unit = kind == Kind::Unit;
-      for (auto& [id, row] : tables[unit ? "UnitData" : "AbilityData"])
+    for (const auto& spec : families) {
+      auto kind = spec.kind;
+      for (auto& [id, row] : tables[spec.data])
         ids[kind].insert(id);
       if (backend) continue;
-      auto& p = tables[unit ? "UnitProfile" : "AbilityProfile"];
+      auto& p = tables[spec.profile];
       for (auto prefix :
            {"Common", "Human", "Orc", "Undead", "NightElf", "Neutral", "Campaign", "Item"})
         for (auto suffix : {"Func.txt", "Strings.txt"})
-          profile(read(std::string("Units\\") + prefix + (unit ? "Unit" : "Ability") + suffix), p);
+          profile(read(std::string("Units\\") + prefix + spec.txtPrefix + suffix), p);
     }
     return true;
   }
@@ -189,15 +189,15 @@ namespace objects {
     return out;
   }
   std::optional<Value> Source::stock(Key k, const Field& f) const {
-    bool unit = k.kind == Kind::Unit;
-    auto meta = tables.find(unit ? "UnitMetaData" : "AbilityMetaData");
+    const auto& spec = family(k.kind);
+    auto meta = tables.find(spec.metadata);
     if (meta == tables.end() || !meta->second.contains(f.id))
       return {};
     auto& m = meta->second.at(f.id);
     std::string table(col(m, "slk"));
     bool prof = table == "Profile";
     if (prof)
-      table = unit ? "UnitProfile" : "AbilityProfile";
+      table = spec.profile;
     auto t = tables.find(table);
     if ((!prof || profileValues.empty()) && (t == tables.end() || !t->second.contains(k.id)))
       return {};
@@ -208,7 +208,7 @@ namespace objects {
     if (data != f.column || bool(repeat) != (f.level > 0))
       return {};
     auto field = lower(col(m, "field"));
-    if (!unit) {
+    if (k.kind == Kind::Ability) {
       auto& abilities = tables.at("AbilityData");
       if (!abilities.contains(k.id))
         return {};
@@ -322,15 +322,21 @@ namespace objects {
 
     // Read untouched stock rows too. Only inspect schema-typed references
     // to a changed family. Deliberately ignore arbitrary strings/tooltips.
-    for (auto kind : {Kind::Unit, Kind::Ability}) {
-      auto meta = tables.find(kind == Kind::Unit ? "UnitMetaData" : "AbilityMetaData");
+    for (const auto& spec : families) {
+      auto kind = spec.kind;
+      auto meta = tables.find(spec.metadata);
       if (meta == tables.end())
         continue;
       for (const auto& [id, row] : meta->second) {
         auto type = describe(col(row, "type"));
         if (!type.target)
           continue;
-        auto target = Text(type.target) == "units" ? Kind::Unit : Kind::Ability;
+        auto match = std::find_if(families.begin(), families.end(), [&](const Family& f) {
+          return Text(type.target) == f.name;
+        });
+        if (match == families.end())
+          continue;
+        auto target = match->kind;
         if (auto it = changed.lower_bound({target, {}}); it == changed.end() || it->kind != target)
           continue;
         int repeat = 0, column = 0;
