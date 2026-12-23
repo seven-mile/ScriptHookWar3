@@ -9,6 +9,17 @@
 | [物编](objects.md) | 读取有效源、执行三阶段脚本、生成地图输入 | [逻辑模型](../../src/lua/object_model.inc) · [加载器](../../src/engine/classic/objects/loader.cpp) |
 | [Session 与存档](runtime.md) | 绑定回调、恢复状态、调度和清理 | [生命周期](../../src/engine/classic/session.cpp) · [Mod 分发](../../src/runtime/mod.cpp) |
 
+## 源码导航
+
+项目头文件的包含路径以 `src/` 为根，例如 `#include "runtime/mod.h"`。MSBuild 和离线测试使用同一套路径。[pch.h](../../src/pch.h) 只包含 Windows 和标准库。需要游戏句柄的代码可单独包含 [handles.h](../../src/engine/classic/jass/handles.h)。
+
+- [engine/classic/](../../src/engine/classic) 持有构建描述、原生入口和内存布局。接入新客户端从 [build.h](../../src/engine/classic/build.h) 和 [builds.inc](../../src/engine/classic/builds.inc) 开始。
+- [engine/classic/jass/](../../src/engine/classic/jass) 负责 VM、原生调用和回调槽。[runtime/](../../src/runtime) 负责 Mod 状态、动作身份和分发。跟踪一次读档时，从 [callback.cpp](../../src/engine/classic/jass/callback.cpp) 进入 [mod.cpp](../../src/runtime/mod.cpp)。
+- [engine/classic/objects/](../../src/engine/classic/objects) 接入地图加载和游戏文件系统。[objects/](../../src/objects) 处理源索引、字段和地图格式。改地图解析时机看前者，改字段编码看后者。
+- [packages/](../../src/packages) 计算包计划。[lua/](../../src/lua) 执行脚本，向作者提供 Data Stage 和 Session API。
+
+这些目录共享一个 ASI 目标。引擎入口可直接调用脚本分发器，Lua 绑定也可调用引擎操作。新增客户端特例应留在 Adapter 内。
+
 ## 一次运行
 
 1. 宿主在首次载图前加载匹配位宽的 ASI。Adapter 选定一份构建描述，验证并安装钩子。首次启动时没有包就跳过物编入口。
