@@ -17,6 +17,14 @@ namespace jass {
     std::string_view type;
   };
 
+  inline void PushHandle(lua_State* L, size_t value, std::string_view type) {
+    auto* h = static_cast<Handle*>(lua_newuserdatauv(L, sizeof(Handle) + type.size(), 0));
+    char* tag = reinterpret_cast<char*>(h + 1);
+    std::memcpy(tag, type.data(), type.size());
+    new (h) Handle{value, {tag, type.size()}};
+    luaL_setmetatable(L, handleMeta);
+  }
+
   inline int Equal(lua_State* L) {
     auto* a = static_cast<Handle*>(luaL_testudata(L, 1, handleMeta));
     auto* b = static_cast<Handle*>(luaL_testudata(L, 2, handleMeta));
@@ -165,11 +173,7 @@ namespace jass {
         lua_pushnil(L);
         break;
       }
-      auto* h = static_cast<Handle*>(lua_newuserdatauv(L, sizeof(Handle) + result.tag.size(), 0));
-      char* tag = reinterpret_cast<char*>(h + 1);
-      std::memcpy(tag, result.tag.data(), result.tag.size());
-      new (h) Handle{value, {tag, result.tag.size()}};
-      luaL_setmetatable(L, handleMeta);
+      PushHandle(L, value, result.tag);
       break;
     }
     }

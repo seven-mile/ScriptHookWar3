@@ -6,6 +6,7 @@
 #include "engine/classic/objects/assets.h"
 #include "engine/classic/jass/call.h"
 #include "lua/jass.h"
+#include "engine/classic/selection.h"
 #include "engine/classic/weapon.h"
 #include <memory>
 #include <set>
@@ -132,6 +133,47 @@ namespace {
       const auto value = Self(l).simulationTime;
       if (value < 0.0) return luaL_error(l, "simulation time is not available yet");
       lua_pushnumber(l, value);
+      return 1;
+    }
+
+    static classic::Selection Selection(lua_State* l, classic::SelectionQuery query) {
+      classic::Selection selected;
+      if (!classic::ReadSelection(selected, query)) luaL_error(l, "selection unavailable");
+      return selected;
+    }
+
+    static int SelectionCount(lua_State* l) {
+      lua_pushinteger(l, Selection(l, classic::SelectionQuery::Count).count);
+      return 1;
+    }
+
+    static int SelectionContains(lua_State* l) {
+      const auto u = Unit(l);
+      const auto selected = Selection(l, classic::SelectionQuery::Units);
+      for (unsigned i = 0; i < selected.count; ++i) {
+        if (selected.units[i] == u) {
+          lua_pushboolean(l, true);
+          return 1;
+        }
+      }
+      lua_pushboolean(l, false);
+      return 1;
+    }
+
+    static int Primary(lua_State* l) {
+      const auto selected = Selection(l, classic::SelectionQuery::Primary);
+      if (selected.primary) jass::PushHandle(l, reinterpret_cast<size_t>(selected.primary), "unit");
+      else lua_pushnil(l);
+      return 1;
+    }
+
+    static int SelectedUnits(lua_State* l) {
+      const auto selected = Selection(l, classic::SelectionQuery::Units);
+      lua_createtable(l, selected.count, 0);
+      for (unsigned i = 0; i < selected.count; ++i) {
+        jass::PushHandle(l, reinterpret_cast<size_t>(selected.units[i]), "unit");
+        lua_rawseti(l, -2, i + 1);
+      }
       return 1;
     }
 
@@ -329,6 +371,12 @@ namespace {
       lua_pushcfunction(L, RawCode);
       lua_setfield(L, -2, "code");
       lua_setglobal(L, "jass");
+      lua_newtable(L);
+      lua_pushcfunction(L, Raw<Primary>); lua_setfield(L, -2, "primary");
+      lua_pushcfunction(L, Raw<SelectedUnits>); lua_setfield(L, -2, "units");
+      lua_pushcfunction(L, Raw<SelectionCount>); lua_setfield(L, -2, "count");
+      lua_pushcfunction(L, Raw<SelectionContains>); lua_setfield(L, -2, "contains");
+      lua_setglobal(L, "selection");
       lua_newtable(L);
       lua_pushcfunction(L, Raw<SetDamage>);
       lua_setfield(L, -2, "set_weapon1_base_damage");
