@@ -9,7 +9,7 @@ typedef HObject
   HPlayer, HUnit, HItem, HWidget, HString, HGroup, HCode,
   HTrigger, HTriggerAction, HEvent, HDialog, HAbility,
   HDialogButton, HLocation, HFogModifier, HRect;
-static_assert(sizeof(HObject) == 4);
+static_assert(sizeof(HObject) == sizeof(void*));
 #pragma endregion
 
 
@@ -41,7 +41,7 @@ union MemPtr
   inline constexpr MemPtr& operator=(const T* p) { this->pointer = const_cast<T*>(p); return *this; }
 };
 
-static_assert(sizeof(MemPtr) == 4);
+static_assert(sizeof(MemPtr) == sizeof(void*));
 #pragma endregion
 
 #pragma region x86 op codes
@@ -93,6 +93,6 @@ inline void MemCall(U p, const T v, T* r = nullptr)
 template<typename T, typename U>
 inline T MemReadOffsetPtr(U p)
 {
-  return (T)((size_t)MemRead<T>(p) + p + sizeof(T));
+  return (T)((size_t)p + 4 + MemRead<int32_t>(p));
 }
 #pragma endregion

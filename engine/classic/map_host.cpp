@@ -1,0 +1,270 @@
+#include "../../pch.h"
+#include "assets.h"
+#include "object_abi.h"
+#include "../../objects/source.h"
+#include <bit>
+#include "objects.h"
+#include <detours/detours.h>
+
+namespace x31 = classic::abi::exe131;
+namespace {
+  void(__cdecl* clearLayers)();
+  void __cdecl onClearLayers() {
+    // Both ruleset selection and archive shutdown drop the balance layers.
+    // Forget the previous baseline before any reads from the next mount.
+    classic::objectSessionEnd();
+    clearLayers();
+  }
+} // namespace
+
+// Validate each backend against native call sites before the transaction commits.
+bool AttachMapLayers(size_t base, const GameBuild& build) {
+  const auto& objects = build.objects;
+  auto calls = [base](size_t site, size_t target) {
+    return MemRead<BYTE>(base + site) == 0xe8 &&
+           MemReadOffsetPtr<size_t>(base + site + 1) == base + target;
+  };
+  const auto& f = *build.source;
+  const size_t targets[]{f.slkOpen, f.slkClose, f.create, f.release, f.load,
+                         f.keys, f.sections, f.count, f.value};
+  for (size_t i = 0; i < std::size(targets); ++i)
+    if (!calls(f.sites[i], targets[i])) return false;
+  // The same 46 inputs. Win32 compares a byte offset, Win64 counts entries.
+#ifdef _M_X64
+  if (MemReadOffsetPtr<size_t>(base + f.sites[9]) != base + f.paths ||
+      MemRead<uint32_t>(base + f.pathCountSite) != x31::profileCount ||
+      MemRead<uint32_t>(base + 0xcb8ff6) != 0xb10f41f0) return false;
+  return objects.assets == AssetsApi::Casc &&
+         calls(0xe0ba3c, x31::fileExists) && calls(0xe0bad7, x31::fileRead) &&
+         calls(0x3323a7, x31::fileAlloc) &&
+         MemReadOffsetPtr<size_t>(base + 0xe0bb06) == base + objects.streamVtable &&
+         classic::bindCasc(base);
+#else
+  if (MemRead(base + f.sites[9]) != base + f.paths ||
+      MemRead(base + f.pathCountSite) != 4 * x31::profileCount) return false;
+  if (f.api == SourceApi::SharedDb && !calls(0xb64c3a, x31::copyDb)) return false;
+  if (objects.assets == AssetsApi::StormDll) return true;
+  if (objects.assets == AssetsApi::Casc)
+    return MemRead(base + 0xc8ce8b) == base + objects.streamVtable &&
+           calls(0xc8cdb0, x31::fileExists) && calls(0xc8ce52, x31::fileRead) &&
+           calls(0x2d7e09, x31::fileAlloc) && classic::bindCasc(base);
+  if (!calls(0x28e48, 0x39740) || !calls(0x2898a, 0x37ef0) || !calls(0x28fe7, 0x28980) ||
+      !calls(0x28a17, 0x28980) || MemRead(base + 0x30e438) != base + objects.streamVtable ||
+      memcmp(reinterpret_cast<void*>(base + 0x32eb99), "\x83\xc4\x14", 3))
+    return false;
+  classic::bindArchive(base + 0x39740, base + 0x37ef0);
+  clearLayers = reinterpret_cast<decltype(clearLayers)>(base + 0x28980);
+  return DetourAttach(reinterpret_cast<PVOID*>(&clearLayers),
+                      reinterpret_cast<PVOID>(onClearLayers)) == NO_ERROR;
+#endif
+}
+
+// Read the same typed grid used by the unit source constructor. Snapshot
+// values synchronously; no SLK cell or file handle escapes into Lua.
+namespace {
+  const SourceBindings& nativeSource() { return *g_build->source; }
+
+  bool ReadGameSheet(const std::string& path, objects::Source::Sheet& out, bool metadata) {
+    using Open = size_t(__cdecl*)(const char*, int);
+    using Dim = int(__thiscall*)(size_t);
+    struct Cell {
+      unsigned type;
+      union {
+        uint32_t bits;
+        const char* text;
+      };
+    };
+    using Get = const Cell*(__thiscall*)(size_t, int, int);
+    const bool shared = nativeSource().api == SourceApi::SharedDb;
+    using OpenSheet = size_t(__cdecl*)(const char*);
+    const auto& bindings = nativeSource();
+    using FastOpen = size_t(__fastcall*)(const char*, int);
+    auto table = bindings.api == SourceApi::Fastcall ? reinterpret_cast<FastOpen>(g_engineBase + bindings.slkOpen)(path.c_str(), 0)
+                      : shared ? reinterpret_cast<OpenSheet>(g_engineBase + bindings.slkOpen)(path.c_str())
+                      : reinterpret_cast<Open>(g_engineBase + bindings.slkOpen)(path.c_str(), 0);
+    if (!table)
+      return false;
+    struct Release {
+      size_t table;
+      ~Release() {
+        if (nativeSource().api == SourceApi::Fastcall) {
+          reinterpret_cast<void(__fastcall*)(size_t)>(g_engineBase + nativeSource().slkClose)(table);
+          return;
+        }
+        reinterpret_cast<void(__cdecl*)(size_t)>(
+            g_engineBase + nativeSource().slkClose)(table);
+      }
+    } release{table};
+    auto v = MemRead(table);
+    if (v != g_engineBase + bindings.slkVtable)
+      return false;
+    auto cols = MemRead<Dim>(v + 3 * sizeof(size_t))(table), rows = MemRead<Dim>(v + 4 * sizeof(size_t))(table);
+    auto cell = MemRead<Get>(v + 5 * sizeof(size_t));
+    if (cols < 1 || rows < 2 || cols > 4096 || rows > 16000000 / cols)
+      return false;
+    std::vector<std::string> header(cols);
+    for (int y = 0; y < rows; ++y) {
+      objects::Source::Row row;
+      std::string key;
+      for (int x = 0; x < cols; ++x) {
+        auto c = cell(table, x, y);
+        if (!c)
+          continue;
+        std::string text;
+        switch (c->type & 255) {
+        case 'S':
+          if (c->text)
+            text = c->text;
+          break;
+        case 'I':
+          text = std::to_string(int(c->bits));
+          break;
+        case 'F':
+          text = std::format("{}", std::bit_cast<float>(c->bits));
+          break;
+        default:
+          continue;
+        }
+        if (!y) {
+          for (auto& ch : text)
+            if (ch >= 'A' && ch <= 'Z')
+              ch += 'a' - 'A';
+          header[x] = std::move(text);
+        } else if (!header[x].empty()) {
+          if (!x)
+            key = text;
+          row[header[x]] = std::move(text);
+        }
+      }
+      if (!key.empty() && (metadata || key.size() == 4))
+        out.insert_or_assign(key, std::move(row));
+    }
+    OutputDebugStringA(
+        std::format("SHW3 sheet {} {}x{} ids {}\n", path, cols, rows, out.size()).c_str());
+    SessionTrace(std::format("sheet {} {}", path, out.size()).c_str());
+    return !out.empty();
+  }
+
+  // TXT consumers changed from a raw pointer to a two-word shared owner
+  // passed by value. Each native consumes its argument, even on failure.
+  struct SharedDb {
+    size_t object, control;
+  };
+  template <SourceApi Api> struct ProfileReader {
+    static constexpr bool Shared = Api == SourceApi::SharedDb;
+    static constexpr bool Fast = Api == SourceApi::Fastcall;
+    template <typename R, typename... Args>
+    using Fn = std::conditional_t<Fast, R(__fastcall*)(Args...), R(__cdecl*)(Args...)>;
+    using Db = std::conditional_t<Shared, SharedDb, size_t>;
+    Db db{};
+    objects::Source::Profile& profile;
+    const char* section{};
+    bool ok = true;
+
+    Db argument() {
+      if constexpr (Shared) {
+#ifdef _M_X64
+        // The Win64 caller inlines the retain. We hold a strong reference
+        // for the whole enumeration. Each by-value callee releases its copy.
+        if (db.control) InterlockedIncrement(reinterpret_cast<volatile LONG*>(db.control + 8));
+        return db;
+#else
+        SharedDb copy{};
+        using Copy = SharedDb*(__thiscall*)(SharedDb*, const SharedDb*);
+        reinterpret_cast<Copy>(g_engineBase + x31::copyDb)(&copy, &db);
+        return copy;
+#endif
+      } else
+        return db;
+    }
+    static void __fastcall fastField(const char* key, const char* value, ProfileReader* self) {
+      field(key, value, self);
+    }
+    static void __fastcall fastRow(const char* id, ProfileReader* self) { row(id, self); }
+    static void __cdecl field(const char* key, const char*, ProfileReader* self) {
+      if (!self->ok || !key)
+        return;
+      using Count = Fn<int, Db, const char*, const char*>;
+      using Get = Fn<const char*, Db, const char*, const char*, int>;
+      auto count = reinterpret_cast<Count>(g_engineBase + nativeSource().count);
+      auto get = reinterpret_cast<Get>(g_engineBase + nativeSource().value);
+      auto n = count(self->argument(), self->section, key);
+      if (n <= 0 || n > 65536) {
+        self->ok = false;
+        return;
+      }
+      std::string name = key;
+      for (auto& c : name)
+        if (c >= 'A' && c <= 'Z')
+          c += 'a' - 'A';
+      auto& parts = self->profile[self->section][name];
+      if (!parts.empty())
+        return;
+      for (int i = 0; i < n; i++) {
+        auto s = get(self->argument(), self->section, key, i);
+        parts.emplace_back(s ? s : "");
+      }
+    }
+    static void __cdecl row(const char* id, ProfileReader* self) {
+      if (!id || strlen(id) != 4 || !self->ok)
+        return;
+      self->section = id;
+      using Field = Fn<void, const char*, const char*, ProfileReader*>;
+      using Fields = Fn<void, Db, const char*, Field, ProfileReader*>;
+      auto visit = reinterpret_cast<Fields>(g_engineBase + nativeSource().keys);
+      if constexpr (Fast) visit(self->argument(), id, fastField, self);
+      else visit(self->argument(), id, field, self);
+    }
+    ~ProfileReader() {
+      if constexpr (Shared) {
+        SharedDb empty{};
+        using Move = SharedDb*(__thiscall*)(SharedDb*, SharedDb*);
+        reinterpret_cast<Move>(g_engineBase + nativeSource().release)(&db, &empty);
+      } else if (db)
+        reinterpret_cast<Fn<void, Db>>(g_engineBase + nativeSource().release)(db);
+    }
+    bool read() {
+      if constexpr (Shared) {
+        reinterpret_cast<SharedDb*(__cdecl*)(SharedDb*)>(g_engineBase + nativeSource().create)(&db);
+        if (!db.object)
+          return false;
+      } else {
+        db = reinterpret_cast<size_t(__cdecl*)()>(g_engineBase + nativeSource().create)();
+        if (!db)
+          return false;
+      }
+      // Same order as the native profile pass. The shared database stays
+      // private throughout enumeration, including nested value queries.
+      static_assert(classic::abi::exe129::profileCount == x31::profileCount);
+      auto paths = reinterpret_cast<const char* const*>(g_engineBase + nativeSource().paths);
+      for (size_t i = 0; i < x31::profileCount; ++i) {
+        if constexpr (Shared) {
+          using Load = void(__cdecl*)(Db, const char*, int, int);
+          reinterpret_cast<Load>(g_engineBase + nativeSource().load)(argument(), paths[i], 0, 0);
+        } else {
+          using Load = Fn<int, Db, const char*, int>;
+          reinterpret_cast<Load>(g_engineBase + nativeSource().load)(argument(), paths[i], 0);
+        }
+      }
+      using Row = Fn<void, const char*, ProfileReader*>;
+      using Rows = Fn<void, Db, Row, ProfileReader*>;
+      auto visit = reinterpret_cast<Rows>(g_engineBase + nativeSource().sections);
+      if constexpr (Fast) visit(argument(), fastRow, this);
+      else visit(argument(), row, this);
+      const auto msg = std::format("SHW3 profiles {} {}\n", profile.size(), ok);
+      OutputDebugStringA(msg.c_str());
+      SessionTrace(msg.c_str());
+      return ok && !profile.empty();
+    }
+  };
+  bool readProfiles(objects::Source::Profile& profile) {
+    if (nativeSource().api == SourceApi::SharedDb)
+      return ProfileReader<SourceApi::SharedDb>{{}, profile}.read();
+    if (nativeSource().api == SourceApi::Fastcall) return ProfileReader<SourceApi::Fastcall>{{}, profile}.read();
+    return ProfileReader<SourceApi::Cdecl>{{}, profile}.read();
+  }
+} // namespace
+const objects::Source::Backend& GameSource() {
+  static const objects::Source::Backend backend{ReadGameSheet, readProfiles};
+  return backend;
+}

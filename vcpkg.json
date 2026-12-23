@@ -1,0 +1,5 @@
+{
+  "name": "scripthookwar3",
+  "version-string": "unreleased",
+  "dependencies": ["detours", "lua", "tomlplusplus", "stormlib"]
+}

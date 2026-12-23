@@ -9,6 +9,14 @@
       <Configuration>Release</Configuration>
       <Platform>Win32</Platform>
     </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
   </ItemGroup>
   <PropertyGroup Label="Globals">
     <VCProjectVersion>16.0</VCProjectVersion>
@@ -18,56 +26,53 @@
     <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
+  <PropertyGroup Condition="'$(Configuration)'=='Debug'" Label="Configuration">
     <ConfigurationType>DynamicLibrary</ConfigurationType>
     <UseDebugLibraries>true</UseDebugLibraries>
     <PlatformToolset>v143</PlatformToolset>
     <CharacterSet>Unicode</CharacterSet>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="Configuration">
+  <PropertyGroup Condition="'$(Configuration)'=='Release'" Label="Configuration">
     <ConfigurationType>DynamicLibrary</ConfigurationType>
     <UseDebugLibraries>false</UseDebugLibraries>
     <PlatformToolset>v143</PlatformToolset>
     <WholeProgramOptimization>true</WholeProgramOptimization>
     <CharacterSet>Unicode</CharacterSet>
   </PropertyGroup>
+  <PropertyGroup>
+    <VcpkgEnableManifest>true</VcpkgEnableManifest>
+    <VcpkgUseStatic>true</VcpkgUseStatic>
+    <VcpkgTriplet Condition="'$(Platform)'=='Win32'">x86-windows-static</VcpkgTriplet>
+    <VcpkgTriplet Condition="'$(Platform)'=='x64'">x64-windows-static</VcpkgTriplet>
+  </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
   <ImportGroup Label="ExtensionSettings">
   </ImportGroup>
   <ImportGroup Label="Shared">
   </ImportGroup>
-  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)'=='Debug'">
     <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
   </ImportGroup>
-  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)'=='Release'">
     <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
   </ImportGroup>
   <PropertyGroup Label="UserMacros" />
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+  <PropertyGroup Condition="'$(Configuration)'=='Debug'">
     <LinkIncremental>true</LinkIncremental>
-    <TargetExt>.mix</TargetExt>
+    <TargetExt>.asi</TargetExt>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+  <PropertyGroup Condition="'$(Configuration)'=='Release'">
     <LinkIncremental>false</LinkIncremental>
-    <TargetExt>.mix</TargetExt>
+    <TargetExt>.asi</TargetExt>
   </PropertyGroup>
-  <PropertyGroup Label="Vcpkg" Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
-    <VcpkgUseStatic>true</VcpkgUseStatic>
-    <VcpkgTriplet>x86-windows-static</VcpkgTriplet>
-  </PropertyGroup>
-  <PropertyGroup Label="Vcpkg" Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
-    <VcpkgUseStatic>true</VcpkgUseStatic>
-    <VcpkgTriplet>x86-windows-static</VcpkgTriplet>
-  </PropertyGroup>
-  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Debug'">
     <ClCompile>
       <WarningLevel>Level3</WarningLevel>
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>WIN32;_DEBUG;SCRIPTHOOKWAR3_EXPORTS;_WINDOWS;_USRDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
-      <PrecompiledHeader>Use</PrecompiledHeader>
-      <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
-      <LanguageStandard>stdcpplatest</LanguageStandard>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <LanguageStandard>stdcpp20</LanguageStandard>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
       <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
     </ClCompile>
@@ -76,14 +81,8 @@
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <EnableUAC>false</EnableUAC>
     </Link>
-    <PostBuildEvent>
-      <Command>del /Q "D:\GeneralResearch\Warcraft III Classic\$(TargetFileName)"
-xcopy "$(TargetPath)" "D:\GeneralResearch\Warcraft III Classic"
-del /Q "D:\GeneralResearch\Warcraft III Frozen Throne\$(TargetFileName)"
-xcopy "$(TargetPath)" "D:\GeneralResearch\Warcraft III Frozen Throne"</Command>
-    </PostBuildEvent>
   </ItemDefinitionGroup>
-  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Release'">
     <ClCompile>
       <WarningLevel>Level3</WarningLevel>
       <FunctionLevelLinking>true</FunctionLevelLinking>
@@ -91,9 +90,8 @@ xcopy "$(TargetPath)" "D:\GeneralResearch\Warcraft III Frozen Throne"</Command>
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>WIN32;NDEBUG;SCRIPTHOOKWAR3_EXPORTS;_WINDOWS;_USRDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
-      <PrecompiledHeader>Use</PrecompiledHeader>
-      <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
-      <LanguageStandard>stdcpplatest</LanguageStandard>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <LanguageStandard>stdcpp20</LanguageStandard>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
     </ClCompile>
@@ -104,111 +102,55 @@ xcopy "$(TargetPath)" "D:\GeneralResearch\Warcraft III Frozen Throne"</Command>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <EnableUAC>false</EnableUAC>
     </Link>
-    <PostBuildEvent>
-      <Command>del /Q "D:\GeneralResearch\Warcraft III Classic\$(TargetFileName)"
-xcopy "$(TargetPath)" "D:\GeneralResearch\Warcraft III Classic"
-del /Q "D:\GeneralResearch\Warcraft III Frozen Throne\$(TargetFileName)"
-xcopy "$(TargetPath)" "D:\GeneralResearch\Warcraft III Frozen Throne"</Command>
-    </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClInclude Include="keyboard_manager.h" />
-    <ClInclude Include="war3\game_end_event.h" />
-    <ClInclude Include="war3\jass_vm.h" />
-    <ClInclude Include="war3\wrapper\JassContext.h" />
-    <ClInclude Include="war3\wrapper\JassTrigger.h" />
-    <ClInclude Include="war3\wrapper\ScriptMenu.h" />
-    <ClInclude Include="war3\wrapper\JassHero.h" />
-    <ClInclude Include="war3\wrapper\JassDialog.h" />
-    <ClInclude Include="war3\wrapper\JassItem.h" />
-    <ClInclude Include="war3\wrapper\JassWidget.h" />
-    <ClInclude Include="war3\wrapper\JassUnitGroup.h" />
-    <ClInclude Include="war3\enum.h" />
-    <ClInclude Include="war3\wrapper\JassPlayer.h" />
-    <ClInclude Include="war3\wrapper\JassUnit.h" />
-    <ClInclude Include="war3\wrapper\JassHandle.h" />
-    <ClInclude Include="war3\func_call.h" />
-    <ClInclude Include="war3\func_callback.h" />
-    <ClInclude Include="globals.h" />
-    <ClInclude Include="war3\hash_table.h" />
-    <ClInclude Include="memory_helper.h" />
-    <ClInclude Include="pch.h" />
-    <ClInclude Include="war3\jass_helper.h" />
-    <ClInclude Include="war3\jass_string.h" />
-    <ClInclude Include="war3\native_table.h" />
-  </ItemGroup>
-  <ItemGroup>
     <ClCompile Include="dllmain.cpp" />
-    <ClCompile Include="keyboard_manager.cpp" />
-    <ClCompile Include="war3\game_end_event.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">../pch.h</PrecompiledHeaderFile>
-    </ClCompile>
-    <ClCompile Include="war3\jass_vm.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">../pch.h</PrecompiledHeaderFile>
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">../pch.h</PrecompiledHeaderFile>
-    </ClCompile>
-    <ClCompile Include="war3\wrapper\JassTrigger.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">../../pch.h</PrecompiledHeaderFile>
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">../../pch.h</PrecompiledHeaderFile>
-    </ClCompile>
-    <ClCompile Include="war3\wrapper\ScriptMenu.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">../../pch.h</PrecompiledHeaderFile>
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">../../pch.h</PrecompiledHeaderFile>
-    </ClCompile>
-    <ClCompile Include="war3\wrapper\JassHero.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">../../pch.h</PrecompiledHeaderFile>
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">../../pch.h</PrecompiledHeaderFile>
-    </ClCompile>
-    <ClCompile Include="war3\wrapper\JassDialog.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">../../pch.h</PrecompiledHeaderFile>
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">../../pch.h</PrecompiledHeaderFile>
-    </ClCompile>
-    <ClCompile Include="war3\wrapper\JassItem.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">../../pch.h</PrecompiledHeaderFile>
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">../../pch.h</PrecompiledHeaderFile>
-    </ClCompile>
-    <ClCompile Include="war3\wrapper\JassWidget.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">../../pch.h</PrecompiledHeaderFile>
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">../../pch.h</PrecompiledHeaderFile>
-    </ClCompile>
-    <ClCompile Include="war3\wrapper\JassUnitGroup.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">../../pch.h</PrecompiledHeaderFile>
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">../../pch.h</PrecompiledHeaderFile>
-    </ClCompile>
-    <ClCompile Include="war3\wrapper\JassPlayer.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">../../pch.h</PrecompiledHeaderFile>
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">../../pch.h</PrecompiledHeaderFile>
-    </ClCompile>
-    <ClCompile Include="war3\wrapper\JassUnit.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">../../pch.h</PrecompiledHeaderFile>
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">../../pch.h</PrecompiledHeaderFile>
-    </ClCompile>
-    <ClCompile Include="war3\wrapper\JassHandle.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">../../pch.h</PrecompiledHeaderFile>
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">../../pch.h</PrecompiledHeaderFile>
-    </ClCompile>
-    <ClCompile Include="pch.cpp">
-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Create</PrecompiledHeader>
-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Create</PrecompiledHeader>
-    </ClCompile>
-    <ClCompile Include="war3\func_callback.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">../pch.h</PrecompiledHeaderFile>
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">../pch.h</PrecompiledHeaderFile>
-    </ClCompile>
-    <ClCompile Include="war3\hash_table.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">../pch.h</PrecompiledHeaderFile>
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">../pch.h</PrecompiledHeaderFile>
-    </ClCompile>
-    <ClCompile Include="war3\native_table.cpp">
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">../pch.h</PrecompiledHeaderFile>
-      <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">../pch.h</PrecompiledHeaderFile>
-    </ClCompile>
-    <ClCompile Include="script.cpp" />
-  </ItemGroup>
-  <ItemGroup>
-    <None Include=".editorconfig" />
+    <ClCompile Include="engine\classic\assets.cpp" />
+    <ClInclude Include="engine\classic\assets.h" />
+    <None Include="engine\classic\builds.inc" />
+    <ClCompile Include="engine\classic\loader.cpp" />
+    <ClCompile Include="engine\classic\map_host.cpp" />
+    <ClInclude Include="engine\classic\object_abi.h" />
+    <ClInclude Include="engine\classic\objects.h" />
+    <ClInclude Include="globals.h" />
+    <ClInclude Include="lua\jass.h" />
+    <ClCompile Include="lua\lua_mods.cpp" />
+    <ClInclude Include="lua\lua_mods.h" />
+    <ClCompile Include="lua\object_data.cpp" />
+    <ClInclude Include="lua\object_data.h" />
+    <None Include="lua\object_model.inc" />
+    <ClInclude Include="lua\package_api.h" />
+    <ClInclude Include="memory_helper.h" />
+    <ClInclude Include="objects\database.h" />
+    <ClInclude Include="objects\map_wire.h" />
+    <ClInclude Include="objects\schema.h" />
+    <ClCompile Include="objects\source.cpp" />
+    <ClInclude Include="objects\source.h" />
+    <ClCompile Include="packages\plan.cpp" />
+    <ClInclude Include="packages\plan.h" />
+    <ClInclude Include="pch.h" />
+    <ClCompile Include="war3\adapter.cpp" />
+    <ClInclude Include="war3\callback_session.h" />
+    <ClInclude Include="war3\enum.h" />
+    <ClInclude Include="war3\func_call.h" />
+    <ClCompile Include="war3\func_callback.cpp" />
+    <ClInclude Include="war3\func_callback.h" />
+    <ClCompile Include="war3\game_end_event.cpp" />
+    <ClInclude Include="war3\game_end_event.h" />
+    <ClCompile Include="war3\hash_table.cpp" />
+    <ClInclude Include="war3\hash_table.h" />
+    <ClInclude Include="war3\jass_string.h" />
+    <ClCompile Include="war3\jass_vm.cpp" />
+    <ClInclude Include="war3\jass_vm.h" />
+    <ClCompile Include="war3\mod.cpp" />
+    <ClInclude Include="war3\mod.h" />
+    <ClInclude Include="war3\mod_session.h" />
+    <ClCompile Include="war3\native_table.cpp" />
+    <ClInclude Include="war3\native_table.h" />
+    <ClCompile Include="war3\session.cpp" />
+    <ClCompile Include="war3\state_store.cpp" />
+    <ClInclude Include="war3\state_store.h" />
+    <ClInclude Include="war3\weapon.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
-  <ImportGroup Label="ExtensionTargets">
-  </ImportGroup>
 </Project>

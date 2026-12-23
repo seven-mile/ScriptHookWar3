@@ -48,3 +48,9 @@ Release/
 # Resource File
 *.rc
 resource.h
+/vcpkg_installed/
+/Release131/
+/obj131/
+/x64/
+/Debug/
+/ScriptHookWar3/

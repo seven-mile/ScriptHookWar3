@@ -1,20 +1,10 @@
 #include "../pch.h"
 #include "native_table.h"
-#include "hash_table.h"
-#include "jass_vm.h"
 
-JassFnRegNode* GetNativeFuncNode(const char* name) {
-  using func_t = JassFnRegNode * (__fastcall*)(const char* name);
-  if (g_gameVersion == GameVersion::V120E) {
-    static MemPtr fnGetNative = (size_t)::GetModuleHandle(L"Game.dll") + 0x69E010;
-    return reinterpret_cast<func_t>(fnGetNative.pointer)(name);
-  }
-  if (g_gameVersion == GameVersion::V124E) {
-    static MemPtr fnGetNative = (size_t)::GetModuleHandle(L"Game.dll") + 0x44F510;
-    return reinterpret_cast<func_t>(fnGetNative.pointer)(name);
-  }
-  assert(false && "Invalid game version");
-  return nullptr;
-  // this is not usable, maybe because hash table is not inited defaultly.
-  // return reinterpret_cast<JassFnRegNode*>(GetNativeFuncTable()->find(name));
+NativeView GetNativeFuncNode(const char* name) {
+  const auto address = g_engineBase + g_build->lookupNative;
+  const auto node = g_build->stackGlobals
+    ? reinterpret_cast<size_t(__cdecl*)(const char*)>(address)(name)
+    : reinterpret_cast<size_t(__fastcall*)(const char*)>(address)(name);
+  return NativeAt(node, g_build->jass);
 }
