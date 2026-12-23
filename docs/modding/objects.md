@@ -40,7 +40,7 @@ base.attacks[1].base_damage = 200
 assert(copied.attacks[1].base_damage == 100)
 ```
 
-在三个测试版本里，inherited 的基础攻击是 16。derive 使用游戏基础行，不继承对同一父 ID 的地图和 Mod 补丁。clone 复制此刻的有效覆盖，也适用于地图自定义类型。以后更改原对象不影响快照。选用未被其他包和地图占用的四字符 ID。添加新类型或改变其父类型需要新 World。
+在三个测试版本里，inherited 的基础攻击是 16。derive 使用游戏基础行，不继承对同一父 ID 的地图和 Mod 补丁。clone 复制此刻的有效覆盖，也适用于地图自定义类型。以后更改原对象不影响快照。选用未被其他包和地图占用的四字符 ID。目前普通 Lua 包在载图时声明新类型。运行期注册仍是 Adapter 内部能力，尚未开放给 Session。
 
 ## 编辑列表和多级技能
 

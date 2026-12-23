@@ -48,11 +48,15 @@ $driver = (Resolve-Path tests/clients/driver/publication.targets).Path
 msbuild ScriptHookWar3.sln /p:Configuration=Release /p:Platform=$arch "/p:ForceImportAfterCppTargets=$driver" "/p:IntDir=$PWD/obj-proof-$arch/" "/p:OutDir=$PWD/bin-proof-$arch/"
 ```
 
-[驱动](clients/driver/fixture.cpp)只在专用构建中包装 Mod 发现函数。测试包用状态字段 1 请求提升或撤销，驱动在下一帧进入 Lua 前处理。每次从原始包计划开始，提升时在 updates.lua 前加一行局部变量声明。完整加载对照可以用普通 ASI。
+[驱动](clients/driver/fixture.cpp)只在专用构建中包装 Mod 发现函数。测试包在状态字段 1 写入 2、1、-1，依次请求首次注册、提升、撤销提升。下一帧进入 Lua 前，驱动从开局包计划重新求值。三次都启用 data.lua 的注册内容，只有提升时启用 updates.lua 的加强内容。
 
-1. 1.20e、1.24e、1.27a 用 Booty Bay，其余三个客户端用 Plunder Isle LV。保持包原样，等待 `golden complete`，保存日志 LIVE。驱动在 Lua 返回后的帧处理请求，依次运行 10×、100×、撤销，再加载开局存档。
-2. 退出进程，移走测试存档。在测试副本的 updates.lua 首行前插入 `local boost = true`。同一客户端重新启动同图，直接按 100× 完整加载。首次即为强化英雄时，脚本完成本轮后停止。保存日志 FULL。
-3. 每端执行 `python tests/clients/check-publication.py LIVE FULL`。比较山丘之王训练命令、黄金英雄招募、武器参数、二级三围、两种名称及 1500 距离的实际收服结果。远处未收服时还需在近处成功。读档后另检查新英雄攻击骰数和技能名称。
+每端使用同一张图顺序开三局，分别设置独立的 `SHW3_SESSION_LOG`。1.20e、1.24e、1.27a 用 Booty Bay，其余三个客户端用 Plunder Isle LV。每次等到 `golden complete`，退出进程并移走本轮生成的存档。
+
+1. LIVE 使用原样测试包和专用 ASI。开局没有编辑。提前查询英雄和技能的名称，创建祭坛，发布五个新类型并更新两条已有记录。经过 10×、100×、撤销后读回注册前存档，跳过名称查询，再次发布。
+2. BASE 使用普通 ASI。在测试副本的 data.lua 和 main.lua 首行前分别插入 `local register = true` 和 `local control = true`，完整加载 10×。控制局不发发布请求。
+3. BOOST 保留 BASE 的两项设置，再在 updates.lua 首行前插入 `local boost = true`，使用普通 ASI 完整加载 100×。
+
+执行 `python tests/clients/check-publication.py LIVE BASE BOOST`。检查两种完整加载和运行期结果中的山丘之王训练命令、黄金英雄招募、武器参数、二级三围、名称及 1500 距离的实际收服结果。远处未收服时还需在近处成功。首次招募另检查新建筑训练出的单位和自定义技能。读档后检查冷发布的新英雄攻击骰数和技能名称。
 
 详见[发布契约和验证边界](../docs/design/publication.md)。
 

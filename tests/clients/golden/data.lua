@@ -34,3 +34,9 @@ for key, value in pairs({ ustp = 30, uagp = 30, uinp = 40, ua1c = 2 }) do
 end
 objects.unit("HERO"):set("udep", "Hamg,Hblm,Hmkg,Hpal,Obla,Ofar,Oshd,Otch,Edem,Ekee,Emoo,Ewar,Ucrl,Udea,Udre,Ulic,Npbm,Nbrn,Nngs,Nplh,Nbst,Nalc,Ntin,Nfir,HZ01")
 objects.unit("halt"):set("utra", "Hamg,Hmkg,Hpal,Hblm,HZ01")
+
+-- A second, cold chain in the same batch: building -> recruit -> ability.
+objects.ability("Adef"):derive("AZ02"):set("anam", "Golden Guard")
+local recruit = objects.unit("hfoo"):derive("hZ03")
+recruit:set("unam", "Golden Squire"):set("uabi", "AZ02"):set("ubld", 1)
+objects.unit("hbar"):derive("hZ02"):set("utra", "hZ03")
