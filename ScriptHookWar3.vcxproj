@@ -147,6 +147,7 @@
     <ClInclude Include="src\lua\object_data.h" />
     <None Include="src\lua\object_model.inc" />
     <ClInclude Include="src\lua\package_api.h" />
+    <ClInclude Include="src\lua\unit.h" />
     <ClInclude Include="src\objects\database.h" />
     <ClInclude Include="src\objects\map_wire.h" />
     <ClInclude Include="src\objects\schema.h" />

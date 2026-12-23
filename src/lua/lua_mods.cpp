@@ -6,7 +6,7 @@
 #include "engine/classic/objects/assets.h"
 #include "engine/classic/jass/call.h"
 #include "lua/jass.h"
-#include "engine/classic/weapon.h"
+#include "lua/unit.h"
 #include <memory>
 #include <set>
 
@@ -135,14 +135,8 @@ namespace {
       return 1;
     }
 
-    static HUnit Unit(lua_State* l) {
-      auto* h = static_cast<jass::Handle*>(luaL_checkudata(l, 1, jass::handleMeta));
-      if (h->type != "unit") luaL_argerror(l, 1, "unit expected");
-      return reinterpret_cast<HUnit>(h->value);
-    }
-
     static int Weapon(lua_State* l) {
-      auto stats = weapon::Primary(Unit(l));
+      auto stats = weapon::Primary(units::Check(l));
       if (!stats) {
         lua_pushnil(l);
         return 1;
@@ -166,18 +160,12 @@ namespace {
     }
 
     static int SetDamage(lua_State* l) {
-      const auto n = luaL_checkinteger(l, 2);
-      if (lua_type(l, 2) != LUA_TNUMBER || n < 0 || n > 1000000)
-        return luaL_argerror(l, 2, "expected base damage in [0, 1000000]");
-      if (!weapon::SetDamage(Unit(l), static_cast<int>(n))) return luaL_error(l, "weapon unavailable");
+      if (!weapon::damage.Write(units::Check(l), 0, units::Damage(l, 2))) return luaL_error(l, "weapon unavailable");
       return 0;
     }
 
     static int SetCooldown(lua_State* l) {
-      const auto n = luaL_checknumber(l, 2);
-      if (lua_type(l, 2) != LUA_TNUMBER || !(n >= 0.1 && n <= 3600))
-        return luaL_argerror(l, 2, "expected seconds in [0.1, 3600]");
-      if (!weapon::SetCooldown(Unit(l), static_cast<float>(n))) return luaL_error(l, "weapon unavailable");
+      if (!weapon::cooldown.Write(units::Check(l), 0, units::Number(l, 2, 0.1, 3600))) return luaL_error(l, "weapon unavailable");
       return 0;
     }
 
@@ -316,8 +304,14 @@ namespace {
       lua_setfield(L, -2, "__index");
       lua_pop(L, 1);
       luaL_newmetatable(L, jass::handleMeta);
+      lua_pushcfunction(L, Raw<units::Read>); lua_setfield(L, -2, "__index");
+      lua_pushcfunction(L, Raw<units::Write>); lua_setfield(L, -2, "__newindex");
       lua_pushcfunction(L, jass::Equal);
       lua_setfield(L, -2, "__eq");
+      lua_pop(L, 1);
+      luaL_newmetatable(L, units::attackMeta);
+      lua_pushcfunction(L, Raw<units::ReadAttack>); lua_setfield(L, -2, "__index");
+      lua_pushcfunction(L, Raw<units::WriteAttack>); lua_setfield(L, -2, "__newindex");
       lua_pop(L, 1);
       luaL_newmetatable(L, jass::codeMeta);
       lua_pop(L, 1);
@@ -330,6 +324,8 @@ namespace {
       lua_setfield(L, -2, "code");
       lua_setglobal(L, "jass");
       lua_newtable(L);
+      lua_pushcfunction(L, Raw<units::Selected>);
+      lua_setfield(L, -2, "selected_unit");
       lua_pushcfunction(L, Raw<SetDamage>);
       lua_setfield(L, -2, "set_weapon1_base_damage");
       lua_pushcfunction(L, Raw<SetCooldown>);
