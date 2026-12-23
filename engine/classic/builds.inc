@@ -61,6 +61,7 @@
   constexpr GameBuild builds[] = {
 #ifdef _M_X64
     {
+      .image = EngineImage::Main,
       .timestamp = 0x5cf873d1, .imageSize = 0x2647000,
       .getInstance = 0x314c60, .lookupNative = 0x1379c10, .lookupCall = 0x1379c1e,
       .update = 0xc73490, .clockCall = 0xc73526, .clockSetter = 0x10e5d30, .reset = 0x1379420,
@@ -85,6 +86,7 @@
 #else
     // 1.20e uses the Game.dll import thunk for War3.exe ordinal 497.
     {
+      .image = EngineImage::GameDll,
       .timestamp = 0x448e538c, .imageSize = 0x924000,
       .getInstance = 0xae5c, .lookupNative = 0x69e010, .lookupCall = 0x69e021,
       .update = 0x179bf0, .clockCall = 0x179c2d, .clockSetter = 0x4dd90, .reset = 0x69e820,
@@ -106,6 +108,7 @@
     },
     // 1.24e
     {
+      .image = EngineImage::GameDll,
       .timestamp = 0x4b88323b, .imageSize = 0xbd4000,
       .getInstance = 0x4c3fd0, .lookupNative = 0x44f510, .lookupCall = 0x44f518,
       .update = 0x39cbd0, .clockCall = 0x39cc40, .clockSetter = 0x4d3e30, .reset = 0x455260,
@@ -126,6 +129,7 @@
     },
     // 1.27a
     {
+      .image = EngineImage::GameDll,
       .timestamp = 0x56bd0e1c, .imageSize = 0xcd8000,
       .getInstance = 0x04efb0, .lookupNative = 0x7e2fe0, .lookupCall = 0x7e2fe8,
       .update = 0x368480, .clockCall = 0x3684f3, .clockSetter = 0x186d60, .reset = 0x7e2e40,
@@ -146,6 +150,7 @@
     },
     // 1.29.2.9231 EXE, caller-clean globals and native reverse code names.
     {
+      .image = EngineImage::Main,
       .timestamp = 0x5ae8f617, .imageSize = 0xebb000,
       .getInstance = 0x5df90, .lookupNative = 0x4cc290, .lookupCall = 0x4cc295,
       .update = 0x2118e0, .clockCall = 0x211968, .clockSetter = 0x40e3d0, .reset = 0x4cc030,
@@ -170,6 +175,7 @@
     },
     // JASS maps only. No in-world Publication.
     {
+      .image = EngineImage::Main,
       .timestamp = 0x5cf8737a, .imageSize = 0x1f95000,
       .getInstance = 0x2bf7d0, .lookupNative = 0x114fa30, .lookupCall = 0x114fa35,
       .update = 0xb248c0, .clockCall = 0xb2494b, .clockSetter = 0xd7a470, .reset = 0x114f420,

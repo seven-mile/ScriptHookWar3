@@ -16,7 +16,7 @@
 
 ## 启动与拒绝
 
-[dllmain.cpp](../../dllmain.cpp) 区分 war3.exe 下的 Game.dll 和 Warcraft III.exe。宿主只负责选取映像。Adapter 按 PE 架构、时间戳和映像大小精确匹配，未知映像拒绝启动。GameBuild.startup 决定立即安装或延迟至消息循环。当前只有两份已验证的 1.31.1 描述选择延迟启动，仍需外部宿主能加载插件。宿主不属于本仓库。
+[dllmain.cpp](../../dllmain.cpp) 在进程附加时启动 Adapter。[Adapter](../../war3/adapter.cpp) 先检查主程序映像（1.29、1.31），未匹配时再检查已映射的 Game.dll（1.20–1.27）。匹配依据为映像角色、PE 架构、时间戳和映像大小，与 EXE 文件名无关。未知映像或安装前校验失败时停止，不再尝试其他目标。GameBuild.startup 决定立即安装或延迟至消息循环。当前只有两份已验证的 1.31.1 描述选择延迟启动，仍需外部宿主能加载插件。宿主不属于本仓库。
 
 [adapter.cpp](../../war3/adapter.cpp) 先匹配时间戳和映像大小，再核对代码可读性、调用目标及指令前缀。[session.cpp](../../war3/session.cpp) 用 Detours 事务安装更新、重置、字符串、回调和必要的物编入口。验证不通过应拒绝安装。离线工具只提供候选，启动时不扫描未知客户端。
 

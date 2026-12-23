@@ -95,9 +95,8 @@ namespace {
     return installed;
   }
 
-  // The timer ID is assigned by Windows. Re-match the image on dispatch,
-  // before validating code that may not yet be ready at process attach.
-  const GameBuild* Match(size_t base) {
+  const GameBuild* Match(size_t base, EngineImage image) {
+    if (!base) return nullptr;
     // The module is already mapped by the Windows loader.
     const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
     if (dos->e_magic != IMAGE_DOS_SIGNATURE) return nullptr;
@@ -105,31 +104,43 @@ namespace {
     if (nt->Signature != IMAGE_NT_SIGNATURE || nt->FileHeader.Machine != (sizeof(void*) == 8 ? IMAGE_FILE_MACHINE_AMD64 : IMAGE_FILE_MACHINE_I386) ||
         nt->OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR_MAGIC) return nullptr;
     for (const auto& build : builds) {
-      if (nt->FileHeader.TimeDateStamp != build.timestamp ||
+      if (build.image != image || nt->FileHeader.TimeDateStamp != build.timestamp ||
           nt->OptionalHeader.SizeOfImage != build.imageSize) continue;
       return &build;
     }
     return nullptr;
   }
 
+  struct Engine {
+    size_t base;
+    const GameBuild* build;
+  };
+
+  Engine FindEngine() {
+    // The process name is user-controlled. Only the mapped engine identifies a build.
+    const auto main = reinterpret_cast<size_t>(GetModuleHandleW(nullptr));
+    if (const auto* build = Match(main, EngineImage::Main)) return {main, build};
+    const auto dll = reinterpret_cast<size_t>(GetModuleHandleW(L"Game.dll"));
+    return {dll, Match(dll, EngineImage::GameDll)};
+  }
+
   void CALLBACK OnStartup(HWND, UINT, UINT_PTR timer, DWORD) {
     KillTimer(nullptr, timer);
     SessionTrace("message loop");
-    const auto base = reinterpret_cast<size_t>(GetModuleHandleW(nullptr));
-    if (const auto* build = Match(base)) Install(base, *build);
+    const auto [base, build] = FindEngine();
+    if (build && build->startup == Startup::MessageLoop) Install(base, *build);
   }
 }
 
-bool StartAdapter(size_t base) {
+bool StartAdapter() {
   SessionTrace("module");
   if (g_build) return false;
-  const auto* build = Match(base);
+  const auto [base, build] = FindEngine();
   if (!build) {
     OutputDebugStringA("ScriptHookWar3: unsupported engine image\n");
     return false;
   }
   if (build->startup == Startup::Attach) return Install(base, *build);
-  if (base != reinterpret_cast<size_t>(GetModuleHandleW(nullptr))) return false;
   SessionTrace("attached");
   return SetTimer(nullptr, 0, 1, OnStartup) != 0;
 }

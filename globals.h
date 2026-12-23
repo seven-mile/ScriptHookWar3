@@ -20,6 +20,7 @@ struct UnitLayout {
 
 enum class ReaderAbi { Fastcall, Stack, StackBool };
 enum class SourceApi { Fastcall, Cdecl, SharedDb };
+enum class EngineImage { Main, GameDll };
 enum class Startup { Attach, MessageLoop };
 struct StormDll {};
 struct StormArchive {
@@ -52,6 +53,7 @@ struct ObjectLayout {
 };
 
 struct GameBuild {
+  EngineImage image;
   DWORD timestamp, imageSize;
   size_t getInstance, lookupNative, lookupCall;
   size_t update, clockCall, clockSetter, reset;
@@ -80,11 +82,11 @@ struct GameBuild {
   bool (*verifyExtra)(size_t, const GameBuild&) = nullptr;
 };
 
-// Published together after the startup transaction. Only the host selects
-// the image. Consumers use RVAs relative to that exact validated mapping.
+// Published together after the startup transaction. Consumers use RVAs
+// relative to the exact mapping selected by the adapter.
 inline size_t g_engineBase{};
 inline const GameBuild* g_build{};
 bool InstallSessionHooks(size_t base, const GameBuild& build);
-bool StartAdapter(size_t base);
+bool StartAdapter();
 
 void SessionTrace(const char* message);
