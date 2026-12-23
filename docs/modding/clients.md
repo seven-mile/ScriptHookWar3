@@ -17,6 +17,7 @@
 - 读写地图自定义及基础单位、技能，载图时派生新类型。地图规则和基础数值可以不同。
 - 每包独立 Lua Session、具名动作、早期读档事件、整数状态回滚、模拟时间计时器。
 - `jass.signature`、`jass.call`、`jass.code`。可用 native 取决于客户端。
+- [本地选择](selection.md) 的主选单位、选集、数量和成员查询，包含多选时的 Tab 焦点。
 - 主武器基础伤害、骰子、冷却读取，基础伤害与冷却的实例写入。仅前三版额外提供 bonus_damage 和 attack_speed_multiplier，使用前检查是否为 nil。
 
 ## 未纳入本版
