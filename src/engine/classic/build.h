@@ -2,6 +2,15 @@
 #include <string_view>
 #include <variant>
 
+// Byte offsets for the two symbol table ABIs. Table count and reverse value
+// are uint32_t; table links, node arrays and names are pointer-width.
+struct ReverseSymbols {
+  size_t table{}, count{}, nodes{}, key{}, value{};
+};
+struct IndexedSymbols {
+  size_t table{}, count{}, nodes{}, key{};
+};
+
 // Module-relative addresses, for both Game.dll and EXE clients.
 struct JassLayout {
   size_t nativeName = 0x18; // pointer-sized slots for name, function, uint32 argc and prototype
@@ -9,10 +18,7 @@ struct JassLayout {
   size_t poolCount = 4;
   bool byteBoolean{};
   size_t scriptInstance{}, scriptVtable{}, reverseKey{};
-  // Per-build symbol ABI: pointer-width table link, node array and name;
-  // uint32_t count and legacy node value. Indexed IDs are slot numbers.
-  size_t symbolTable{}, symbolCount{}, symbolNodes{}, symbolKey{}, symbolValue{};
-  bool indexedSymbols{};
+  std::variant<ReverseSymbols, IndexedSymbols> symbols{};
 };
 struct UnitLayout {
   size_t typeNative, resolveCall, resolveUnit;
