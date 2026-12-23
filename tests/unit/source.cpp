@@ -1,0 +1,68 @@
+#include "../../objects/source.h"
+#include <cassert>
+#include <iostream>
+using namespace objects;
+
+int main() {
+  Source s;
+  auto read = [](const std::string& path) -> std::string {
+    if (path == "Units\\UnitMetaData.slk")
+      return R"(C;X1;Y1;K"ID"
+C;X2;K"field"
+C;X3;K"slk"
+C;X4;K"type"
+C;X5;K"index"
+C;X1;Y2;K"ua1b"
+C;X2;K"dmgplus1"
+C;X3;K"UnitWeapons"
+C;X4;K"int"
+C;X1;Y3;K"unam"
+C;X2;K"Name"
+C;X3;K"Profile"
+C;X4;K"string"
+C;X5;K0
+C;X1;Y4;K"umdl"
+C;X2;K"file"
+C;X3;K"UnitUI"
+C;X4;K"model"
+)";
+    if (path == "Units\\HumanUnitStrings.txt")
+      return "[hfoo]\r\nName=\"Footman, Elite\",Other\r\n[hfoo]\r\nName=Later\r\n[hpea]\r\nName=Peasant \r\n";
+    if (path.ends_with(".txt"))
+      return {};
+    return R"(C;X1;Y1;K"ID"
+C;X2;K"dmgplus1"
+C;X4;K"file"
+C;X1;Y2;K"hfoo"
+C;X2;K11
+C;X4;K"x;;y"
+F;Y3;X1
+C;K"hpea"
+F;P0;FG0R;X2
+C;K0
+)";
+  };
+  assert(s.load(read));
+  Key parent{Kind::Unit, "hfoo"}, child{Kind::Unit, "hE51"}, mod{Kind::Unit, "hE52"};
+  Field attack{"ua1b"};
+  s.map[parent].fields[attack] = {Value::Integer, 37};
+  s.map[child].base = parent.id;
+  Database d;
+  d[mod].base = parent.id;
+  auto get = [&](Key key, Field f) { return s.get(d, key, f).value().data; };
+  assert(std::get<int>(get(parent, attack)) == 37);
+  assert(std::get<int>(get(child, attack)) == 11);
+  assert(std::get<int>(get(mod, attack)) == 11);
+  assert(std::get<int>(get({Kind::Unit, "hpea"}, attack)) == 0);
+  assert(std::get<std::string>(get({Kind::Unit, "hpea"}, {"unam"})) == "Peasant ");
+  assert(!s.get(d, parent, {"none"}));
+  assert(!s.get(d, {Kind::Unit, "hpea"}, {"umdl"}));
+  assert(std::get<std::string>(get(child, {"unam"})) == "Footman, Elite");
+  assert(std::get<std::string>(get(child, {"umdl"})) == "x;y");
+  d[parent].fields[attack] = {Value::Integer, 22};
+  assert(std::get<int>(get(parent, attack)) == 22);
+  assert(std::get<int>(get(mod, attack)) == 11);
+  d.clear();
+  assert(std::get<int>(get(parent, attack)) == 37);
+  std::cout << "source lookup OK\n";
+}

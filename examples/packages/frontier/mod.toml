@@ -1,0 +1,8 @@
+id = "frontier"
+version = "1.0.0"
+
+[assets]
+crest = "crest.tga"
+
+[modules]
+identity = "identity.lua"

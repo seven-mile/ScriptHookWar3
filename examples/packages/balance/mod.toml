@@ -1,0 +1,5 @@
+id = "balance"
+version = "1.0.0"
+
+[optional]
+armory = ">=1.0.0"
