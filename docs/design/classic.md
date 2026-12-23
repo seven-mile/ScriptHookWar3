@@ -4,7 +4,7 @@
 
 ## 一个描述符，三类决策
 
-[GameBuild](../../globals.h) 汇总客户端差异。[builds.inc](../../engine/classic/builds.inc) 给出已审核的构建数据。上层代码不应检查版本号或计算模块地址。
+[GameBuild](../../src/engine/classic/build.h) 汇总客户端差异。[builds.inc](../../src/engine/classic/builds.inc) 给出已审核的构建数据。上层代码不应检查版本号或计算模块地址。
 
 | 层 | 回答的问题 | 例子 |
 |---|---|---|
@@ -16,17 +16,17 @@
 
 ## 启动与拒绝
 
-[dllmain.cpp](../../dllmain.cpp) 在进程附加时启动 Adapter。[Adapter](../../war3/adapter.cpp) 先检查主程序映像（1.29、1.31），未匹配时再检查已映射的 Game.dll（1.20–1.27）。匹配依据为映像角色、PE 架构、时间戳和映像大小，与 EXE 文件名无关。未知映像或安装前校验失败时停止，不再尝试其他目标。GameBuild.startup 决定立即安装或延迟至消息循环。当前只有两份已验证的 1.31.1 描述选择延迟启动，仍需外部宿主能加载插件。宿主不属于本仓库。
+[dllmain.cpp](../../src/dllmain.cpp) 在进程附加时启动 Adapter。[Adapter](../../src/engine/classic/adapter.cpp) 先检查主程序映像（1.29、1.31），未匹配时再检查已映射的 Game.dll（1.20–1.27）。匹配依据为映像角色、PE 架构、时间戳和映像大小，与 EXE 文件名无关。未知映像或安装前校验失败时停止，不再尝试其他目标。GameBuild.startup 决定立即安装或延迟至消息循环。当前只有两份已验证的 1.31.1 描述选择延迟启动，仍需外部宿主能加载插件。宿主不属于本仓库。
 
-[adapter.cpp](../../war3/adapter.cpp) 先匹配时间戳和映像大小，再核对代码可读性、调用目标及指令前缀。[session.cpp](../../war3/session.cpp) 用 Detours 事务安装更新、重置、字符串、回调和必要的物编入口。验证不通过应拒绝安装。离线工具只提供候选，启动时不扫描未知客户端。
+[adapter.cpp](../../src/engine/classic/adapter.cpp) 先匹配时间戳和映像大小，再核对代码可读性、调用目标及指令前缀。[session.cpp](../../src/engine/classic/session.cpp) 用 Detours 事务安装更新、重置、字符串、回调和必要的物编入口。验证不通过应拒绝安装。离线工具只提供候选，启动时不扫描未知客户端。
 
 ## 三个容易混淆的例子
 
 **JASS 字符串。** 参数需要原生字符串视图。返回值是 VM 字符串索引。框架在转换窗口内记录实际接收字符串的 VM，再按该 VM 的池布局取文本。固定第一个 VM 会在存在多个脚本环境时失效。首次更新的 I2S 探针检查这条路径。
 
-**武器实例。** 旧版通过受校验的单位解析和攻击组件访问。1.29 和 1.31 走 Blz native，适配器统一武器序号。调用者应容忍附加修正字段缺失。见 [weapon.h](../../war3/weapon.h)。
+**武器实例。** 旧版通过受校验的单位解析和攻击组件访问。1.29 和 1.31 走 Blz native，适配器统一武器序号。调用者应容忍附加修正字段缺失。见 [weapon.h](../../src/engine/classic/weapon.h)。
 
-**地图源。** [map_host.cpp](../../engine/classic/map_host.cpp) 将三类原生 SLK/TXT 接口收敛成 Source 后端。1.31 的共享 TXT 数据库有自己的所有权操作。不能把借用的全局表当作独立临时表析构。地图层清理入口也可能早于下一次脚本重置。
+**地图源。** [map_host.cpp](../../src/engine/classic/objects/map_host.cpp) 将三类原生 SLK/TXT 接口收敛成 Source 后端。1.31 的共享 TXT 数据库有自己的所有权操作。不能把借用的全局表当作独立临时表析构。地图层清理入口也可能早于下一次脚本重置。
 
 ## 如何增加新构建
 

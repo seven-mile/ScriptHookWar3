@@ -1,4 +1,4 @@
-#include "../../lua/object_data.h"
+#include "lua/object_data.h"
 #include <cassert>
 #include <chrono>
 #include <fstream>

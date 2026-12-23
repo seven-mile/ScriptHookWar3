@@ -7,8 +7,8 @@ $out = Join-Path ([IO.Path]::GetTempPath()) ("shw3-" + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $out | Out-Null
 Push-Location $out
 try {
-    $common = '/nologo','/std:c++20','/EHsc','/utf-8','/MT','/UNDEBUG',"/I$deps/include"
-    cl.exe @common /c "$root/packages/plan.cpp" "$root/objects/source.cpp" "$root/lua/object_data.cpp"
+    $common = '/nologo','/std:c++20','/EHsc','/utf-8','/MT','/UNDEBUG',"/I$deps/include","/I$root/src"
+    cl.exe @common /c "$root/src/packages/plan.cpp" "$root/src/objects/source.cpp" "$root/src/lua/object_data.cpp"
     if ($LASTEXITCODE) { throw "Data Stage compilation failed" }
     foreach ($test in 'source','model','composition') {
         cl.exe @common "$PSScriptRoot/$test.cpp" "/Fo:test-$test.obj" "/Fe:$test.exe" plan.obj source.obj object_data.obj /link "/LIBPATH:$deps/lib" lua.lib tomlplusplus.lib
