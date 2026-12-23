@@ -169,12 +169,35 @@ namespace {
 
     static int SelectedUnits(lua_State* l) {
       const auto selected = Selection(l, classic::SelectionQuery::Units);
-      lua_createtable(l, selected.count, 0);
-      for (unsigned i = 0; i < selected.count; ++i) {
+      PushUnits(l, selected, 0, selected.count);
+      return 1;
+    }
+
+    static void PushUnits(lua_State* l, const classic::Selection& selected, unsigned begin, unsigned end) {
+      lua_createtable(l, end - begin, 0);
+      for (unsigned i = begin; i < end; ++i) {
         jass::PushHandle(l, reinterpret_cast<size_t>(selected.units[i]), "unit");
+        lua_rawseti(l, -2, i - begin + 1);
+      }
+    }
+
+    static int Subgroup(lua_State* l) {
+      const auto s = Selection(l, classic::SelectionQuery::Subgroups);
+      if (!s.active) lua_newtable(l);
+      else PushUnits(l, s, s.active == 1 ? 0 : s.ends[s.active - 2], s.ends[s.active - 1]);
+      return 1;
+    }
+
+    static int Subgroups(lua_State* l) {
+      const auto s = Selection(l, classic::SelectionQuery::Subgroups);
+      lua_createtable(l, s.groups, 0);
+      for (unsigned i = 0; i < s.groups; ++i) {
+        PushUnits(l, s, i ? s.ends[i - 1] : 0, s.ends[i]);
         lua_rawseti(l, -2, i + 1);
       }
-      return 1;
+      if (s.active) lua_pushinteger(l, s.active);
+      else lua_pushnil(l);
+      return 2;
     }
 
     static HUnit Unit(lua_State* l) {
@@ -373,6 +396,8 @@ namespace {
       lua_setglobal(L, "jass");
       lua_newtable(L);
       lua_pushcfunction(L, Raw<Primary>); lua_setfield(L, -2, "primary");
+      lua_pushcfunction(L, Raw<Subgroup>); lua_setfield(L, -2, "subgroup");
+      lua_pushcfunction(L, Raw<Subgroups>); lua_setfield(L, -2, "subgroups");
       lua_pushcfunction(L, Raw<SelectedUnits>); lua_setfield(L, -2, "units");
       lua_pushcfunction(L, Raw<SelectionCount>); lua_setfield(L, -2, "count");
       lua_pushcfunction(L, Raw<SelectionContains>); lua_setfield(L, -2, "contains");

@@ -13,6 +13,10 @@ namespace classic {
     constexpr size_t firstSlot = 125;
     constexpr size_t countSlot = 126;
 
+    constexpr size_t groupFirstSlot = 129;
+    constexpr size_t groupCountSlot = 130;
+    constexpr size_t activeSlot = 131;
+
     bool RefersTo(size_t site, size_t rva) {
       const auto op = MemRead<BYTE>(site);
       return (op == 0xe8 || op == 0xe9) &&
@@ -75,12 +79,15 @@ namespace classic {
     out.count = count;
     if (query == SelectionQuery::Count) return true;
     const auto focus = MemRead(selection + focusSlot * sizeof(size_t));
+    std::array<size_t, 12> members{};
     auto node = MemRead(selection + firstSlot * sizeof(size_t));
     for (unsigned i = 0; i < count; ++i) {
       if (static_cast<intptr_t>(node) <= 0) return false;
       const auto unit = MemRead(node + 2 * sizeof(size_t));
       if (!unit) return false;
-      if (query == SelectionQuery::Units || unit == focus) {
+      if (query == SelectionQuery::Subgroups) {
+        members[i] = unit;
+      } else if (query == SelectionQuery::Units || unit == focus) {
         const auto h = Handle(b, manager, unit);
         if (!h) return false;
         if (unit == focus) out.primary = h;
@@ -89,6 +96,39 @@ namespace classic {
       }
       node = MemRead(node + sizeof(size_t));
     }
-    return true;
+    if (query != SelectionQuery::Subgroups) return true;
+
+    // The Tab cursor points at the embedded list, past the node links.
+    // Match every borrowed pointer against the flat selection exactly once
+    // before passing it to the handle resolver.
+    const auto groups = MemRead<uint32_t>(selection + groupCountSlot * sizeof(size_t));
+    if (!groups || groups > count) return false;
+    const auto active = MemRead(selection + activeSlot * sizeof(size_t));
+    auto group = MemRead(selection + groupFirstSlot * sizeof(size_t));
+    unsigned used = 0;
+    for (unsigned i = 0; i < groups; ++i) {
+      if (static_cast<intptr_t>(group) <= 0) return false;
+      const auto list = group + 2 * sizeof(size_t);
+      const auto n = MemRead<uint32_t>(list + 4 * sizeof(size_t));
+      if (!n || n > count - used) return false;
+      node = MemRead(list + 3 * sizeof(size_t));
+      for (unsigned j = 0; j < n; ++j) {
+        if (static_cast<intptr_t>(node) <= 0) return false;
+        const auto unit = MemRead(node + 2 * sizeof(size_t));
+        const auto end = members.begin() + count;
+        const auto found = std::find(members.begin(), end, unit);
+        if (!unit || found == end) return false;
+        *found = 0;
+        const auto h = Handle(b, manager, unit);
+        if (!h) return false;
+        out.units[used++] = h;
+        node = MemRead(node + sizeof(size_t));
+      }
+      if (active == list) out.active = i + 1;
+      out.ends[i] = used;
+      group = MemRead(group + sizeof(size_t));
+    }
+    out.groups = groups;
+    return used == count;
   }
 }
