@@ -1,4 +1,4 @@
-"""Compare the same War3 A6 rules on disk and on a local .text observation."""
+"""Compare binding candidates in a client PE and a matching runtime code observation."""
 from pathlib import Path
 import hashlib
 import json
@@ -56,7 +56,7 @@ class Observation(Image):
 
 
 def observed(image):
-    """Post-A6 hypotheses for both observed clients, independent of labels."""
+    """Collect additional candidates from instructions visible in this image."""
     data, w = image.data, image.w
     out = {}
 
@@ -179,7 +179,7 @@ def observed(image):
                         add("update", start, f"frame slot {slot} + instance 13")
                         add("clockSetter", setter, "clock store")
 
-    # Linked code consumers, using the A6 family prior in pointer units.
+    # Look for adjacent code dictionaries at offsets measured in pointer widths.
     forward = (rb"\x55\x8b\xec\xff\x75\x08\x8b\x89(....)\xe8....\x85\xc0\x74.\x8b\x40\x18" if w == 4 else
                rb"\x48\x83\xec\x28\x48\x8b\x89(....)\xe8....\x48\x85\xc0\x74.\x48\x8b\x40\x30")
     reverse = (rb"\x55\x8b\xec\x8b\x45\x08\x8d\x55\x08\x8b\x89(....)\x52\x50" if w == 4 else

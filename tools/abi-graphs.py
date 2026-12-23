@@ -1,4 +1,4 @@
-"""Post-score calibration on disk images. Keep separate from the frozen benchmark."""
+"""Extend disk-image evidence with candidates inferred from related call sites."""
 import json
 from pathlib import Path
 import re

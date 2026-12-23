@@ -8,7 +8,7 @@ namespace fs = std::filesystem;
 int main() {
   auto root =
       fs::temp_directory_path() /
-      ("shw3-e7-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+      ("shw3-composition-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
   if (!fs::create_directory(root))
     return 1;
   auto put = [&](const char* name, std::string text) {
@@ -93,5 +93,5 @@ int main() {
   put("y/main.lua", "return function(");
   reject("main.lua");
   fs::remove_all(root);
-  std::cout << "E7 plans, stages, module isolation, asset scope and rejection OK\n";
+  std::cout << "Package plans, stages, module isolation, asset scope and rejection OK\n";
 }

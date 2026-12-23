@@ -29,7 +29,7 @@ int main() {
   s.map[child].fields[{"uhpm"}] = {Value::Integer, 900};
   auto dir =
       fs::temp_directory_path() /
-      ("shw3-e6-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+      ("shw3-model-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
   if (!fs::create_directory(dir))
     return 1;
   fs::create_directory(dir / "mod");
