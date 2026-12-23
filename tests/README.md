@@ -60,3 +60,13 @@ python tests/clients/check-world-source.py baseline BASE86 BASE64
 python tests/clients/check-world-source.py full FULL86 FULL64
 python tests/clients/check-world-source.py gold LIVE86 LIVE64
 ```
+
+## 黄金英雄运行期发布
+
+在独立的单机测试目录使用上面的构建命令，将宏换为 `/DSHW3_TEST_PUBLICATION`，使用全新的中间及输出目录。1.31 x64 使用 x64 平台。只安装 [golden](clients/golden) 一个包。每次开局前确保 `Save\shw3-six.w3z` 槽位空闲，保留原有存档。测试会写入该槽位。
+
+1. 1.20e、1.24e、1.27a 用 Booty Bay，其余三个客户端用 Plunder Isle LV。保留包内 `local boost = false`，等待 `golden complete`，保存日志 LIVE。驱动在 Lua 返回后的帧处理请求，依次运行 10×、100×、撤销，再加载开局存档。
+2. 退出进程，移走测试存档。在测试副本的 updates.lua 首行改为 `local boost = true`。同一客户端重新启动同图，直接按 100× 完整加载。此时驱动不接受发布请求。保存日志 FULL。
+3. 每端执行 `python tests/clients/check-publication.py LIVE FULL`。比较山丘之王训练命令、黄金英雄招募、武器参数、二级三围、两种名称及 1500 距离的实际收服结果。远处未收服时还需在近处成功。读档后另检查新英雄攻击骰数和技能名称。
+
+详见[发布契约和验证边界](../docs/design/publication.md)。
