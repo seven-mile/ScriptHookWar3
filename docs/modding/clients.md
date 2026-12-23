@@ -2,7 +2,7 @@
 
 范围为普通单机 JASS 地图、有匹配的插件宿主、使用同一套包进行新局和原地读档。以下六个目标共用一个 Lua 编程模型。
 
-| 客户端 | ASI | 已测地图 | 资源入口 | 主武器 |
+| 客户端 | ASI | 已测地图 | 资源入口 | 武器后端 |
 |---|---|---|---|---|
 | 1.20e | x86 | Booty Bay | Storm.dll | 组件 |
 | 1.24e | x86 | Booty Bay | Storm.dll | 组件 |
@@ -17,7 +17,8 @@
 - 读写地图自定义及基础单位、技能，载图时派生新类型。地图规则和基础数值可以不同。
 - 每包独立 Lua Session、具名动作、早期读档事件、整数状态回滚、模拟时间计时器。
 - `jass.signature`、`jass.call`、`jass.code`。可用 native 取决于客户端。
-- 主武器基础伤害、骰子、冷却读取，基础伤害与冷却的实例写入。仅前三版额外提供 bonus_damage 和 attack_speed_multiplier，使用前检查是否为 nil。
+- [单选与单位属性](native.md)。生命、移动速度、主副武器的基础伤害与攻击间隔读写。最大生命、默认移速与伤害骰子只读。
+- 仅前三版的 `war3.weapon1` 快照额外提供 bonus_damage 和 attack_speed_multiplier，使用前检查是否为 nil。
 
 ## 未纳入本版
 

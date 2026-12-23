@@ -9,10 +9,16 @@ return function(ctx)
         local life = math.floor(J("GetWidgetLife", unit) + 0.5)
         game.log(string.format("sample %08x %d %d", id, life, weapon.base_damage))
         assert(life == hp and weapon.base_damage == 25)
+        assert(unit.resolved and unit.type_id == id and unit.max_life == hp)
+        local attack = unit.attacks[1]
+        assert(attack.base_damage == weapon.base_damage)
         war3.set_weapon1_base_damage(unit, 37)
         war3.set_weapon1_cooldown(unit, 1.75)
         local after = assert(war3.weapon1(unit))
         assert(after.base_damage == 37 and math.abs(after.cooldown - 1.75) < 0.001)
+        assert(attack.base_damage == after.base_damage and attack.cooldown == after.cooldown)
+        attack.base_damage = 40
+        assert(war3.weapon1(unit).base_damage == 40)
         J("RemoveUnit", unit)
     end
     ctx.session.every(2, function()

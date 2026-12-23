@@ -6,8 +6,6 @@
 #include <optional>
 
 namespace weapon {
-  constexpr size_t dice = 0x88, sides = 0x94, baseDamage = 0xa0, cooldown = 0x158;
-
   // Gameplay totals observed on classic attack components. These are
   // outcomes, not per-source ledgers.
   struct Modifiers {
@@ -55,39 +53,62 @@ namespace weapon {
     std::optional<Modifiers> modifiers;
   };
 
+  // Resolved for a single operation. The Blz path needs only the handle.
+  struct Target {
+    HUnit unit;
+    unsigned slot;
+    size_t component;
+  };
+
+  inline std::optional<Target> Open(HUnit unit, unsigned slot) {
+    if (slot >= 2) return std::nullopt;
+    if (g_build->weapon == WeaponAccess::Blz) {
+      if (!CallFn<int>("GetUnitTypeId", unit)) return std::nullopt;
+      return Target{unit, g_build->weaponIndex + slot, 0};
+    }
+    const auto component = Resolve(unit);
+    if (!component) return std::nullopt;
+    return Target{unit, slot, component};
+  }
+
+  // Classic integer pairs and real pairs have different strides. No client
+  // indices or component pointers cross the adapter boundary.
+  template<class T>
+  struct Field {
+    size_t offset;
+    const char* getter;
+    const char* setter = nullptr;
+
+    size_t Address(Target t) const {
+      return t.component + offset + t.slot * (std::is_same_v<T, float> ? 8 : 4);
+    }
+    T Load(Target t) const {
+      if (t.component) return MemRead<T>(Address(t));
+      return CallFn<T>(getter, t.unit, t.slot);
+    }
+    std::optional<T> Read(HUnit unit, unsigned slot) const {
+      const auto t = Open(unit, slot);
+      if (!t) return std::nullopt;
+      return Load(*t);
+    }
+    bool Write(HUnit unit, unsigned slot, T value) const {
+      const auto t = Open(unit, slot);
+      if (!t || !setter) return false;
+      if (t->component) MemWrite<T>(Address(*t), value);
+      else CallFn<void>(setter, unit, value, t->slot);
+      return true;
+    }
+  };
+
+  inline constexpr Field<int> damage{0xa0, "BlzGetUnitBaseDamage", "BlzSetUnitBaseDamage"};
+  inline constexpr Field<int> dice{0x88, "BlzGetUnitDiceNumber"};
+  inline constexpr Field<int> sides{0x94, "BlzGetUnitDiceSides"};
+  inline constexpr Field<float> cooldown{0x158, "BlzGetUnitAttackCooldown", "BlzSetUnitAttackCooldown"};
+
   inline std::optional<Stats> Primary(HUnit unit) {
-    if (g_build->weapon == WeaponAccess::Blz) {
-      const auto index = g_build->weaponIndex;
-      return Stats{CallFn<int>("BlzGetUnitBaseDamage", unit, index),
-                   CallFn<int>("BlzGetUnitDiceNumber", unit, index),
-                   CallFn<int>("BlzGetUnitDiceSides", unit, index),
-                   CallFn<float>("BlzGetUnitAttackCooldown", unit, index), std::nullopt};
-    }
-    const auto a = Resolve(unit);
-    if (!a) return std::nullopt;
-    return Stats{MemRead<int>(a + baseDamage), MemRead<int>(a + dice),
-                 MemRead<int>(a + sides), MemRead<float>(a + cooldown), Totals(a)};
-  }
-
-  inline bool SetDamage(HUnit unit, int value) {
-    if (g_build->weapon == WeaponAccess::Blz) {
-      CallFn<void>("BlzSetUnitBaseDamage", unit, value, g_build->weaponIndex);
-      return true;
-    }
-    const auto a = Resolve(unit);
-    if (!a) return false;
-    MemWrite<int>(a + baseDamage, value);
-    return true;
-  }
-
-  inline bool SetCooldown(HUnit unit, float seconds) {
-    if (g_build->weapon == WeaponAccess::Blz) {
-      CallFn<void>("BlzSetUnitAttackCooldown", unit, seconds, g_build->weaponIndex);
-      return true;
-    }
-    const auto a = Resolve(unit);
-    if (!a) return false;
-    MemWrite<float>(a + cooldown, seconds);
-    return true;
+    const auto t = Open(unit, 0);
+    if (!t) return std::nullopt;
+    return Stats{damage.Load(*t), dice.Load(*t), sides.Load(*t), cooldown.Load(*t),
+                 t->component ? std::optional{Totals(t->component)} : std::nullopt};
   }
 }
