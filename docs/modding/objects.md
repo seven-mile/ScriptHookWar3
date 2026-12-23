@@ -40,7 +40,7 @@ base.attacks[1].base_damage = 200
 assert(copied.attacks[1].base_damage == 100)
 ```
 
-在三个测试版本里，inherited 的基础攻击是 16。derive 使用游戏基础行，不继承对同一父 ID 的地图和 Mod 补丁。clone 复制此刻的有效覆盖，也适用于地图自定义类型。以后更改原对象不影响快照。选用未被其他包和地图占用的四字符 ID。目前普通 Lua 包在载图时声明新类型。运行期注册仍是 Adapter 内部能力，尚未开放给 Session。
+在三个测试版本里，inherited 的基础攻击是 16。derive 使用游戏基础行，不继承对同一父 ID 的地图和 Mod 补丁。clone 复制此刻的有效覆盖，也适用于地图自定义类型。以后更改原对象不影响快照。选用未被其他包和地图占用的四字符 ID。载图时要显式提供 ID。Session 中可以省略 ID，由框架按本局已有定义分配。
 
 ## 编辑列表和多级技能
 
@@ -70,4 +70,44 @@ end
 
 六个目录为 units、abilities、buffs、upgrades、destructables、doodads。物品与单位共用元数据。当前只有单位和技能支持对象编辑。目录返回独立副本。wire 表示底层编码规则，不能据此判断某值在当前地图是否合理。
 
-更底层的 `objects.unit("hfoo"):get("uhpm")` 和 `objects.ability("AHhb"):get("Hhb1", 2, 1)` 仍可用。需要显式选择编码时，使用 `:set(field, value, type, level, column)`。这个入口由作者自己负责物编类型和取值正确性。
+仅在 Data Stage 中，更底层的 `objects.unit("hfoo"):get("uhpm")` 和 `objects.ability("AHhb"):get("Hhb1", 2, 1)` 仍可用。需要显式选择编码时，使用 `:set(field, value, type, level, column)`。这个入口由作者自己负责物编类型和取值正确性。
+
+## 在对局中读写
+
+[融合示例](../../examples/fusion)把步兵和火枪手合成新兵种，再让人族兵营可以训练它。配方与载图脚本使用同一套字段、引用和列表操作。后面这段代码适合写在 Session 的事件处理函数中。
+
+```lua
+local id = ctx.objects.edit(function(data)
+    local rifle = data.units.hrif
+    local ranger = rifle:clone()
+    ranger.name = "Iron Ranger"
+    ranger.life.max = rifle.life.max + data.units.hfoo.life.max
+    data.units.hbar.trains:append(ranger)
+    return ranger.id
+end, function(status, rawcode)
+    if status == "applied" then
+        game.log("Ready to train " .. rawcode)
+    end
+end)
+
+local hp = ctx.objects.read(function(data)
+    return data.units[id].life.max
+end)
+```
+
+`edit` 同步运行闭包，返回第一个结果。每次赋值立即改变本次编辑中的值。上例的 `read` 也能立即查到新类型。这时游戏可能仍不认识这个 ID。**等到完成回调收到 `applied` 才能用它创建单位、下训练订单或消耗融合材料。** 完成回调可省略，第二个参数就是编辑闭包的返回值。没有返回值时为 nil。
+
+### 事务和生命周期
+
+- `read` 在 factory 或活动处理函数中可用。同一时刻只能打开一个视图。不能嵌套调用 `read` 和 `edit`，也不能通过只读视图赋值、派生或复制。
+- `edit` 在创建、恢复、事件、定时器、帧和完成回调中可用。不要在 factory 或结束阶段写入。闭包报错时丢弃该次修改，按通常的脚本错误处理。JASS 操作、Lua 变量和游戏状态不在回滚范围内。
+- 只在闭包内操作 data、单位、技能和列表。跨回调保存 ID 或普通 Lua 值，下一次重新查询。已结束的视图不能再读取或修改物编字段。
+- 同一 World 的各个包按实际调用顺序看到前面已成功求值的修改。下一个安全更新点一次发布这一批最终值。后写者可以改写同一字段，完成状态属于整批。完成回调中发起的编辑进入下一批。
+- `rejected` 表示整批未切换原生源，下一次读取仍是原来发布的值。`fault` 表示原生发布中途失败，本局停止访问物编，需要重开。Session 结束即丢弃尚未送达的回调。
+- 编辑改变类型定义。已有实例是否变化取决于游戏。不要依赖自动迁移或完整的跨对象刷新。
+
+### 动态类型
+
+`unit:clone()` 复制当前有效定义，`unit:derive()` 使用游戏基础原型。技能也支持这两种操作。省略参数时自动分配四字符 ID，按普通单位、英雄和技能区分，避开已知单位、技能、地图、Profile 和待提交的 ID。显式 ID 仍然可用。分配结果取决于地图和执行顺序，不要硬编码自动生成的值。
+
+类型成功发布后，本局内不能注销、复用或换父。运行期覆盖不随存档恢复。**动态类型只适用于可丢弃的单机对局，勿保存含动态类型的世界供以后读档。** 需要稳定存档的内容请在 Data Stage 显式注册。原生重建有表扫描成本，旧源保留到本局结束，避免每帧改写。
