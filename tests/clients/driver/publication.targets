@@ -1,0 +1,9 @@
+<Project>
+  <!-- Only the caller sees the decorator. The Lua implementation stays unchanged. -->
+  <ItemGroup>
+    <ClCompile Update="src\runtime\mod.cpp">
+      <PreprocessorDefinitions>DiscoverLuaMods=DiscoverPublicationFixtures;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="$(MSBuildThisFileDirectory)fixture.cpp" />
+  </ItemGroup>
+</Project>

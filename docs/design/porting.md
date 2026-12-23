@@ -13,15 +13,28 @@
 | objects、source | abi-graphs 的 source.* 和 SLK 所有者析构。共享 TXT 另看 [abi-runtime](../../tools/abi-runtime.py) 调用的 [abi-txt](../../tools/abi-txt.py) | 用调用者确认参数、返回值与释放责任。复制构造和内联 retain 分别记录。核对地图规则层、已有自定义物编和资源读取 |
 | view | 从 W3U/W3A 文件加载、Reader 绑定和 Metadata 使用处交叉确认 | 同一 World 对比原生根、替换根和还原根，验证两次换源之间延迟重建仍读到当前值 |
 | definitions | Win32 的 unitTypes.table、unitTypes.hash 可作为单位表线索。其余从原生构造、查询和析构配对 | 核对池链表、析构槽和五张 SLK 的绑定顺序。用独立客户端测试，禁止将单位表候选直接套到技能表 |
+| publication | 沿显示遍历、行查询和路径注册核对直接调用。沿 Profile 查询和清表析构确认存储方式 | 记录三处调用**返回地址**及目标。独立确认单位和技能的查询入口、Profile 析构、技能到 Profile 的指针 |
 
-工具不生成可直接安装的描述符。图规则主要扩展 Win32，运行时观察只能补充可见性。空候选、多候选或同一调用的重复证据都不足以启用能力。尤其是 view 和 definitions 仍需要人工确认。新布局如果只是偏移变化，修改版本数据。遇到新的所有权或调用约定，再为对应操作增加实现。
+工具不生成可直接安装的描述符。图规则主要扩展 Win32，运行时观察只能补充可见性。空候选、多候选或同一调用的重复证据都不足以启用能力。尤其是 view、definitions 和 publication 仍需要人工确认。新布局如果只是偏移变化，修改版本数据。遇到新的所有权或调用约定，再为对应操作增加实现。
 
 ## 能力与所有权
 
 - 开局物编使用必需的 objects 和 source。保持这两者的校验，即使尚未接入运行期换源。
-- `GameBuild::view` 缺省时，[换源入口](../../src/engine/classic/objects/loader.cpp)直接拒绝。每对值按单位、技能排列。两个 Owner 来自管理器表，Reader 和 Metadata 分别有两个全局槽，合计六个根。[视图实现](../../src/engine/classic/objects/source_view.cpp)检查原生文件虚表及 Metadata 归属。Owner 的前两个字保留原值，后两个字指向文件和 Metadata。
-- `GameBuild::definitions` 独立可选。[换源验收驱动](../../tests/clients/source_view.inc)需要这组数据才能逐出并重建记录。缺项时明确失败。不要用零地址占位来启用未验证的功能。
+- `GameBuild::view` 缺省时，[发布入口](../../src/engine/classic/objects/loader.cpp)直接拒绝。每对值按单位、技能排列。两个 Owner 来自管理器表，Reader 和 Metadata 分别有两个全局槽，合计六个根。[视图实现](../../src/engine/classic/objects/source_view.cpp)检查原生文件虚表及 Metadata 归属。Owner 的前两个字保留原值，后两个字指向文件和 Metadata。
+- [运行期发布](publication.md)要求 view、definitions、publication 齐备。缺任一项时在准备候选和安装过滤器之前拒绝。Profile 使用池的客户端填 `ProfilePools`，载荷内嵌在映射节点的客户端填 `InlineProfiles` 并提供构造、析构信息。存储方式独立于 TXT 的所有权，不能根据位宽推断。
 - 共用的原生对象存储容量写在布局类型中。新增版本须检查构造写入范围和对齐，检查非释放析构的参数。当前容量只覆盖已验证样本。
+
+### 发布调用约定
+
+在 [builds.inc](../../src/engine/classic/builds.inc) 分开填写三项。核对调用点的寄存器、栈参数和清栈方。x64 使用统一调用约定，仍要核对参数个数。
+
+| 绑定 | 1.20e、1.24e、1.27a | 1.29.2 | 1.31 两端 |
+|---|---|---|---|
+| `SourceBindings::sheets` | Fastcall | Cdecl | CdeclPathOnly |
+| `PublicationLayout::globals` | Fastcall | Cdecl | Cdecl |
+| `PublicationLayout::pathAbi` | Fastcall4 | Cdecl4 | Cdecl5 |
+
+[SLK 打开入口](../../src/engine/classic/objects/map_host.cpp)由初次读取和重建共用。检查是否还要传路径以外的第二个参数。`globals` 只管显示阶段、按 ID 取记录和单位构造，六端这几处调用约定一致地分组。移植时逐项核对，出现分歧再拆分。[寻路纹理入口](../../src/engine/classic/objects/publication_native.cpp)单独检查是否有第五个参数，不能从 TXT 共享所有权或 Profile 存储方式推断签名。
 
 ## 扩展可编辑对象种类
 
@@ -30,11 +43,11 @@
 1. 在 Kind 末尾、Count 前追加枚举，再按相同顺序填写 families。已有编号用于 Lua 桥接，保留原顺序。声明文件后缀、主表、元数据、Profile 来源和字段编码。[地图文件](../../src/objects/map_wire.h)按编码决定是否读写等级与列，不能从“是不是技能”推断。不同文件格式需要独立验证。
 2. 在 [Source](../../src/objects/source.cpp) 接入实际表、默认值和引用语义，检查专属字段规则和 [Lua 模型](../../src/lua/object_model.inc)。能解析元数据不代表可以沿用技能的等级或单位的 Profile 查询。
 3. 核对 assembly.category 的原生编号（单位 0、技能 4），在每个构建填入 objects.files 和已启用 view 的各列。列按 families 排列，缺少非零入口会在编译时失败。当前开局与换源要求整组齐备，加载器等待每种文件完成。若某客户端没有这种原生加载过程，先处理该客户端的支持范围，不能填假地址或沿用其他种类的入口。
-4. 先用同 rawcode 跨文件往返测试检查隔离，再在普通地图验证首次加载、运行期换源、还原和读档。原生记录的重建另行验收，不由文件支持自动推导。
+4. 先用同 rawcode 跨文件往返测试检查隔离，再在普通地图验证首次加载、运行期换源、还原和读档。原生记录的重建另行验收。[发布阶段](../../src/engine/classic/objects/publication.cpp)只调度技能和单位。直接修改或一跳消费者涉及未实现的种类时，整批在换源前拒绝。
 
 ## 验收顺序
 
-按[验收手册](../../tests/README.md)先构建对应位宽的普通插件，运行离线测试和普通地图回归。再单独构建换源测试版，核对同一局旧单位 6、新单位 600 和读档还原。共享 TXT 客户端另做交金与完整载图的对照。每项记录客户端、地图、构建宏、对照方式和未覆盖的行为。
+按[验收手册](../../tests/README.md)先构建对应位宽的普通插件，运行离线测试和普通地图回归。再单独构建换源测试版，核对同一局旧单位 6、新单位 600 和读档还原。共享 TXT 客户端另做交金与完整载图的对照。发布能力另跑[黄金英雄](../../tests/README.md#黄金英雄运行期发布)，逐端比较运行期变更和完整载图，检查撤销及读档。每项记录客户端、地图、构建宏、对照方式和未覆盖的行为。
 
 [Adapter 契约](classic.md) · [物编源](objects.md)
 

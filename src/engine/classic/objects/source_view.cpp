@@ -73,6 +73,8 @@ namespace classic {
       objects::ByKind<Local> files, meta, readers;
       objects::ByKind<SourceViewLayout::Owner> owners;
       Roots roots{};
+      // Materialized Profiles may retain native resources across commits.
+      View* older = nullptr;
       bool prepare(const SourceViewLayout& layout, const Roots& live, const objects::Source& source,
                    const objects::Database& edits, const objects::ByKind<std::string>& map) {
         for (const auto& spec : objects::families) {
@@ -134,17 +136,18 @@ namespace classic {
       binding.routes = routes;
       binding.baseline = live;
     }
+    next->older = binding.current;
     routes.set(next->roots);
-    // Only the source layer is published here. A future pass exporting
-    // borrowed strings to a Profile must pin its backing storage first.
-    delete std::exchange(binding.current, next.release());
+    binding.current = next.release();
     return true;
   }
 
   void restoreSource() {
-    if (!binding.current)
-      return;
+    if (!binding.current) return;
     binding.routes.set(binding.baseline);
-    delete std::exchange(binding.current, nullptr);
+    while (auto view = binding.current) {
+      binding.current = view->older;
+      delete view;
+    }
   }
 } // namespace classic

@@ -70,13 +70,25 @@ bool AttachMapLayers(size_t base, const GameBuild& build) {
                       reinterpret_cast<PVOID>(onClearLayers)) == NO_ERROR;
 }
 
+// Return the native handle. Snapshot readers release it directly, while
+// the unit builder passes its sheets to the native database binding.
+size_t classic::openSheet(const char* path) {
+  const auto& source = *g_build->source;
+  auto open = g_engineBase + source.slkOpen;
+  switch (source.sheets) {
+  case SheetAbi::Fastcall: return reinterpret_cast<size_t(__fastcall*)(const char*, int)>(open)(path, 0);
+  case SheetAbi::Cdecl: return reinterpret_cast<size_t(__cdecl*)(const char*, int)>(open)(path, 0);
+  case SheetAbi::CdeclPathOnly: return reinterpret_cast<size_t(__cdecl*)(const char*)>(open)(path);
+  }
+  return 0;
+}
+
 // Read the same typed grid used by the unit source constructor. Snapshot
 // values synchronously; no SLK cell or file handle escapes into Lua.
 namespace {
   const SourceBindings& nativeSource() { return *g_build->source; }
 
   bool ReadGameSheet(const std::string& path, objects::Source::Sheet& out, bool metadata) {
-    using Open = size_t(__cdecl*)(const char*, int);
     using Dim = int(__thiscall*)(size_t);
     struct Cell {
       unsigned type;
@@ -86,19 +98,14 @@ namespace {
       };
     };
     using Get = const Cell*(__thiscall*)(size_t, int, int);
-    const bool shared = nativeSource().api == SourceApi::SharedDb;
-    using OpenSheet = size_t(__cdecl*)(const char*);
     const auto& bindings = nativeSource();
-    using FastOpen = size_t(__fastcall*)(const char*, int);
-    auto table = bindings.api == SourceApi::Fastcall ? reinterpret_cast<FastOpen>(g_engineBase + bindings.slkOpen)(path.c_str(), 0)
-                      : shared ? reinterpret_cast<OpenSheet>(g_engineBase + bindings.slkOpen)(path.c_str())
-                      : reinterpret_cast<Open>(g_engineBase + bindings.slkOpen)(path.c_str(), 0);
+    auto table = classic::openSheet(path.c_str());
     if (!table)
       return false;
     struct Release {
       size_t table;
       ~Release() {
-        if (nativeSource().api == SourceApi::Fastcall) {
+        if (nativeSource().sheets == SheetAbi::Fastcall) {
           reinterpret_cast<void(__fastcall*)(size_t)>(g_engineBase + nativeSource().slkClose)(table);
           return;
         }

@@ -76,9 +76,6 @@ namespace {
       mods::Start();
       OutputDebugStringW(L"ScriptHookWar3: session started\n");
     }
-#ifdef SHW3_TEST_SOURCE
-    classic::testSource();
-#endif
     mods::Frame();
     return result;
   }

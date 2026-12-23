@@ -23,6 +23,7 @@ namespace {
   struct DataWorld {
     objects::Database data;
     bool switching = false;
+    bool fault = false;
     packages::Plan packages;
     objects::Source source;
     objects::ByKind<std::string> map;
@@ -320,37 +321,49 @@ void classic::objectSessionEnd() {
   world = {};
 }
 
-bool classic::updateSource(objects::Database stage, const objects::Database& runtime,
-                           objects::Changes& out) {
-  if (!g_build->view || world.switching || !world.ready())
-    return false;
-  world.switching = true;
-  struct Leave { ~Leave() { world.switching = false; } } leave;
-  auto candidate = objects::prepare(world.source, world.data, std::move(stage), runtime);
-  if (candidate.changes.requiresRegistration())
-    return false;
-  if (!candidate.changes.modified.empty() &&
-      !activateSource(world.source, candidate.edits, world.map))
-    return false;
-  world.data.swap(candidate.edits);
-  out = std::move(candidate.changes);
-  return true;
-}
-
 bool classic::buildFile(const objects::Source& source, const objects::Database& edits,
                         objects::Kind kind, const std::string& baseline, std::string& bytes, void* file) {
   bytes = baseline;
-  return Merge(bytes, encode(source, edits, kind), kind, nullptr, nullptr, true) &&
-         parseSource(bytes, file);
-}
-
-bool classic::parseSource(const std::string& bytes, void* file) {
-  if (bytes.size() > UINT32_MAX) return false;
+  if (!Merge(bytes, encode(source, edits, kind), kind, nullptr, nullptr, true) ||
+      bytes.size() > UINT32_MAX) return false;
   Stream s{streamVtable, bytes.data(), 0, UINT32_MAX, static_cast<uint32_t>(bytes.size()), 0};
   const auto result = parse(&s, 0, file);
   return (!g_build->objects.byteResult() || result) && s.cursor == s.length;
 }
 
-#ifdef SHW3_TEST_SOURCE
-#include "../../../../tests/clients/source_view.inc"
-#endif
+classic::Publication classic::publish(const packages::Plan& plan, const objects::Database& runtime) {
+  if (world.fault) return Publication::Fault;
+  if (!g_build->view || !g_build->definitions || !g_build->publication)
+    return Publication::Rejected;
+  if (world.switching || !world.ready())
+    return Publication::Rejected;
+  world.switching = true;
+  struct Leave { ~Leave() { world.switching = false; } } leave;
+  objects::Database stage;
+  std::string error;
+  if (!objects::evaluate(plan, stage, error, &world.source)) {
+    log(error);
+    return Publication::Rejected;
+  }
+  auto next = objects::prepare(world.source, world.data, std::move(stage), runtime);
+  if (next.changes.requiresRegistration())
+    return Publication::Rejected;
+  // A learned ability can still reference a removed level. No migration in C.
+  for (const auto& key : next.changes.modified) {
+    if (key.kind != objects::Kind::Ability) continue;
+    auto old = world.source.get(world.data, key, {"alev"});
+    auto count = world.source.get(next.edits, key, {"alev"});
+    if (old != count && (!old || !count || old->type != objects::Value::Integer ||
+                         count->type != objects::Value::Integer ||
+                         std::get<int32_t>(count->data) < std::get<int32_t>(old->data)))
+      return Publication::Rejected;
+  }
+  if (!next.changes.modified.empty()) {
+    world.fault = true;
+    auto result = publishRecords(world.source, next, world.map);
+    world.fault = result == Publication::Fault;
+    if (result != Publication::Applied) return result;
+  }
+  world.data.swap(next.edits);
+  return Publication::Applied;
+}
