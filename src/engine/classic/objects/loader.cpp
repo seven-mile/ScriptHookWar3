@@ -9,12 +9,13 @@
 #include <bit>
 #include <detours/detours.h>
 #include <filesystem>
+#include <memory>
+#include <utility>
 
 const objects::Source::Backend& GameSource();
 bool AttachMapLayers(size_t, const GameBuild&);
 
 namespace {
-  using objects::wire::Records;
   using objects::wire::encode;
   using objects::wire::Merge;
   std::filesystem::path directory;
@@ -25,6 +26,9 @@ namespace {
     packages::Plan packages;
     objects::Source source;
     objects::ByKind<std::string> map;
+    // Transferred to the game one family at a time. Release unclaimed
+    // files at World end, never from a static destructor during DLL unload.
+    objects::ByKind<void*> pending;
     objects::ByKind<bool> loaded;
     bool evaluated = false, failed = false;
     bool ready() const {
@@ -123,6 +127,52 @@ namespace {
     }
     return true;
   }
+  bool exportFile(void* file, std::string& out) {
+    Stream stream{streamVtable};
+    auto result = parse(&stream, 1, file);
+    using Drop = void(__thiscall*)(Stream*, const char**, uint32_t*, uint32_t*);
+    struct Cleanup {
+      Stream& s;
+      ~Cleanup() {
+        reinterpret_cast<Drop>(MemRead(streamVtable + sizeof(size_t)))(&s, &s.data, &s.start, &s.capacity);
+      }
+    } cleanup{stream};
+    if (!result || !stream.data || !stream.length || stream.start || stream.length > stream.capacity)
+      return false;
+    out.assign(stream.data, stream.length);
+    return true;
+  }
+
+  using Owner = SourceViewLayout::Owner;
+  using Layer = void*(__thiscall*)(Owner*, const char*);
+  Layer layer;
+  // The game owns returned Files. The deleting destructor is also used for
+  // private assembly results that never reach a live Reader.
+  struct DropFile {
+    void operator()(void* p) const {
+      reinterpret_cast<void(__thiscall*)(void*, int)>(MemRead(MemRead(p)))(p, 1);
+    }
+  };
+  using File = std::unique_ptr<void, DropFile>;
+
+  // Assembly resets and then binds its owner through slot 3. A private
+  // owner has no Reader. Both notifications must stay local.
+  size_t __fastcall detached(Owner*) { return 0; }
+  const size_t detachedTable[]{0, 0, 0, reinterpret_cast<size_t>(detached)};
+  bool snapshot(objects::Kind kind, std::string& bytes) {
+    auto& abi = g_build->assembly;
+    Owner owner{{reinterpret_cast<size_t>(detachedTable), abi.category[kind]}};
+    auto assemble = reinterpret_cast<void(__thiscall*)(Owner*)>(g_engineBase + abi.entry);
+    assemble(&owner);
+    File file{reinterpret_cast<void*>(owner.file)};
+    if (!file) {
+      constexpr uint32_t empty[] = {2, 0, 0};
+      bytes.assign(reinterpret_cast<const char*>(empty), sizeof(empty));
+      return true;
+    }
+    return MemRead(file.get()) == fileVtables[kind] && exportFile(file.get(), bytes);
+  }
+
   bool baseline() {
     auto started = GetTickCount64();
     if (!world.source.load(mounted, &GameSource())) {
@@ -131,11 +181,7 @@ namespace {
     }
     for (const auto& spec : objects::families) {
       auto& bytes = world.map[spec.kind];
-      bytes = mounted(std::string("war3map") + spec.extension);
-      if (bytes.empty()) {
-        constexpr uint32_t empty[] = {2, 0, 0};
-        bytes.assign(reinterpret_cast<const char*>(empty), sizeof(empty));
-      }
+      if (!snapshot(spec.kind, bytes)) return false;
       if (!Merge(bytes, {}, spec.kind, nullptr, &world.source.map))
         return false;
     }
@@ -144,72 +190,64 @@ namespace {
                     GetTickCount64() - started));
     return true;
   }
-  struct Context {
-    void* self;
-    const Records& records;
-    objects::Kind kind;
-    bool called;
-  };
-
-  int __fastcall Combine(Stream* input, int mode, void* arg) {
-    auto& ctx = *static_cast<Context*>(arg);
-    ctx.called = true;
-    if (mode || !input || input->vtable != streamVtable || input->start || input->cursor ||
-        input->length > 16 * 1024 * 1024)
-      return parse(input, mode, ctx.self);
-    std::string bytes(input->data, input->length);
-    if (world.map[ctx.kind] != bytes) {
-      world.failed = true;
-      log("map source mismatch");
-      return parse(input, mode, ctx.self);
-    }
-    if (!Merge(bytes, ctx.records, ctx.kind, nullptr, nullptr, true)) {
-      world.failed = true;
-      OutputDebugStringA("ScriptHookWar3: object collision or unsupported map, "
-                         "keeping original\n");
-      return parse(input, mode, ctx.self);
-    }
-    if (bytes.size() > UINT32_MAX) return parse(input, mode, ctx.self);
-    Stream merged{streamVtable, bytes.data(), 0, UINT32_MAX, static_cast<uint32_t>(bytes.size()), 0};
-    auto result = parse(&merged, 0, ctx.self);
-    world.loaded[ctx.kind] = !g_build->objects.byteResult() || result != 0;
-    log(std::format("parsed {} {} bytes result {}", objects::family(ctx.kind).name,
-                    bytes.size(), result));
-    return result;
-  }
-
+  // Ask the native layer factory for a fresh, correctly allocated File.
+  // Run WTS resolution on an empty File before parsing the already resolved bytes.
+  // Match the private path by identity, never intercept other resource reads.
+  char emptyPath[] = "war3map";
 #ifdef _M_X64
   int OnLoad(void* self, const char* path) {
 #else
   int __fastcall OnLoad(void* self, void*, const char* path) {
 #endif
-    const auto vtable = MemRead(self);
-    const objects::Family* spec = nullptr;
-    for (const auto& candidate : objects::families)
-      if (fileVtables[candidate.kind] == vtable) {
-        spec = &candidate;
-        break;
-      }
-    if (!spec || !path || _stricmp(path, "war3map"))
-      return original(self, path);
-    SessionTrace((std::string("war3map") + spec->extension).c_str());
-    if (!world.evaluated) {
-      world.evaluated = true;
-      if (!baseline() || !evaluate() || !mount())
-        world.failed = true;
-      log("initial " + std::to_string(world.data.size()));
+    return path == emptyPath ? 1 : original(self, path);
+  }
+
+  bool prepare(objects::ByKind<File>& pending) {
+    if (!baseline() || !evaluate()) return false;
+    for (auto& spec : objects::families) {
+      auto kind = spec.kind;
+      Owner owner{{0, g_build->assembly.category[kind]}};
+      auto& file = pending[kind];
+      file.reset(layer(&owner, emptyPath));
+      std::string bytes;
+      if (!file || MemRead(file.get()) != fileVtables[kind] ||
+          !classic::buildFile(world.source, world.data, kind, world.map[kind], bytes, file.get()))
+        return false;
     }
-    if (world.failed)
-      return original(self, path);
-    auto records = encode(world.source, world.data, spec->kind);
-    Context ctx{self, records, spec->kind, false};
-    const int result = readObject(path, spec->extension, Combine, &ctx, 0);
-    if (ctx.called || result)
-      return result;
-    constexpr uint32_t empty[] = {2, 0, 0};
-    Stream input{
-        streamVtable, reinterpret_cast<const char*>(empty), 0, UINT32_MAX, sizeof(empty), 0};
-    return Combine(&input, 0, &ctx);
+    return mount();
+  }
+
+#ifdef _M_X64
+  void* OnLayer(Owner* owner, const char* path) {
+#else
+  void* __fastcall OnLayer(Owner* owner, void*, const char* path) {
+#endif
+    if (owner->prefix[0] == reinterpret_cast<size_t>(detachedTable) || !path ||
+        (_stricmp(path, "war3campaign") && _stricmp(path, "war3map")))
+      return layer(owner, path);
+    for (auto& spec : objects::families) {
+      auto kind = spec.kind;
+      if (uint32_t(owner->prefix[1]) != g_build->assembly.category[kind]) continue;
+      if (!world.evaluated) {
+        world.evaluated = true;
+        objects::ByKind<File> next;
+        if (!prepare(next)) {
+          world.failed = true;
+          log("object assembly failed");
+        } else {
+          for (auto& item : objects::families) world.pending[item.kind] = next[item.kind].release();
+          log("initial " + std::to_string(world.data.size()));
+        }
+      }
+      if (world.failed || !world.pending[kind]) break;
+      // Hand the real assembler a single premerged map. It retains full
+      // responsibility for deleting the old File and notifying the Reader.
+      if (!_stricmp(path, "war3campaign")) return nullptr;
+      SessionTrace((std::string("war3map") + spec.extension).c_str());
+      world.loaded[kind] = true;
+      return std::exchange(world.pending[kind], nullptr);
+    }
+    return layer(owner, path);
   }
 } // namespace
 
@@ -243,6 +281,10 @@ bool AttachObjectLoader(size_t base, const GameBuild& build) {
     OutputDebugStringA("ScriptHookWar3: object loader mismatch\n");
     return false;
   }
+  const auto& abi = build.assembly;
+  layer = reinterpret_cast<Layer>(base + abi.layer);
+  if (!calls(base + abi.entry + abi.firstCall, base + abi.layer) ||
+      !calls(base + abi.entry + abi.secondCall, base + abi.layer)) return false;
   if (!AttachMapLayers(base, build))
     return false;
   original = reinterpret_cast<Load>(entry);
@@ -258,6 +300,8 @@ bool AttachObjectLoader(size_t base, const GameBuild& build) {
   for (const auto& spec : objects::families)
     fileVtables[spec.kind] = base + layout.files[spec.kind];
   streamVtable = base + layout.streamVtable;
+  if (DetourAttach(reinterpret_cast<PVOID*>(&layer), reinterpret_cast<PVOID>(OnLayer)) != NO_ERROR)
+    return false;
   return DetourAttach(reinterpret_cast<PVOID*>(&original), reinterpret_cast<PVOID>(OnLoad)) ==
          NO_ERROR;
 }
@@ -271,6 +315,8 @@ void classic::objectSessionEnd() {
     return;
   restoreSource();
   unmountAssets();
+  for (auto file : world.pending.values)
+    if (file) DropFile{}(file);
   world = {};
 }
 
@@ -289,6 +335,13 @@ bool classic::updateSource(objects::Database stage, const objects::Database& run
   world.data.swap(candidate.edits);
   out = std::move(candidate.changes);
   return true;
+}
+
+bool classic::buildFile(const objects::Source& source, const objects::Database& edits,
+                        objects::Kind kind, const std::string& baseline, std::string& bytes, void* file) {
+  bytes = baseline;
+  return Merge(bytes, encode(source, edits, kind), kind, nullptr, nullptr, true) &&
+         parseSource(bytes, file);
 }
 
 bool classic::parseSource(const std::string& bytes, void* file) {
