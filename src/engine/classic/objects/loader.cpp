@@ -295,6 +295,8 @@ bool classic::parseSource(const std::string& bytes, void* file) {
 
 classic::Publication classic::publish(objects::Database stage, const objects::Database& runtime) {
   if (world.fault) return Publication::Fault;
+  if (!g_build->view || !g_build->definitions || !g_build->publication)
+    return Publication::Rejected;
   if (world.switching || world.failed || !world.loaded[0] || !world.loaded[1])
     return Publication::Rejected;
   world.switching = true;

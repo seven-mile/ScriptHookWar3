@@ -70,6 +70,22 @@ struct DefinitionLayout {
   static constexpr size_t storage = 0xc28;
   static constexpr size_t maskWord = 9, bucketWords = 3, headWord = 2;
 };
+struct ProfilePools {
+  size_t tables[2];
+};
+struct InlineProfiles {
+  size_t maps[2], ctor[2], destroyAbility;
+  size_t unitDestructorSlot = 1, initializeSlot = 0;
+  static constexpr size_t headsWord = 1, keyWord = 1, payloadWord = 2;
+};
+struct PublicationLayout {
+  std::variant<ProfilePools, InlineProfiles> profiles;
+  size_t ui[2];
+  size_t display, count, row, drop, key, countReturn, rowReturn;
+  size_t path, pathReturn;
+  size_t abilityProfileWord = 10;
+  static constexpr size_t definitionLinkWord = 1, profileLinkWord = 2;
+};
 enum class WeaponAccess { Component, Blz };
 struct ObjectLayout {
   size_t caller, load, unitVtable, callback, readFile, streamVtable, abilityVtable;
@@ -116,6 +132,7 @@ struct GameBuild {
   const SourceBindings* source;
   std::optional<SourceViewLayout> view;
   std::optional<DefinitionLayout> definitions;
+  std::optional<PublicationLayout> publication;
   Startup startup = Startup::Attach;
   bool (*verifyExtra)(size_t, const GameBuild&) = nullptr;
 };

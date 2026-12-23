@@ -14,123 +14,8 @@ namespace classic {
     using Ptr = size_t;
     constexpr Ptr w = sizeof(Ptr);
     template <class F> F native(Ptr rva) { return reinterpret_cast<F>(g_engineBase + rva); }
-    // Tables are ordered Unit Definition, Ability Definition, Unit Profile,
-    // Ability Profile. 1.31 supplies inline profiles instead of pool tables.
-    struct Layout {
-      DWORD stamp;
-      Ptr tables[4], hash, ui[2], ability;
-      Ptr init, bind, build;
-      Ptr display, count, row, drop, key, countReturn, rowReturn;
-      Ptr path, pathReturn;
-    };
-    constexpr Layout layouts[] = {
-#ifdef _M_X64
-        {0x5cf873d1,
-         {0x20bd9e0, 0x20b9b50},
-         0x10d8e70,
-         {0xc19a20, 0xc0b960},
-         0x348970,
-         0xdda160,
-         0xdddd50,
-         0xd26a20,
-         0xd34d90,
-         0xddd990,
-         0xddd7b0,
-         0xddcf70,
-         0xde17f0,
-         0xd34dc9,
-         0xd34e63,
-         0xc1cb90,
-         0xde0e5f},
-#else
-        {0x448e538c,
-         {0x870ac0, 0x86fd80, 0x86e7a8, 0x86e524},
-         0x414d0,
-         {0x111700, 0x1118d0},
-         0x18c6c0,
-         0x18e3f0,
-         0x18fa20,
-         0x1a55d0,
-         0x1bf5a0,
-         0x191f60,
-         0x192000,
-         0x1920e0,
-         0x192f50,
-         0x1bf5b3,
-         0x1bf5d8,
-         0x1121a0,
-         0x190dd8},
-        {0x4b88323b,
-         {0xacb2b4, 0xacaca0, 0xacc72c, 0xacc754},
-         0x4c9020,
-         {0x32d3c0, 0x32d420},
-         0x2669e0,
-         0x257120,
-         0x264360,
-         0x2a7270,
-         0x27b470,
-         0x25c5f0,
-         0x263a20,
-         0x2534a0,
-         0x260e50,
-         0x27b48f,
-         0x27b4b2,
-         0x32da60,
-         0x265594},
-        {0x56bd0e1c,
-         {0xbec470, 0xbecd28, 0xbe6114, 0xbe613c},
-         0x17a710,
-         {0x327020, 0x322c30},
-         0x68edf0,
-         0x682b00,
-         0x693130,
-         0x64e810,
-         0x66ba00,
-         0x691040,
-         0x690f00,
-         0x68b500,
-         0x6983f0,
-         0x66ba23,
-         0x66ba51,
-         0x335730,
-         0x6944ac},
-        {0x5ae8f617,
-         {0xd3e8d8, 0xd3f048, 0xd3d410, 0xd3d2a8},
-         0x55c860,
-         {0x1c76b0, 0x1bfc80},
-         0x2aefb0,
-         0x2a71e0,
-         0x2b3bf0,
-         0x27c4c0,
-         0x295070,
-         0x2b19a0,
-         0x2b1780,
-         0x2adef0,
-         0x2b8f10,
-         0x295096,
-         0x2950c1,
-         0x1d26e0,
-         0x2b612c},
-        {0x5cf8737a,
-         {0x1ab21f8, 0x1aaf8d4},
-         0xefc930,
-         {0xad5490, 0xacc050},
-         0x2f1a00,
-         0xc61830,
-         0xc66b40,
-         0xbc39b0,
-         0xbcea30,
-         0xc66780,
-         0xc665f0,
-         0xc65e10,
-         0xc6a1b0,
-         0xbcea58,
-         0xbcea81,
-         0xad7ff0,
-         0xc695ba}
-#endif
-    };
-    const Layout* layout;
+    const PublicationLayout* layout;
+    const DefinitionLayout& definitions() { return *g_build->definitions; }
     using Init = void(__thiscall*)(Ptr);
     using Count = int(__thiscall*)(Ptr, int);
     using Row = Ptr(__thiscall*)(Ptr, Ptr, int, int);
@@ -191,44 +76,41 @@ namespace classic {
     bool install() {
       if (layout)
         return true;
-      for (auto& l : layouts)
-        if (l.stamp == g_build->timestamp) {
-          auto calls = [](Ptr ret, Ptr target) {
-            auto p = g_engineBase + ret;
-            return MemRead<BYTE>(p - 5) == 0xe8 && MemReadOffsetPtr<Ptr>(p - 4) == g_engineBase + target;
-          };
-          if (!calls(l.countReturn, l.count) || !calls(l.rowReturn, l.row) ||
-              !calls(l.pathReturn, l.path))
-            return false;
-          countRows = native<Count>(l.count);
-          readRow = native<Row>(l.row);
-          if (DetourTransactionBegin() != NO_ERROR)
-            return false;
-          auto attach = [&](auto& original, auto detour) {
-            original = native<std::remove_reference_t<decltype(original)>>(l.path);
-            return DetourAttach(reinterpret_cast<PVOID*>(&original), reinterpret_cast<PVOID>(detour));
-          };
-          if (DetourUpdateThread(GetCurrentThread()) != NO_ERROR ||
-              DetourAttach(reinterpret_cast<PVOID*>(&countRows),
-                           reinterpret_cast<PVOID>(filteredCount)) != NO_ERROR ||
-              DetourAttach(reinterpret_cast<PVOID*>(&readRow), reinterpret_cast<PVOID>(filteredRow)) !=
-                  NO_ERROR ||
-              (g_build->source->api == SourceApi::SharedDb ? attach(sharedPath, filterShared)
-               : g_build->stackGlobals                     ? attach(stackPath, filterStack)
-                                                           : attach(fastPath, filterFast)) != NO_ERROR) {
-            DetourTransactionAbort();
-            return false;
-          }
-          if (DetourTransactionCommit() != NO_ERROR)
-            return false;
-          layout = &l;
-          return true;
-        }
-      return false;
+      if (!g_build->view || !g_build->definitions || !g_build->publication)
+        return false;
+      const auto& l = *g_build->publication;
+      auto calls = [](Ptr ret, Ptr target) {
+        auto p = g_engineBase + ret;
+        return MemRead<BYTE>(p - 5) == 0xe8 && MemReadOffsetPtr<Ptr>(p - 4) == g_engineBase + target;
+      };
+      if (!calls(l.countReturn, l.count) || !calls(l.rowReturn, l.row) || !calls(l.pathReturn, l.path))
+        return false;
+      countRows = native<Count>(l.count);
+      readRow = native<Row>(l.row);
+      if (DetourTransactionBegin() != NO_ERROR)
+        return false;
+      auto attach = [&](auto& original, auto detour) {
+        original = native<std::remove_reference_t<decltype(original)>>(l.path);
+        return DetourAttach(reinterpret_cast<PVOID*>(&original), reinterpret_cast<PVOID>(detour));
+      };
+      if (DetourUpdateThread(GetCurrentThread()) != NO_ERROR ||
+          DetourAttach(reinterpret_cast<PVOID*>(&countRows), reinterpret_cast<PVOID>(filteredCount)) !=
+              NO_ERROR ||
+          DetourAttach(reinterpret_cast<PVOID*>(&readRow), reinterpret_cast<PVOID>(filteredRow)) !=
+              NO_ERROR ||
+          (g_build->source->api == SourceApi::SharedDb ? attach(sharedPath, filterShared)
+           : g_build->stackGlobals                     ? attach(stackPath, filterStack)
+                                                       : attach(fastPath, filterFast)) != NO_ERROR) {
+        DetourTransactionAbort();
+        return false;
+      }
+      if (DetourTransactionCommit() != NO_ERROR)
+        return false;
+      layout = &l;
+      return true;
     }
-    bool modern() { return g_build->source->api == SourceApi::SharedDb; }
     struct Context {
-      alignas(16) unsigned char storage[0xc28]{};
+      alignas(16) unsigned char storage[DefinitionLayout::storage]{};
       Ptr db = 0;
       bool init(const std::set<int>& ids) {
         Ptr sheets[5]{};
@@ -236,7 +118,8 @@ namespace classic {
         int i = 0;
         for (auto path : {"units\\UnitData", "units\\unitUI", "units\\UnitAbilities",
                           "units\\UnitWeapons", "units\\UnitBalance"}) {
-          sheets[i] = modern() ? native<Ptr(__cdecl*)(const char*)>(open)(path)
+          sheets[i] = g_build->source->api == SourceApi::SharedDb
+                          ? native<Ptr(__cdecl*)(const char*)>(open)(path)
                       : g_build->stackGlobals
                           ? native<Ptr(__cdecl*)(const char*, int)>(open)(path, 0)
                           : native<Ptr(__fastcall*)(const char*, int)>(open)(path, 0);
@@ -244,17 +127,17 @@ namespace classic {
             return false;
         }
         db = reinterpret_cast<Ptr>(storage);
-        native<Init>(layout->init)(db);
+        native<Init>(definitions().init)(db);
         paths = &ids;
-        native<void(__thiscall*)(Ptr, Ptr, Ptr, Ptr, Ptr, Ptr)>(layout->bind)(
+        native<void(__thiscall*)(Ptr, Ptr, Ptr, Ptr, Ptr, Ptr)>(definitions().bind)(
             db, sheets[0], sheets[1], sheets[2], sheets[3], sheets[4]);
         paths = nullptr;
         return true;
       }
       ~Context() {
         if (db)
-          reinterpret_cast<void(__thiscall*)(Ptr, int)>(MemRead(MemRead(db) + (modern() ? 0 : 3 * w)))(
-              db, 0);
+          reinterpret_cast<void(__thiscall*)(Ptr, int)>(
+              MemRead(MemRead(db) + definitions().destructorSlot * w))(db, 0);
       }
       // One reverse scan. Later custom rows shadow stock entries.
       bool locate(std::map<int, int>& rows) {
@@ -290,15 +173,18 @@ namespace classic {
         return only.hits == 1;
       }
     };
+    Ptr pool(int k) {
+      return k < 2 ? definitions().tables[k] : std::get<ProfilePools>(layout->profiles).tables[k - 2];
+    }
     Ptr find(int k, int id) {
-      auto t = g_engineBase + layout->tables[k];
-      auto hash = native<unsigned(__thiscall*)(int*)>(layout->hash)(&id);
-      auto mask = MemRead<unsigned>(t + 9 * w);
-      auto lists = MemRead(t + (g_build->stackGlobals ? 6 : 7) * w);
+      auto t = g_engineBase + pool(k);
+      auto hash = native<unsigned(__thiscall*)(int*)>(definitions().hash)(&id);
+      auto mask = MemRead<unsigned>(t + definitions().maskWord * w);
+      auto lists = MemRead(t + definitions().listsWord * w);
       if (!lists || mask > 65535)
         return 0;
-      auto p = MemRead(lists + (3 * (hash & mask) + 2) * w);
-      int offset = k < 2 ? 1 : 2;
+      auto p = MemRead(lists + (definitions().bucketWords * (hash & mask) + definitions().headWord) * w);
+      auto offset = k < 2 ? layout->definitionLinkWord : layout->profileLinkWord;
       for (int i = 0; i < 65536 && intptr_t(p) > 0 && !(p & 1); ++i, p = MemRead(p + (offset + 1) * w))
         if (MemRead<int>(p + (offset + 4) * w) == id)
           return p;
@@ -307,22 +193,22 @@ namespace classic {
     // 1.31 embeds the Profile after {next, key} in a chained map. Looking up
     // by scan here avoids a get-or-create miss for a secondary name cache.
     Ptr peekProfile(int k, int id) {
-      if (!modern())
+      auto profiles = std::get_if<InlineProfiles>(&layout->profiles);
+      if (!profiles)
         return find(k + 2, id);
-      auto map =
-          g_engineBase + (k ? (w == 8 ? 0x20bc660 : 0x1ab17b0) : (w == 8 ? 0x20bc640 : 0x1ab17a0));
-      auto heads = MemRead(map + w);
+      auto map = g_engineBase + profiles->maps[k];
+      auto heads = MemRead(map + profiles->headsWord * w);
       auto count = MemRead<unsigned>(map);
       if (!heads || count > 65536)
         return 0;
       for (unsigned i = 0; i < count; ++i)
         for (auto node = MemRead(heads + i * w); node; node = MemRead(node))
-          if (MemRead<int>(node + w) == id)
-            return node + 2 * w;
+          if (MemRead<int>(node + profiles->keyWord * w) == id)
+            return node + profiles->payloadWord * w;
       return 0;
     }
     void release(int k, Ptr p) {
-      auto t = g_engineBase + layout->tables[k];
+      auto t = g_engineBase + pool(k);
       reinterpret_cast<void(__thiscall*)(Ptr, Ptr)>(MemRead(MemRead(t)))(t, p);
     }
     Ptr get(Ptr rva, int id) {
@@ -333,15 +219,17 @@ namespace classic {
       int kind, id;
       Ptr body = 0, ui = 0;
       bool profile() {
-        if (modern()) {
+        if (auto profiles = std::get_if<InlineProfiles>(&layout->profiles)) {
           // Preserve the map node and links. Unit has a non-freeing virtual
           // destructor. Ability uses the destructor from the native map sweep.
           if (kind)
-            native<Init>(w == 8 ? 0xc05770 : 0xac5640)(ui);
+            native<Init>(profiles->destroyAbility)(ui);
           else
-            reinterpret_cast<void(__thiscall*)(Ptr, int)>(MemRead(MemRead(ui) + w))(ui, 0);
-          native<Init>(kind ? (w == 8 ? 0xc02f20 : 0xac2cd0) : (w == 8 ? 0xc03940 : 0xac3900))(ui);
-          reinterpret_cast<void(__thiscall*)(Ptr, int)>(MemRead(MemRead(ui)))(ui, id);
+            reinterpret_cast<void(__thiscall*)(Ptr, int)>(
+                MemRead(MemRead(ui) + profiles->unitDestructorSlot * w))(ui, 0);
+          native<Init>(profiles->ctor[kind])(ui);
+          reinterpret_cast<void(__thiscall*)(Ptr, int)>(
+              MemRead(MemRead(ui) + profiles->initializeSlot * w))(ui, id);
         } else
           release(kind + 2, ui);
         return get(layout->ui[kind], id) == ui;
@@ -350,9 +238,10 @@ namespace classic {
         // Native pools reuse the most recently returned slot on the six tested
         // builds. Check this after every rebuild, including keyed membership.
         release(kind, body);
-        auto next = kind                    ? get(layout->ability, id)
-                    : g_build->stackGlobals ? native<Ptr(__cdecl*)(Ptr, int)>(layout->build)(db, id)
-                                            : native<Ptr(__fastcall*)(Ptr, int)>(layout->build)(db, id);
+        auto next = kind ? get(definitions().ability, id)
+                    : g_build->stackGlobals
+                        ? native<Ptr(__cdecl*)(Ptr, int)>(definitions().build)(db, id)
+                        : native<Ptr(__fastcall*)(Ptr, int)>(definitions().build)(db, id);
         return next == body && find(kind, id) == body;
       }
     };
@@ -423,7 +312,7 @@ namespace classic {
     for (auto& r : batch) {
       if (find(r.kind, r.id) != r.body)
         return Publication::Fault;
-      if (r.kind && MemRead(r.body + 10 * w) != r.ui)
+      if (r.kind && MemRead(r.body + layout->abilityProfileWord * w) != r.ui)
         return Publication::Fault;
     }
     for (auto& r : refresh)
