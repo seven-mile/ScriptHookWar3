@@ -267,7 +267,7 @@ void classic::objectSessionEnd() {
 
 bool classic::updateSource(objects::Database stage, const objects::Database& runtime,
                            objects::Changes& out) {
-  if (world.fault || world.switching || world.failed || !world.loaded[0] || !world.loaded[1])
+  if (!g_build->view || world.fault || world.switching || world.failed || !world.loaded[0] || !world.loaded[1])
     return false;
   world.switching = true;
   struct Leave { ~Leave() { world.switching = false; } } leave;

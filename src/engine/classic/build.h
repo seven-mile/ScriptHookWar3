@@ -1,6 +1,7 @@
 #pragma once
 #include <string_view>
 #include <variant>
+#include <optional>
 
 // Byte offsets for the two symbol table ABIs. Table count and reverse value
 // are uint32_t; table links, node arrays and names are pointer-width.
@@ -52,6 +53,23 @@ struct SourceBindings {
   // Shared TXT ownership. Win32 calls the copy constructor, Win64 inlines retain.
   size_t copyDb{}, retainSite{};
 };
+// All pairs are ordered unit, ability. Table and owner offsets are bytes.
+struct SourceViewLayout {
+  size_t table, owner[2];
+  size_t readers[2], metadata[2], readerCtor[2], metadataCtor[2];
+  size_t fileCtor, bind;
+  int manager = 13;
+  static constexpr size_t storage = sizeof(size_t) == 8 ? 0x308 : 0x248;
+  struct Owner {
+    size_t prefix[2], file, metadata;
+  };
+};
+struct DefinitionLayout {
+  size_t tables[2], hash, init, bind, build, ability;
+  size_t listsWord, destructorSlot;
+  static constexpr size_t storage = 0xc28;
+  static constexpr size_t maskWord = 9, bucketWords = 3, headWord = 2;
+};
 enum class WeaponAccess { Component, Blz };
 struct ObjectLayout {
   size_t caller, load, unitVtable, callback, readFile, streamVtable, abilityVtable;
@@ -96,6 +114,8 @@ struct GameBuild {
   WeaponAccess weapon = WeaponAccess::Component;
   unsigned weaponIndex{};
   const SourceBindings* source;
+  std::optional<SourceViewLayout> view;
+  std::optional<DefinitionLayout> definitions;
   Startup startup = Startup::Attach;
   bool (*verifyExtra)(size_t, const GameBuild&) = nullptr;
 };

@@ -134,7 +134,6 @@
     <ClCompile Include="src\engine\classic\objects\source_view.cpp" />
     <ClCompile Include="src\engine\classic\objects\publication.cpp" />
     <ClCompile Include="src\engine\classic\objects\map_host.cpp" />
-    <ClInclude Include="src\engine\classic\objects\object_abi.h" />
     <ClInclude Include="src\engine\classic\objects\objects.h" />
     <ClCompile Include="src\engine\classic\selection.cpp" />
     <ClInclude Include="src\engine\classic\selection.h" />
