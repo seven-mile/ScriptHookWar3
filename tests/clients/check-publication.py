@@ -30,9 +30,10 @@ def check(path, expected):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
-        raise SystemExit("usage: check-publication.py LIVE_LOG FULL_LOAD_LOG")
-    oracle = check(sys.argv[2], BOOST + [DONE])
-    check(sys.argv[1], BASE + ["published"] + oracle[:-1] + ["published"] + BASE
-          + ["end", "golden restored", DONE])
-    print(f"{sys.argv[1]}: promotion matches full load, undo and restore OK")
+    if len(sys.argv) != 4:
+        raise SystemExit("usage: check-publication.py LIVE BASE_FULL BOOST_FULL")
+    base = check(sys.argv[2], BASE + [DONE])[:-1]
+    boost = check(sys.argv[3], BOOST + [DONE])[:-1]
+    check(sys.argv[1], ["golden cached", "published"] + base + ["published"] + boost
+          + ["published"] + base + ["end", "golden cold", "published", "golden restored", DONE])
+    print(f"{sys.argv[1]}: cached registration, promotion, undo and cold registration OK")

@@ -16,6 +16,7 @@ std::vector<ModSpec> DiscoverPublicationFixtures() {
     if (const int request = state.Get(1)) {
       state.Set(1, 0);
       auto next = classic::sessionPlan();
+      next.front().scripts[0].insert(0, "local register = true\n");
       if (request == 1)
         next.front().scripts[1].insert(0, "local boost = true\n");
       SessionTrace(classic::publish(next) == classic::Publication::Applied

@@ -6,7 +6,7 @@ return function(ctx)
     local heroId = id("HZ01")
     local altar, hero, target
     local save = [[Save\shw3-six.w3z]]
-    local restored = false
+    local restored, requested = false, false
     local phase, tick = 1, 0
     local function create(key, x)
         return assert(J("CreateUnit", p, id(key), x, 0, 0))
@@ -23,6 +23,18 @@ return function(ctx)
         return u
     end
     ctx.session.every(0.25, function()
+        if not control and not requested then
+            requested = true
+            if restored then
+                game.log("golden cold")
+            else
+                assert(J("GetObjectName", heroId) ~= "Golden Archimonde")
+                assert(J("GetObjectName", id("AZ01")) ~= "Dominion")
+                game.log("golden cached")
+            end
+            state.request = 2
+            return
+        end
         if restored then
             restored = false
             local u = create("HZ01", 0)
@@ -93,7 +105,7 @@ return function(ctx)
                 J("LoadGame", save, false)
                 return
             end
-            if phase == 1 and J("GetObjectName", heroId) == "Radiant Archimonde" then
+            if control then
                 game.log("golden complete")
                 tick = -10000
                 return
@@ -105,6 +117,7 @@ return function(ctx)
     return {
         schema = 1, fields = {request = 1},
         on_create = function()
+            if control then return end
             assert(not J("SaveGameExists", save))
             local t = J("CreateTrigger")
             assert(J("TriggerAddAction", t, jass.code("save")))

@@ -1,3 +1,4 @@
+if not register then return end
 -- Effective base layer. Install as mods/golden/data.lua.
 local charm = objects.ability("ANch"):derive("AZ01")
 charm:set("arlv", 6)
