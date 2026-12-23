@@ -65,6 +65,11 @@
     <LinkIncremental>false</LinkIncremental>
     <TargetExt>.asi</TargetExt>
   </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(ProjectDir)src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+  </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)'=='Debug'">
     <ClCompile>
       <WarningLevel>Level3</WarningLevel>
@@ -104,53 +109,53 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="dllmain.cpp" />
-    <ClCompile Include="engine\classic\assets.cpp" />
-    <ClInclude Include="engine\classic\assets.h" />
-    <None Include="engine\classic\builds.inc" />
-    <ClCompile Include="engine\classic\loader.cpp" />
-    <ClCompile Include="engine\classic\map_host.cpp" />
-    <ClInclude Include="engine\classic\object_abi.h" />
-    <ClInclude Include="engine\classic\objects.h" />
-    <ClInclude Include="globals.h" />
-    <ClInclude Include="lua\jass.h" />
-    <ClCompile Include="lua\lua_mods.cpp" />
-    <ClInclude Include="lua\lua_mods.h" />
-    <ClCompile Include="lua\object_data.cpp" />
-    <ClInclude Include="lua\object_data.h" />
-    <None Include="lua\object_model.inc" />
-    <ClInclude Include="lua\package_api.h" />
-    <ClInclude Include="memory_helper.h" />
-    <ClInclude Include="objects\database.h" />
-    <ClInclude Include="objects\map_wire.h" />
-    <ClInclude Include="objects\schema.h" />
-    <ClCompile Include="objects\source.cpp" />
-    <ClInclude Include="objects\source.h" />
-    <ClCompile Include="packages\plan.cpp" />
-    <ClInclude Include="packages\plan.h" />
-    <ClInclude Include="pch.h" />
-    <ClCompile Include="war3\adapter.cpp" />
-    <ClInclude Include="war3\callback_session.h" />
-    <ClInclude Include="war3\enum.h" />
-    <ClInclude Include="war3\func_call.h" />
-    <ClCompile Include="war3\func_callback.cpp" />
-    <ClInclude Include="war3\func_callback.h" />
-    <ClCompile Include="war3\game_end_event.cpp" />
-    <ClInclude Include="war3\game_end_event.h" />
-    <ClCompile Include="war3\hash_table.cpp" />
-    <ClInclude Include="war3\hash_table.h" />
-    <ClInclude Include="war3\jass_string.h" />
-    <ClCompile Include="war3\jass_vm.cpp" />
-    <ClInclude Include="war3\jass_vm.h" />
-    <ClCompile Include="war3\mod.cpp" />
-    <ClInclude Include="war3\mod.h" />
-    <ClInclude Include="war3\mod_session.h" />
-    <ClCompile Include="war3\native_table.cpp" />
-    <ClInclude Include="war3\native_table.h" />
-    <ClCompile Include="war3\session.cpp" />
-    <ClCompile Include="war3\state_store.cpp" />
-    <ClInclude Include="war3\state_store.h" />
-    <ClInclude Include="war3\weapon.h" />
+    <ClCompile Include="src\dllmain.cpp" />
+    <ClCompile Include="src\engine\classic\objects\assets.cpp" />
+    <ClInclude Include="src\engine\classic\objects\assets.h" />
+    <None Include="src\engine\classic\builds.inc" />
+    <ClCompile Include="src\engine\classic\objects\loader.cpp" />
+    <ClCompile Include="src\engine\classic\objects\map_host.cpp" />
+    <ClInclude Include="src\engine\classic\objects\object_abi.h" />
+    <ClInclude Include="src\engine\classic\objects\objects.h" />
+    <ClInclude Include="src\engine\classic\build.h" />
+    <ClInclude Include="src\lua\jass.h" />
+    <ClCompile Include="src\lua\lua_mods.cpp" />
+    <ClInclude Include="src\lua\lua_mods.h" />
+    <ClCompile Include="src\lua\object_data.cpp" />
+    <ClInclude Include="src\lua\object_data.h" />
+    <None Include="src\lua\object_model.inc" />
+    <ClInclude Include="src\lua\package_api.h" />
+    <ClInclude Include="src\engine\classic\memory.h" />
+    <ClInclude Include="src\objects\database.h" />
+    <ClInclude Include="src\objects\map_wire.h" />
+    <ClInclude Include="src\objects\schema.h" />
+    <ClCompile Include="src\objects\source.cpp" />
+    <ClInclude Include="src\objects\source.h" />
+    <ClCompile Include="src\packages\plan.cpp" />
+    <ClInclude Include="src\packages\plan.h" />
+    <ClInclude Include="src\pch.h" />
+    <ClCompile Include="src\engine\classic\adapter.cpp" />
+    <ClInclude Include="src\engine\classic\jass\callback_session.h" />
+    <ClInclude Include="src\engine\classic\jass\enum.h" />
+    <ClInclude Include="src\engine\classic\jass\call.h" />
+    <ClCompile Include="src\engine\classic\jass\callback.cpp" />
+    <ClInclude Include="src\engine\classic\jass\callback.h" />
+    <ClCompile Include="src\engine\classic\game_end_event.cpp" />
+    <ClInclude Include="src\engine\classic\game_end_event.h" />
+    <ClCompile Include="src\engine\classic\jass\hash_table.cpp" />
+    <ClInclude Include="src\engine\classic\jass\hash_table.h" />
+    <ClInclude Include="src\engine\classic\jass\string.h" />
+    <ClCompile Include="src\engine\classic\jass\vm.cpp" />
+    <ClInclude Include="src\engine\classic\jass\vm.h" />
+    <ClCompile Include="src\runtime\mod.cpp" />
+    <ClInclude Include="src\runtime\mod.h" />
+    <ClInclude Include="src\runtime\mod_session.h" />
+    <ClCompile Include="src\engine\classic\jass\native_table.cpp" />
+    <ClInclude Include="src\engine\classic\jass\native_table.h" />
+    <ClCompile Include="src\engine\classic\session.cpp" />
+    <ClCompile Include="src\engine\classic\state_store.cpp" />
+    <ClInclude Include="src\engine\classic\state_store.h" />
+    <ClInclude Include="src\engine\classic\weapon.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

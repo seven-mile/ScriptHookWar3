@@ -1,0 +1,313 @@
+#include "objects/schema.h"
+#include "lua/object_data.h"
+#include "lua/package_api.h"
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <fstream>
+#include <lua.hpp>
+#include <memory>
+#include <stdexcept>
+#include <vector>
+
+namespace objects {
+  namespace fs = std::filesystem;
+  namespace {
+    using Error = std::runtime_error;
+    std::string text(lua_State* L, int index) {
+      if (lua_type(L, index) != LUA_TSTRING)
+        throw Error("expected string");
+      size_t size;
+      auto p = lua_tolstring(L, index, &size);
+      if (size > 8191 || memchr(p, 0, size))
+        throw Error("invalid string");
+      return {p, size};
+    }
+    std::string code(lua_State* L, int index) {
+      auto value = text(L, index);
+      if (value.size() != 4 ||
+          value.find_first_not_of(
+              "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz") != value.npos)
+        throw Error("expected four ASCII letters/digits");
+      return value;
+    }
+    int indexOf(lua_State* L, int i) {
+      if (!lua_isinteger(L, i) || lua_tointeger(L, i) < 0 || lua_tointeger(L, i) > 255)
+        throw Error("invalid index");
+      return static_cast<int>(lua_tointeger(L, i));
+    }
+    Key key(lua_State* L, int i) {
+      auto kind = indexOf(L, i);
+      if (kind > 1)
+        throw Error("invalid object kind");
+      return {kind ? Kind::Ability : Kind::Unit, code(L, i + 1)};
+    }
+    Value value(lua_State* L) {
+      auto type = text(L, 7);
+      if (type == "string")
+        return {Value::String, text(L, 8)};
+      if (lua_type(L, 8) != LUA_TNUMBER)
+        throw Error("expected number");
+      if (type == "int") {
+        int ok;
+        auto v = lua_tointegerx(L, 8, &ok);
+        if (!ok || v < INT32_MIN || v > INT32_MAX)
+          throw Error("expected signed 32-bit integer");
+        return {Value::Integer, static_cast<int32_t>(v)};
+      }
+      float v = static_cast<float>(lua_tonumber(L, 8));
+      if (!std::isfinite(v) || (type != "real" && type != "unreal"))
+        throw Error("expected finite real/unreal");
+      return {type == "real" ? Value::Real : Value::Unreal, v};
+    }
+    struct Evaluation {
+      Database& db;
+      const Source& source;
+    };
+    int apply(lua_State* L, Evaluation& eval) {
+      auto& db = eval.db;
+      auto op = text(L, 1);
+      if (op == "schema") {
+        auto family = text(L, 2);
+        auto t = eval.source.tables.find(family + "MetaData");
+        if (t == eval.source.tables.end())
+          return 0;
+        lua_createtable(L, 0, int(t->second.size()));
+        for (auto& [id, row] : t->second) {
+          lua_createtable(L, 0, int(row.size()));
+          for (auto& [col, cell] : row) {
+            lua_pushlstring(L, cell.data(), cell.size());
+            lua_setfield(L, -2, col.c_str());
+          }
+          if (id.size() == 4 && row.contains("type")) {
+            auto type = describe(row.at("type"));
+            if (type.wire) {
+              lua_pushstring(L, type.wire);
+              lua_setfield(L, -2, "wire");
+            }
+            if (type.target) {
+              lua_pushstring(L, type.target);
+              lua_setfield(L, -2, "target");
+            }
+            lua_pushboolean(L, type.list);
+            lua_setfield(L, -2, "references");
+          }
+          lua_setfield(L, -2, id.c_str());
+        }
+        return 1;
+      }
+      if (op == "ids") {
+        Kind kind = indexOf(L, 2) ? Kind::Ability : Kind::Unit;
+        std::set<std::string> ids;
+        if (auto it = eval.source.ids.find(kind); it != eval.source.ids.end())
+          ids = it->second;
+        for (auto& [k, row] : eval.source.map)
+          if (k.kind == kind)
+            ids.insert(k.id);
+        for (auto& [k, row] : db)
+          if (k.kind == kind)
+            ids.insert(k.id);
+        lua_createtable(L, int(ids.size()), 0);
+        int i = 0;
+        for (auto& id : ids) {
+          lua_pushstring(L, id.c_str());
+          lua_rawseti(L, -2, ++i);
+        }
+        return 1;
+      }
+      auto k = key(L, 2);
+      if (op == "identity") {
+        auto base = k.id;
+        for (auto layer : {static_cast<const Database*>(&db), &eval.source.map}) {
+          auto it = layer->find(k);
+          if (it != layer->end() && !it->second.base.empty()) {
+            base = it->second.base;
+            break;
+          }
+        }
+        auto known = eval.source.ids.find(k.kind);
+        if (known == eval.source.ids.end() || !known->second.contains(base))
+          return 0;
+        lua_pushstring(L, base.c_str());
+        if (k.kind == Kind::Ability) {
+          auto& row = eval.source.tables.at("AbilityData").at(base);
+          if (auto c = row.find("code"); c != row.end()) {
+            lua_pushstring(L, c->second.c_str());
+            return 2;
+          }
+        }
+        return 1;
+      }
+      if (op == "derive" || op == "clone") {
+        Key target{k.kind, code(L, 4)};
+        if (target == k || db.contains(target) || eval.source.map.contains(target) ||
+            (eval.source.ids.contains(k.kind) && eval.source.ids.at(k.kind).contains(target.id)))
+          throw Error("duplicate or cyclic definition " + target.id);
+        if (op == "clone") {
+          auto copy = eval.source.effective(db, k);
+          if (copy.base.empty())
+            copy.base = k.id;
+          db.emplace(target, std::move(copy));
+        } else
+          db[target].base = k.id;
+      } else {
+        Field f{code(L, 4), indexOf(L, 5), indexOf(L, 6)};
+        if (k.kind == Kind::Unit && (f.level || f.column))
+          throw Error("unit fields are not indexed");
+        if (op == "get") {
+          auto found = eval.source.get(db, k, f);
+          if (!found)
+            return 0;
+          const auto& v = *found;
+          if (auto s = std::get_if<std::string>(&v.data))
+            lua_pushlstring(L, s->data(), s->size());
+          else if (auto n = std::get_if<int32_t>(&v.data))
+            lua_pushinteger(L, *n);
+          else
+            lua_pushnumber(L, std::get<float>(v.data));
+          return 1;
+        }
+        if (op != "set")
+          throw Error("unknown data command");
+        auto v = value(L);
+        auto& fields = db[k].fields;
+        if (fields.contains(f) && fields.at(f).type != v.type)
+          throw Error("inconsistent type for " + f.id);
+        fields[f] = std::move(v);
+        if (fields.size() > 512)
+          throw Error("too many fields");
+      }
+      if (db.size() > 4096)
+        throw Error("too many object rows");
+      return 0;
+    }
+    int command(lua_State* L) {
+      try {
+        return apply(L, *static_cast<Evaluation*>(lua_touserdata(L, lua_upvalueindex(1))));
+      } catch (const std::exception& e) {
+        lua_pushstring(L, e.what());
+      }
+      return lua_error(L);
+    }
+    constexpr char api[] = R"LUA(
+local call = ...
+local methods = {}
+local function ref(kind,id) return setmetatable({kind=kind,id=id},{__index=methods}) end
+objects = {unit=function(id) return ref(0,id) end, ability=function(id) return ref(1,id) end}
+objects.unit_ids=function() return call("ids",0) end
+objects.ability_ids=function() return call("ids",1) end
+function methods:derive(id)
+  call("derive",self.kind,self.id,id)
+  return ref(self.kind,id)
+end
+function methods:get(field,level,column)
+  return call("get",self.kind,self.id,field,level or 0,column or 0)
+end
+function methods:set(field,v,kind,level,column)
+  call("set",self.kind,self.id,field,level or 0,column or 0,kind or (type(v)=="string" and "string" or "int"),v)
+  return self
+end
+)LUA"
+#include "lua/object_model.inc"
+        ;
+    void execute(const packages::Plan& plan, const packages::Package& package, size_t pass,
+                 Evaluation& db) {
+      auto& src = package.scripts[pass];
+      const char* file = packages::stages[pass];
+      auto chunk = std::string("@") + file;
+      std::unique_ptr<lua_State, decltype(&lua_close)> vm(luaL_newstate(), lua_close);
+      auto L = vm.get();
+      if (!L)
+        throw Error("cannot allocate data VM");
+      luaL_requiref(L, "_G", luaopen_base, 1);
+      lua_pop(L, 1);
+      for (auto name :
+           {"dofile", "loadfile", "load", "pcall", "xpcall", "print", "collectgarbage"}) {
+        lua_pushnil(L);
+        lua_setglobal(L, name);
+      }
+      luaL_requiref(L, "table", luaopen_table, 1);
+      lua_pop(L, 1);
+      luaL_requiref(L, "string", luaopen_string, 1);
+      lua_pop(L, 1);
+      luaL_requiref(L, "math", luaopen_math, 1);
+      for (auto name : {"random", "randomseed"}) {
+        lua_pushnil(L);
+        lua_setfield(L, -2, name);
+      }
+      lua_pop(L, 1);
+      lua_sethook(
+          L, [](lua_State* vm, lua_Debug*) { luaL_error(vm, "data instruction limit"); },
+          LUA_MASKCOUNT, 4000000);
+      packages::install(L, plan, package, file);
+      if (luaL_loadbufferx(L, api, sizeof(api) - 1, "@objects", "t"))
+        throw Error("data API load failed");
+      lua_pushlightuserdata(L, &db);
+      lua_pushcclosure(L, command, 1);
+      if (lua_pcall(L, 1, 0, 0) ||
+          luaL_loadbufferx(L, src.data(), src.size(), chunk.c_str(), "t") ||
+          lua_pcall(L, 0, 0, 0)) {
+        auto why = lua_tostring(L, -1);
+        throw Error(why ? why : "data stage error");
+      }
+    }
+  } // namespace
+  bool hasSources(const fs::path& root) { return packages::present(root); }
+  bool evaluate(const fs::path& root, Database& result, std::string& error, const Source* source) {
+    try {
+      return evaluate(packages::discover(root), result, error, source);
+    } catch (const std::exception& e) {
+      error = e.what();
+      return false;
+    }
+  }
+  bool evaluate(const packages::Plan& plan, Database& result, std::string& error,
+                const Source* source) {
+    Database next;
+    const Source empty;
+    Evaluation eval{next, source ? *source : empty};
+    std::string mod;
+    try {
+      // Catch syntax errors before the first native map callback. Executing a
+      // factory still requires the real world and belongs to Session creation.
+      for (auto& pkg : plan)
+        if (!pkg.main.empty()) {
+          mod = pkg.id;
+          std::unique_ptr<lua_State, decltype(&lua_close)> vm(luaL_newstate(), lua_close);
+          if (!vm)
+            throw Error("cannot allocate syntax checker");
+          if (luaL_loadbufferx(vm.get(), pkg.main.data(), pkg.main.size(), "@main.lua", "t") !=
+              LUA_OK) {
+            auto error = lua_tostring(vm.get(), -1);
+            throw Error(error ? error : "invalid main.lua");
+          }
+        }
+      for (size_t pass = 0; pass < packages::stages.size(); ++pass)
+        for (auto& package : plan)
+          if (!package.scripts[pass].empty()) {
+            mod = package.id;
+            execute(plan, package, pass, eval);
+          }
+      size_t bytes = 0;
+      for (auto& [k, row] : next) {
+        for (auto& [field, v] : row.fields) {
+          bytes += 24;
+          if (auto str = std::get_if<std::string>(&v.data))
+            bytes += str->size();
+        }
+        if (bytes > 1024 * 1024)
+          throw Error("object data exceeds one MiB");
+        auto base = next.find({k.kind, row.base});
+        if ((base != next.end() && !base->second.base.empty()) ||
+            (source && source->map.contains({k.kind, row.base}) &&
+             !source->map.at({k.kind, row.base}).base.empty()))
+          throw Error("derive from a stock parent");
+      }
+      result = std::move(next);
+      return true;
+    } catch (const std::exception& e) {
+      error = mod + ": " + e.what();
+      return false;
+    }
+  }
+} // namespace objects
