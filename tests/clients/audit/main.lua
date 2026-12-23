@@ -3,6 +3,7 @@ local J = jass.call
 local save = [[Save\shw3-six.w3z]]
 return function(ctx)
     local restored, frame, checked = false, false, false
+    local selected
     local function measure(id, hp)
         local unit = assert(J("CreateUnit", J("Player", 0), id, 0, 0, 0))
         local weapon = assert(war3.weapon1(unit))
@@ -18,6 +19,13 @@ return function(ctx)
     ctx.session.every(2, function()
         if checked then return end
         checked = true
+        assert(selection.primary() == selected and selection.count() == 1)
+        assert(selection.contains(selected) and selection.units()[1] == selected)
+        local groups, active = selection.subgroups()
+        assert(#groups == 1 and active == 1 and #groups[1] == 1)
+        assert(groups[1][1] == selected and selection.subgroup()[1] == selected)
+        J("ClearSelection")
+        J("RemoveUnit", selected)
         measure(0x685a3731, 1400)
         measure(0x685a3732, 1600)
         assert(state.count == 77)
@@ -60,6 +68,11 @@ return function(ctx)
         on_frame = function()
             if frame then return end
             frame = true
+            -- Query fresh UI state on both sides of the in-place load.
+            selected = assert(J("CreateUnit", J("GetLocalPlayer"), 0x68666f6f, 0, 0, 0))
+            J("SetUnitInvulnerable", selected, true)
+            J("ClearSelection")
+            J("SelectUnit", selected, true)
             state.count = 77
             game.log("six advanced 77")
         end,

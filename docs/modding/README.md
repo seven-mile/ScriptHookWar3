@@ -1,6 +1,6 @@
 # 用 Lua 写第一个 ScriptHookWar3 Mod
 
-[六客户端功能对照](clients.md)
+[六客户端功能对照](clients.md) · [Lua 运行时 API 参考](../api/lua-runtime.md)
 
 使用[矩阵](clients.md)中列出的任一客户端和普通单机 JASS 地图。只运行可信包，准备独立的测试存档。构建及 ASI 安装见[项目首页](../../readme.md)。
 
@@ -54,4 +54,4 @@ assert(knight.hp == 2 * hp + 1)
 
 把 [examples/packages](../../examples/packages) 下的三个子目录分别放到 mods 里，保持每份 mod.toml 位于 mods 的下一级。重新启动游戏。人族兵营训练列表会增加两个类型。默认守卫为 1400 HP，老兵为 1600 HP。请在标准单机地图使用，示例假定 hZ71 和 hZ72 空闲。地图已有科技限制、命令卡位置、碰撞等规则仍然有效。
 
-接下来按顺序阅读 [包与依赖](packages.md)、[物编对象](objects.md)、[Session 与存档](session.md)。再看 [JASS 与实例 API](native.md)。底层实现的约束另见[设计手册](../design/README.md)。
+接下来按顺序阅读 [包与依赖](packages.md)、[物编对象](objects.md)、[Session 与存档](session.md)。再看 [本地选择与 Tab 焦点](selection.md) 和 [JASS 与实例 API](native.md)。固定命名的 session/runtime 全局（`game`、`jass`、`selection`、`war3`……）的签名与一句话说明集中在 [Lua 运行时 API 参考](../api/lua-runtime.md)，随源码机械生成，不会手工漂移。底层实现的约束另见[设计手册](../design/README.md)。
