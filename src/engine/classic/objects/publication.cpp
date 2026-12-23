@@ -298,7 +298,7 @@ namespace classic {
         return Publication::Rejected;
       refresh.push_back({kind, id, 0, ui});
     }
-    if (!activateSource(source, candidate.edits, map, true))
+    if (!activateSource(source, candidate.edits, map))
       return Publication::Rejected;
     // Past this point an engine failure can leave partially rebuilt records.
     // The caller blocks further publication until World teardown.

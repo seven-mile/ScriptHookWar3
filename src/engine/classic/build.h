@@ -117,9 +117,6 @@ struct GameBuild {
   bool hasTables;
   UnitLayout units;
   SelectionLayout selection;
-#ifdef SHW3_TEST_CAMPAIGN
-  struct FileProbe { size_t merge, find; } probe;
-#endif
   struct Assembly {
     size_t entry, layer, firstCall, secondCall;
     ::objects::ByKind<unsigned> category{0, 4};

@@ -15,7 +15,7 @@ return function(ctx)
                 game.log("absent " .. id)
             end
         end
-        if n == 3 then game.log("campaign complete") else assert(next_publication(n == 1)) end
+        if n == 3 then game.log("campaign complete") else state.request = n == 1 and 1 or -1 end
     end)
-    return {schema = 1, on_frame = function() end}
+    return {schema = 1, fields = {request = 1}, on_frame = function() end}
 end

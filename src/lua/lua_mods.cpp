@@ -1,7 +1,4 @@
 #include "pch.h"
-#ifdef SHW3_TEST_PUBLICATION
-#include "engine/classic/objects/objects.h"
-#endif
 #include "engine/classic/adapter.h"
 #include "engine/classic/jass/handles.h"
 #include "lua/lua_mods.h"
@@ -27,16 +24,6 @@ namespace {
     std::vector<SessionTimer> sessionTimers;
     HObject sessionClock{};
     double simulationTime = -1.0;
-
-#ifdef SHW3_TEST_PUBLICATION
-    void registerPublicationTest() {
-      lua_pushcfunction(L, [](lua_State* l) {
-        lua_pushboolean(l, classic::requestPublication(lua_toboolean(l, 1) != 0));
-        return 1;
-      });
-      lua_setglobal(L, "next_publication");
-    }
-#endif
 
     struct PlayerRef { HObject handle{}; };
 
@@ -353,9 +340,6 @@ namespace {
       const auto& source = package.main;
       if (!L) return false;
       *static_cast<Vm**>(lua_getextraspace(L)) = this;
-#ifdef SHW3_TEST_PUBLICATION
-      if (id == "golden") registerPublicationTest();
-#endif
       luaL_requiref(L, "_G", luaopen_base, 1);
       lua_pop(L, 1);
       for (auto name : {"dofile", "loadfile", "load", "pcall", "xpcall", "collectgarbage",

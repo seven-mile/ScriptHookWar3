@@ -1,6 +1,4 @@
-local boost = false
 if not boost then return end
--- Set boost above for the separate full-load control.
 local hero = objects.unit("HZ01")
 local factor = 10
 local primary = hero:get("uint")

@@ -24,9 +24,6 @@ namespace {
     objects::Database data;
     bool switching = false;
     bool fault = false;
-#ifdef SHW3_TEST_PUBLICATION
-    int request = 0;
-#endif
     packages::Plan packages;
     objects::Source source;
     objects::ByKind<std::string> map;
@@ -147,9 +144,6 @@ namespace {
     return true;
   }
 
-#ifdef SHW3_TEST_CAMPAIGN
-#include "../../../../tests/clients/campaign.inc"
-#endif
   using Owner = SourceViewLayout::Owner;
   using Layer = void*(__thiscall*)(Owner*, const char*);
   Layer layer;
@@ -327,42 +321,17 @@ void classic::objectSessionEnd() {
   world = {};
 }
 
-bool classic::updateSource(objects::Database stage, const objects::Database& runtime,
-                           objects::Changes& out) {
-  if (!g_build->view || world.fault || world.switching || !world.ready())
-    return false;
-  world.switching = true;
-  struct Leave { ~Leave() { world.switching = false; } } leave;
-  auto candidate = objects::prepare(world.source, world.data, std::move(stage), runtime);
-  if (candidate.changes.requiresRegistration())
-    return false;
-  if (!candidate.changes.modified.empty() &&
-      !activateSource(world.source, candidate.edits, world.map))
-    return false;
-  world.data.swap(candidate.edits);
-  out = std::move(candidate.changes);
-  return true;
-}
-
 bool classic::buildFile(const objects::Source& source, const objects::Database& edits,
                         objects::Kind kind, const std::string& baseline, std::string& bytes, void* file) {
   bytes = baseline;
-  return Merge(bytes, encode(source, edits, kind), kind, nullptr, nullptr, true) &&
-         parseSource(bytes, file);
-}
-
-bool classic::parseSource(const std::string& bytes, void* file) {
-  if (bytes.size() > UINT32_MAX) return false;
+  if (!Merge(bytes, encode(source, edits, kind), kind, nullptr, nullptr, true) ||
+      bytes.size() > UINT32_MAX) return false;
   Stream s{streamVtable, bytes.data(), 0, UINT32_MAX, static_cast<uint32_t>(bytes.size()), 0};
   const auto result = parse(&s, 0, file);
   return (!g_build->objects.byteResult() || result) && s.cursor == s.length;
 }
 
-#ifdef SHW3_TEST_SOURCE
-#include "../../../../tests/clients/source_view.inc"
-#endif
-
-classic::Publication classic::publish(objects::Database stage, const objects::Database& runtime) {
+classic::Publication classic::publish(const packages::Plan& plan, const objects::Database& runtime) {
   if (world.fault) return Publication::Fault;
   if (!g_build->view || !g_build->definitions || !g_build->publication)
     return Publication::Rejected;
@@ -370,6 +339,12 @@ classic::Publication classic::publish(objects::Database stage, const objects::Da
     return Publication::Rejected;
   world.switching = true;
   struct Leave { ~Leave() { world.switching = false; } } leave;
+  objects::Database stage;
+  std::string error;
+  if (!objects::evaluate(plan, stage, error, &world.source)) {
+    log(error);
+    return Publication::Rejected;
+  }
   auto next = objects::prepare(world.source, world.data, std::move(stage), runtime);
   if (next.changes.requiresRegistration())
     return Publication::Rejected;
@@ -392,31 +367,3 @@ classic::Publication classic::publish(objects::Database stage, const objects::Da
   world.data.swap(next.edits);
   return Publication::Applied;
 }
-
-#ifdef SHW3_TEST_PUBLICATION
-bool classic::requestPublication(bool boost) {
-  if (world.packages.empty() || world.packages.back().id != "golden" ||
-      !world.packages.back().scripts[1].starts_with("local boost = false"))
-    return false;
-  world.request = boost ? 1 : -1;
-  return true;
-}
-void classic::testPublication() {
-  if (!world.request) return;
-#ifdef SHW3_TEST_CAMPAIGN
-  if (!checkCampaign()) log("before mismatch");
-#endif
-  auto plan = world.packages;
-  if (std::exchange(world.request, 0) == 1)
-    plan.back().scripts[1].replace(14, 5, "true");
-  objects::Database next;
-  std::string error;
-  if (!objects::evaluate(plan, next, error, &world.source) ||
-      publish(std::move(next)) != Publication::Applied)
-    log("publication failed " + error);
-  else log("published");
-#ifdef SHW3_TEST_CAMPAIGN
-  if (!checkCampaign()) log("after mismatch");
-#endif
-}
-#endif

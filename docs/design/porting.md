@@ -20,9 +20,8 @@
 ## 能力与所有权
 
 - 开局物编使用必需的 objects 和 source。保持这两者的校验，即使尚未接入运行期换源。
-- `GameBuild::view` 缺省时，[换源入口](../../src/engine/classic/objects/loader.cpp)直接拒绝。每对值按单位、技能排列。两个 Owner 来自管理器表，Reader 和 Metadata 分别有两个全局槽，合计六个根。[视图实现](../../src/engine/classic/objects/source_view.cpp)检查原生文件虚表及 Metadata 归属。Owner 的前两个字保留原值，后两个字指向文件和 Metadata。
-- `GameBuild::definitions` 独立可选。[换源验收驱动](../../tests/clients/source_view.inc)需要这组数据才能逐出并重建记录。缺项时明确失败。不要用零地址占位来启用未验证的功能。
-- [运行期发布](publication.md)要求 view、definitions、publication 齐备。缺任一项时在准备候选和安装过滤器之前拒绝。只有 view 时仍可单独换源。Profile 使用池的客户端填 `ProfilePools`，载荷内嵌在映射节点的客户端填 `InlineProfiles` 并提供构造、析构信息。存储方式独立于 TXT 的所有权，不能根据位宽推断。
+- `GameBuild::view` 缺省时，[发布入口](../../src/engine/classic/objects/loader.cpp)直接拒绝。每对值按单位、技能排列。两个 Owner 来自管理器表，Reader 和 Metadata 分别有两个全局槽，合计六个根。[视图实现](../../src/engine/classic/objects/source_view.cpp)检查原生文件虚表及 Metadata 归属。Owner 的前两个字保留原值，后两个字指向文件和 Metadata。
+- [运行期发布](publication.md)要求 view、definitions、publication 齐备。缺任一项时在准备候选和安装过滤器之前拒绝。Profile 使用池的客户端填 `ProfilePools`，载荷内嵌在映射节点的客户端填 `InlineProfiles` 并提供构造、析构信息。存储方式独立于 TXT 的所有权，不能根据位宽推断。
 - 共用的原生对象存储容量写在布局类型中。新增版本须检查构造写入范围和对齐，检查非释放析构的参数。当前容量只覆盖已验证样本。
 
 ## 扩展可编辑对象种类

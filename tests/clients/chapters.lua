@@ -23,7 +23,7 @@ return function(ctx)
         chapter = chapter or attack
         assert((chapter == 71 or chapter == 72) and attack == (stage == 2 and 99 or chapter))
         if stage < 3 then
-            assert(next_publication(stage == 1))
+            state.request = stage == 1 and 1 or -1
         elseif restored then
             game.log("chapter complete")
         elseif chapter == 71 then
@@ -34,7 +34,7 @@ return function(ctx)
         end
     end)
     return {
-        schema = 1,
+        schema = 1, fields = {request = 1},
         on_frame = function() end,
         on_create = function()
             local _, attack = read("hfoo")

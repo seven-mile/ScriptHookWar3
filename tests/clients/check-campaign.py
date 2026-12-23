@@ -29,16 +29,16 @@ if args.chapters:
         for step, attack in enumerate((base, 99, base), 1):
             expected.append(f"chapter {mode} {step} 611 {attack} 611 65 844 66")
             if step < 3:
-                expected.extend(["native check 7 7", "published", "native check 7 7"])
+                expected.append("published")
     expected.append("chapter complete")
-    events = [s for s in lines if s.startswith(("native check", "chapter ", "published", "start"))]
+    events = [s for s in lines if s.startswith(("chapter ", "published", "start"))]
     check(events == expected, f"unexpected chapter events {events}")
     for suffix in ("w3a", "w3u"):
         check(lines.count(f"war3map.{suffix}") == len(sessions), suffix)
     print(args.receipt, "OK")
     raise SystemExit(0)
 
-for marker, count in [("native check 7 7", 4), ("published", 2), ("campaign complete", 1),
+for marker, count in [("published", 2), ("campaign complete", 1),
                       ("war3map.w3u", 1), ("war3map.w3a", 1)]:
     check(lines.count(marker) == count, f"expected {count} occurrences of {marker}")
 
@@ -56,8 +56,4 @@ for step, damage in enumerate((71, 99, 71), 1):
     ]:
         pattern = f"probe {step} {unit} {name} {stats}"
         check(any(re.fullmatch(pattern, line) for line in probes), pattern)
-if any(line.startswith("find ") for line in lines):
-    mana = (81, 82, 83) if args.disjoint else (-1, 52, -1)
-    for level, value in enumerate(mana, 1):
-        check(lines.count(f"find AHhb amcs {level} {value}") == 4, f"amcs level {level}")
 print(args.receipt, "OK")

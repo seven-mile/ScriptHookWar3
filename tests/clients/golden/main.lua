@@ -93,16 +93,17 @@ return function(ctx)
                 J("LoadGame", save, false)
                 return
             end
-            if not next_publication(phase == 1) then
+            if phase == 1 and J("GetObjectName", heroId) == "Radiant Archimonde" then
                 game.log("golden complete")
                 tick = -10000
                 return
             end
+            state.request = phase == 1 and 1 or -1
             tick, phase = -2, phase + 1
         end
     end)
     return {
-        schema = 1,
+        schema = 1, fields = {request = 1},
         on_create = function()
             assert(not J("SaveGameExists", save))
             local t = J("CreateTrigger")
