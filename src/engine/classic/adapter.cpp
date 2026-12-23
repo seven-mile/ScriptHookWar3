@@ -2,7 +2,6 @@
 #include "engine/classic/adapter.h"
 #include "engine/classic/build.h"
 #include "engine/classic/memory.h"
-#include "engine/classic/objects/object_abi.h"
 #include <cstring>
 
 // Optional test log. Never assume that a debugger is attached.

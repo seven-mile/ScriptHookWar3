@@ -2,34 +2,18 @@
 // installed source. Destructive cache eviction is NOT the product publication API.
 namespace source_test {
   using namespace objects;
-  constexpr bool wide = sizeof(size_t) == 8;
   constexpr size_t word = sizeof(size_t);
   template <class F> F fn(size_t rva) { return reinterpret_cast<F>(g_engineBase + rva); }
-  struct Driver {
-    DWORD stamp;
-    size_t table, hash, init, bind, build;
-  };
-  constexpr Driver drivers[] = {
-#ifdef _M_X64
-      {0x5cf873d1, 0x20bd9e0, 0x10d8e70, 0xdda160, 0xdddd50, 0xd26a20},
-#else
-      {0x448e538c, 0x870ac0, 0x414d0, 0x18e3f0, 0x18fa20, 0x1a55d0},
-      {0x4b88323b, 0xacb2b4, 0x4c9020, 0x257120, 0x264360, 0x2a7270},
-      {0x56bd0e1c, 0xbec470, 0x17a710, 0x682b00, 0x693130, 0x64e810},
-      {0x5ae8f617, 0xd3e8d8, 0x55c860, 0x2a71e0, 0x2b3bf0, 0x27c4c0},
-      {0x5cf8737a, 0x1ab21f8, 0xefc930, 0xc61830, 0xc66b40, 0xbc39b0},
-#endif
-  };
-  size_t evict(const Driver& d, bool ability, int id) {
-    auto table = g_engineBase + (ability ? (wide ? 0x20b9b50 : 0x1aaf8d4) : d.table);
+  size_t evict(const DefinitionLayout& d, bool ability, int id) {
+    auto table = g_engineBase + d.tables[ability];
     auto hash = fn<unsigned(__thiscall*)(int*)>(d.hash)(&id);
-    auto mask = MemRead<unsigned>(table + 9 * word);
+    auto mask = MemRead<unsigned>(table + d.maskWord * word);
     if (mask > 65535)
       return 0;
-    auto lists = MemRead(table + (g_build->stackGlobals ? 6 : 7) * word);
+    auto lists = MemRead(table + d.listsWord * word);
     if (!lists)
       return 0;
-    auto p = MemRead(lists + (3 * (hash & mask) + 2) * word);
+    auto p = MemRead(lists + (d.bucketWords * (hash & mask) + d.headWord) * word);
     for (int i = 0; i < 65536 && intptr_t(p) > 0 && !(p & 1); ++i, p = MemRead(p + 2 * word)) {
       if (MemRead<int>(p + 5 * word) != id)
         continue;
@@ -39,7 +23,7 @@ namespace source_test {
     return 0;
   }
 
-  bool rebuild(const Driver& d) {
+  bool rebuild(const DefinitionLayout& d) {
     auto shared = g_build->source->api == SourceApi::SharedDb;
     size_t sheets[5]{};
     int k = 0;
@@ -52,7 +36,7 @@ namespace source_test {
       if (!sheets[k++])
         return false;
     }
-    alignas(16) unsigned char memory[0xc28]{};
+    alignas(16) unsigned char memory[DefinitionLayout::storage]{};
     auto ctx = reinterpret_cast<size_t>(memory);
     fn<void(__thiscall*)(size_t)>(d.init)(ctx);
     fn<void(__thiscall*)(size_t, size_t, size_t, size_t, size_t, size_t)>(d.bind)(
@@ -61,7 +45,7 @@ namespace source_test {
     bool ok = true;
     if (shared) {
       auto a = evict(d, true, 'Argl');
-      ok = a && fn<size_t(__cdecl*)(int, int)>(wide ? 0x348970 : 0x2f1a00)('Argl', 0) == a;
+      ok = a && fn<size_t(__cdecl*)(int, int)>(d.ability)('Argl', 0) == a;
       log(std::format("view Argl {}", ok));
     }
     for (int id : {'hZ71', 'htow'}) {
@@ -81,7 +65,7 @@ namespace source_test {
         break;
       }
     }
-    reinterpret_cast<void(__thiscall*)(size_t, int)>(MemRead(MemRead(ctx) + (shared ? 0 : 3 * word)))(
+    reinterpret_cast<void(__thiscall*)(size_t, int)>(MemRead(MemRead(ctx) + d.destructorSlot * word))(
         ctx, 0);
     return ok;
   }
@@ -107,10 +91,9 @@ void classic::testSource() {
     log(std::format("view applied {} {}", plan.modified.size(), plan.consumers.size()));
   }
   if (tick == 7 || tick == 14) {
-    for (auto& d : drivers)
-      if (d.stamp == g_build->timestamp && !rebuild(d)) {
-        log("view failed");
-        tick = 100;
-      }
+    if (!g_build->definitions || !rebuild(*g_build->definitions)) {
+      log("view failed");
+      tick = 100;
+    }
   }
 }
