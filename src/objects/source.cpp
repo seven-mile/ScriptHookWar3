@@ -374,6 +374,18 @@ namespace objects {
     }
     return result;
   }
+  bool Source::occupied(const Database& db, const std::string& id) const {
+    if (profileValues.contains(id)) return true;
+    for (const auto& spec : families) {
+      Key key{spec.kind, id};
+      auto stock = ids.find(spec.kind);
+      if ((stock != ids.end() && stock->second.contains(id)) ||
+          map.contains(key) || db.contains(key))
+        return true;
+    }
+    return false;
+  }
+
   bool Candidate::preservesIdentities(const Source& source, const Database& live) const {
     if (!changes.removed.empty() || !changes.rebased.empty())
       return false;
@@ -383,16 +395,10 @@ namespace objects {
         return false;
       // Profiles can be queried across families by rawcode alone. Reject
       // ambiguous new claims without invalidating old maps that reuse IDs.
-      if (source.profileValues.contains(key.id))
-        return false;
-      for (const auto& family : families) {
-        Key other{family.kind, key.id};
-        auto ids = source.ids.find(other.kind);
-        if ((ids != source.ids.end() && ids->second.contains(key.id)) ||
-            source.map.contains(other) || live.contains(other) ||
-            (other != key && edits.contains(other)))
+      if (source.occupied(live, key.id)) return false;
+      for (const auto& spec : families)
+        if (spec.kind != key.kind && edits.contains({spec.kind, key.id}))
           return false;
-      }
     }
     return true;
   }

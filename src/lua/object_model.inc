@@ -131,12 +131,12 @@ end
 local ops={}
 function ops:derive(id)
     local s=state[self]
-    call("derive",s.kind,s.id,id)
+    id=call("derive",s.kind,s.id,id)
     return object(s.kind,id)
 end
 function ops:clone(id)
     local s=state[self]
-    call("clone",s.kind,s.id,id)
+    id=call("clone",s.kind,s.id,id)
     return object(s.kind,id)
 end
 local mt={}
