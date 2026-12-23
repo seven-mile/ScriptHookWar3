@@ -64,5 +64,36 @@ C;K0
   assert(std::get<int>(get(mod, attack)) == 11);
   d.clear();
   assert(std::get<int>(get(parent, attack)) == 37);
+  Database old, next;
+  next[parent].fields[attack] = {Value::Integer, 37};
+  assert(s.changes(old, next).modified.empty()); // identical to the map patch
+  next[parent].fields[attack] = {Value::Integer, 11};
+  assert(s.changes(next, old).modified.contains(parent));
+  Key ability{Kind::Ability, "Argl"};
+  s.tables["UnitMetaData"]["uabi"] =
+      {{"field", "abilList"}, {"slk", "UnitAbilities"}, {"type", "abilityList"}};
+  s.tables["UnitAbilities"]["hfoo"]["abillist"] = "Abcd, Argl";
+  old[mod].base = next[mod].base = parent.id;
+  old[mod].fields[{"uabi"}] = {Value::String, std::string("Argl")};
+  next[mod].fields[{"uabi"}] = {Value::String, std::string("Abcd")};
+  next[ability].fields[{"Rtn1", 1, 1}] = {Value::Integer, 0};
+  auto plan = s.changes(old, next);
+  assert(!plan.requiresRegistration() && plan.modified.contains(ability));
+  assert(plan.consumers.contains(parent) && plan.consumers.contains(child));
+  assert(plan.consumers.contains(mod) && s.changes(next, old).consumers.contains(mod));
+  next[mod].base = "hpea";
+  assert(s.changes(old, next).rebased.contains(mod));
+  old.erase(mod);
+  assert(s.changes(old, next).added.contains(mod));
+  assert(s.changes(next, old).removed.contains(mod));
+  Database stage, runtime;
+  stage[parent].fields[attack] = {Value::Integer, 100};
+  runtime[parent].fields[attack] = {Value::Integer, 170};
+  auto live = prepare(s, {}, stage, runtime).edits;
+  stage[parent].fields[attack] = {Value::Integer, 120};
+  assert(prepare(s, live, stage, runtime).changes.modified.empty());
+  auto undo = prepare(s, live, stage);
+  assert(undo.changes.modified.contains(parent));
+  assert(undo.edits == stage && live == runtime);
   std::cout << "source lookup OK\n";
 }

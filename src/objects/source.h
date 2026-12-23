@@ -5,6 +5,15 @@
 #include <vector>
 
 namespace objects {
+  struct Changes {
+    std::set<Key> added, removed, rebased, modified;
+    // One hop only, including both old and new references. Never recursively expand.
+    std::set<Key> consumers;
+    bool requiresRegistration() const {
+      return !added.empty() || !removed.empty() || !rebased.empty();
+    }
+  };
+
   // Immutable for the entire evaluation, including every reload in the same
   // world.
   struct Source {
@@ -24,8 +33,17 @@ namespace objects {
       bool (*profiles)(Profile&);
     };
     bool load(const Read& read, const Backend* backend = nullptr);
+    Changes changes(const Database& before, const Database& after) const;
     Definition effective(const Database& edits, const Key& key) const;
     std::optional<Value> stock(Key key, const Field& field) const;
     std::optional<Value> get(const Database& edits, Key key, const Field& field) const;
   };
+  // A candidate owns its edits. Dropping it leaves the previous layers intact.
+  // Runtime fields are final values, not callbacks to replay on the next base.
+  struct Candidate {
+    Database edits;
+    Changes changes;
+  };
+  Candidate prepare(const Source& source, const Database& live, Database stage,
+                    const Database& runtime = {});
 } // namespace objects
