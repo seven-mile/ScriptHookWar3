@@ -9,6 +9,9 @@ struct JassLayout {
   size_t poolCount = 4;
   bool byteBoolean{};
   size_t scriptInstance{}, scriptVtable{}, reverseKey{};
+  // Per-build symbol ABI: pointer-width table link, node array and name;
+  // uint32_t count and legacy node value. Indexed IDs are slot numbers.
+  size_t symbolTable{}, symbolCount{}, symbolNodes{}, symbolKey{}, symbolValue{};
   bool indexedSymbols{};
 };
 struct UnitLayout {

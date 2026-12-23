@@ -1,3 +1,5 @@
+// No game assets required. Exercise production FindSymbol on synthetic tables:
+// legacy node IDs, indexed slot IDs, holes, bounds and per-VM binding.
 #include "pch.h"
 #include "engine/classic/build.h"
 #include "engine/classic/jass/vm.h"
@@ -5,14 +7,11 @@
 
 #include <array>
 #include <cassert>
-#include <cstring>
 #include <initializer_list>
 #include <iostream>
 
 namespace {
 
-constexpr size_t KeyOffset = 5 * sizeof(size_t);
-constexpr size_t ValueOffset = 6 * sizeof(size_t);
 constexpr size_t PointerAlign = alignof(size_t);
 
 struct Entry {
@@ -66,7 +65,21 @@ struct Fixture {
 
   explicit Fixture(bool indexed) {
     build.vmSymbols = sizeof(size_t);
-    build.jass.indexedSymbols = indexed;
+    if (indexed) {
+      build.jass.symbolTable = 2 * sizeof(size_t);
+      build.jass.symbolCount = 0;
+      build.jass.symbolNodes = sizeof(size_t);
+      build.jass.symbolKey = 5 * sizeof(size_t);
+      build.jass.indexedSymbols = true;
+    } else {
+      // The supported reverse_table builds are Win32-only.
+      assert(sizeof(size_t) == 4);
+      build.jass.symbolTable = 8;
+      build.jass.symbolCount = 4;
+      build.jass.symbolNodes = 8;
+      build.jass.symbolKey = 0x14;
+      build.jass.symbolValue = 0x18;
+    }
     g_build = &build;
     g_engineBase = 0;
   }
@@ -76,13 +89,19 @@ struct Fixture {
     parts.vm = arena.alloc(build.vmSymbols + sizeof(size_t));
     parts.wrapper = arena.alloc(3 * sizeof(size_t));
     parts.table = arena.alloc(8 * sizeof(size_t));
-    parts.sizeOffset = build.jass.indexedSymbols ? 0 : sizeof(uint32_t);
-    parts.nodesOffset = build.jass.indexedSymbols ? sizeof(size_t) : 2 * sizeof(uint32_t);
+    parts.sizeOffset = build.jass.symbolCount;
+    parts.nodesOffset = build.jass.symbolNodes;
     parts.nodes = arena.alloc(entries.size() * sizeof(size_t));
 
     arena.write<size_t>(parts.vm + build.vmSymbols, parts.wrapper);
-    arena.write<size_t>(parts.wrapper + 2 * sizeof(size_t), parts.table);
+    arena.write<size_t>(parts.wrapper + build.jass.symbolTable, parts.table);
     arena.write<uint32_t>(parts.table + parts.sizeOffset, entries.size());
+    if constexpr (sizeof(size_t) == 8) {
+      if (build.jass.indexedSymbols) {
+        assert(parts.sizeOffset + 2 * sizeof(uint32_t) <= parts.nodesOffset);
+        arena.write<uint32_t>(parts.table + parts.sizeOffset + sizeof(uint32_t), 0xdeadbeef);
+      }
+    }
     arena.write<size_t>(parts.table + parts.nodesOffset, parts.nodes);
 
     size_t index = 0;
@@ -90,10 +109,9 @@ struct Fixture {
       size_t node = 0;
       if (entry.present) {
         node = arena.alloc(7 * sizeof(size_t));
-        if (entry.key) arena.write<size_t>(node + KeyOffset, reinterpret_cast<size_t>(entry.key));
-        arena.write<uint32_t>(node + ValueOffset, entry.value);
-        if constexpr (sizeof(size_t) == 8)
-          arena.write<uint32_t>(node + ValueOffset + sizeof(uint32_t), 0xdeadbeef);
+        if (entry.key) arena.write<const char*>(node + build.jass.symbolKey, entry.key);
+        if (!build.jass.indexedSymbols)
+          arena.write<uint32_t>(node + build.jass.symbolValue, entry.value);
       }
       arena.write<size_t>(parts.nodes + index * sizeof(size_t), node);
       ++index;
@@ -103,6 +121,7 @@ struct Fixture {
 };
 
 void testLegacyTable() {
+  assert(sizeof(size_t) == 4);
   Fixture fixture(false);
   const auto parts = fixture.addVm({
       nullSlot(),
@@ -147,6 +166,10 @@ void testIndexedTable() {
   assert(FindSymbol(parts.vm, "Outside") == 4);
   assert(FindSymbol(parts.vm, "isunittype") == 0);
 
+  fixture.arena.write<size_t>(parts.table + parts.nodesOffset, 0);
+  assert(FindSymbol(parts.vm, "IsUnitType") == 0);
+  fixture.arena.write<size_t>(parts.table + parts.nodesOffset, parts.nodes);
+
   fixture.arena.write<uint32_t>(parts.table + parts.sizeOffset, 4);
   assert(FindSymbol(parts.vm, "IsUnitType") == 3);
   assert(FindSymbol(parts.vm, "Outside") == 0);
@@ -154,24 +177,25 @@ void testIndexedTable() {
   assert(FindSymbol(parts.vm, "IsUnitType") == 0);
 }
 
-void testVmBoundTable() {
-  Fixture fixture(false);
-  const auto first = fixture.addVm({{"IsUnitType", 11}});
-  const auto second = fixture.addVm({{nullSlot()}, {"IsUnitType", 37}});
+void testVmBoundTable(bool indexed) {
+  Fixture fixture(indexed);
+  const auto first = fixture.addVm({nullSlot(), {"IsUnitType", 11}});
+  const auto second = fixture.addVm({nullSlot(), nullSlot(), nullSlot(), {"IsUnitType", 37}});
 
-  assert(FindSymbol(first.vm, "IsUnitType") == 11);
-  assert(FindSymbol(second.vm, "IsUnitType") == 37);
+  assert(FindSymbol(first.vm, "IsUnitType") == (indexed ? 1 : 11));
+  assert(FindSymbol(second.vm, "IsUnitType") == (indexed ? 3 : 37));
 
-  fixture.arena.write<size_t>(first.wrapper + 2 * sizeof(size_t), 0);
+  fixture.arena.write<size_t>(first.wrapper + fixture.build.jass.symbolTable, 0);
   assert(FindSymbol(first.vm, "IsUnitType") == 0);
-  assert(FindSymbol(second.vm, "IsUnitType") == 37);
+  assert(FindSymbol(second.vm, "IsUnitType") == (indexed ? 3 : 37));
 }
 
 }
 
 int main() {
-  testLegacyTable();
+  if constexpr (sizeof(size_t) == 4) testLegacyTable();
   testIndexedTable();
-  testVmBoundTable();
+  testVmBoundTable(true);
+  if constexpr (sizeof(size_t) == 4) testVmBoundTable(false);
   std::cout << "symbol lookup OK\n";
 }

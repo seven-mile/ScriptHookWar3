@@ -27,35 +27,28 @@ bool HasScriptVM() {
 
 namespace {
 
-constexpr size_t SymbolKeyOffset = 5 * sizeof(size_t);
-constexpr size_t SymbolValueOffset = 6 * sizeof(size_t);
-constexpr size_t LegacySizeOffset = sizeof(uint32_t);
-constexpr size_t LegacyNodesOffset = 2 * sizeof(uint32_t);
-constexpr size_t IndexedSizeOffset = 0;
-constexpr size_t IndexedNodesOffset = sizeof(size_t);
-
-size_t GetSymbolTable(size_t vm) {
+size_t GetSymbolTable(const JassLayout& layout, size_t vm) {
   const auto table = vm ? MemRead(vm + g_build->vmSymbols) : 0;
-  return table ? MemRead(table + 2 * sizeof(size_t)) : 0;
+  return table ? MemRead(table + layout.symbolTable) : 0;
 }
 
 }
 
 size_t FindSymbol(size_t vm, const char* name) {
   if (!vm || !name || !g_build) return 0;
-  const auto table = GetSymbolTable(vm);
+  const auto& layout = g_build->jass;
+  const auto table = GetSymbolTable(layout, vm);
   if (!table) return 0;
 
-  const bool indexed = g_build->jass.indexedSymbols;
-  const auto count = MemRead<uint32_t>(table + (indexed ? IndexedSizeOffset : LegacySizeOffset));
-  const auto nodes = MemRead(table + (indexed ? IndexedNodesOffset : LegacyNodesOffset));
+  const auto count = MemRead<uint32_t>(table + layout.symbolCount);
+  const auto nodes = MemRead(table + layout.symbolNodes);
   if (!nodes) return 0;
 
-  for (size_t i = indexed ? 1 : 0; i < count; ++i) {
+  for (size_t i = layout.indexedSymbols ? 1 : 0; i < count; ++i) {
     const auto entry = MemRead(nodes + sizeof(size_t) * i);
-    const auto key = entry ? MemRead<const char*>(entry + SymbolKeyOffset) : nullptr;
+    const auto key = entry ? MemRead<const char*>(entry + layout.symbolKey) : nullptr;
     if (key && !strcmp(key, name))
-      return indexed ? i : MemRead<uint32_t>(entry + SymbolValueOffset);
+      return layout.indexedSymbols ? i : MemRead<uint32_t>(entry + layout.symbolValue);
   }
   return 0;
 }
