@@ -2,7 +2,8 @@
 from pathlib import Path
 import sys
 
-profiles = [2307, 2307, 2307, 2308, 2321, 2321]
+# (Profile count, effective edits) for the documented maps and balance pass.
+counts = [(2307, 11), (2307, 11), (2307, 11), (2308, 11), (2321, 12), (2321, 12)]
 gameplay = sys.argv[1:2] == ["--gameplay-only"]
 paths = sys.argv[2:] if gameplay else sys.argv[1:]
 if len(paths) != 6:
@@ -17,9 +18,10 @@ for i, name in enumerate(paths):
     startup = ["module", "attached", "message loop"] if i >= 4 else ["module"]
     packages = ["package frontier 1.0.0", r"asset verified SHW3\frontier\crest.tga",
                 "package armory 1.1.0", "package balance 1.0.0", "package audit 1.0.0"]
-    load = ["war3map.w3a", f"SHW3 profiles {profiles[i]} true", *packages,
-            "parsed abilities 12 bytes result 1", "war3map.w3u",
-            f"parsed units {501 if i < 4 else 529} bytes result 1"]
+    # Both Files are assembled before the first handoff to the game.
+    profiles, edits = counts[i]
+    load = [f"SHW3 profiles {profiles} true", *packages, f"initial {edits}",
+            "war3map.w3a", "war3map.w3u"]
     sample = ["six advanced 77", "sample 685a3731 1400 25", "sample 685a3732 1600 25"]
     expected = [
         *startup, "installed", *load, "VM probe", "start", r"ready SHW3\frontier\crest.tga",
@@ -28,7 +30,7 @@ for i, name in enumerate(paths):
         r"restored SHW3\frontier\crest.tga", "restored 1.0.0", *sample, "six complete", "end",
     ]
     events = [s for s in lines if s in expected or s in ("attached", "message loop") or s.startswith(
-        ("package ", "parsed ", "sample ", "six ", "SHW3 profiles "))]
+        ("package ", "asset verified ", "initial ", "war3map.", "sample ", "six ", "SHW3 profiles "))]
     if gameplay and events == expected[:-1]:
         print(name, "OK (through six complete)")
         continue
