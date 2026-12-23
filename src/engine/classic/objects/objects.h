@@ -19,6 +19,9 @@ namespace classic {
   bool requestPublication(bool boost);
   void testPublication();
 #endif
+#ifdef SHW3_TEST_CAMPAIGN
+  bool copyFile(objects::Kind, bool (*)(void*, std::string&), std::string&);
+#endif
 #ifdef SHW3_TEST_SOURCE
   void testSource();
 #endif

@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "engine/classic/build.h"
 #include "engine/classic/memory.h"
+#include "engine/classic/adapter.h"
 #include "engine/classic/objects/objects.h"
 #include "objects/map_wire.h"
 #include <array>
@@ -119,6 +120,37 @@ namespace classic {
     Binding binding;
   } // namespace
 
+#ifdef SHW3_TEST_CAMPAIGN
+  bool copyFile(objects::Kind kind, bool (*write)(void*, std::string&), std::string& bytes) {
+    if (!g_build->view || !g_build->probe.merge) return false;
+    Routes routes;
+    if (!routes.locate(*g_build->view)) return false;
+    auto owner = reinterpret_cast<const SourceViewLayout::Owner*>(routes.read().owner[kind]);
+    if (!owner || !owner->file || MemRead(owner->file) != g_engineBase + g_build->objects.files[kind])
+      return false;
+    Local copy;
+    copy.init(g_build->view->fileCtor);
+    auto vtable = MemRead(owner->file);
+    memcpy(copy.bytes, &vtable, sizeof vtable);
+    native<int(__thiscall*)(size_t, size_t)>(g_build->probe.merge)(copy.address(), owner->file);
+    if (auto find = g_build->probe.find) {
+      // File lookup key orders column before level. Never enable create-on-miss.
+      auto lookup = native<unsigned*(__thiscall*)(size_t, unsigned*, int)>(find);
+      auto query = [&](const char* id, const char* field, unsigned level) {
+        unsigned key[]{objects::wire::literal(id), objects::wire::literal(field), 0, level, 0};
+        auto result = lookup(copy.address(), key, 0);
+        SessionTrace(std::format("find {} {} {} {}", id, field, level, result ? int(result[4]) : -1).c_str());
+      };
+      if (kind == objects::Kind::Unit) {
+        query("hfoo", "uhpm", 0);
+        query("hC01", "uhpm", 0);
+        query("hfoo", "ua1b", 0);
+      } else if (kind == objects::Kind::Ability)
+        for (unsigned i = 1; i <= 3; ++i) query("AHhb", "amcs", i);
+    }
+    return write(copy.bytes, bytes);
+  }
+#endif
   bool activateSource(const objects::Source& source, const objects::Database& edits,
                       const objects::ByKind<std::string>& map, bool pin) {
     if (!g_build->view)

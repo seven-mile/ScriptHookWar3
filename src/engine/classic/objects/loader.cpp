@@ -147,6 +147,9 @@ namespace {
     return true;
   }
 
+#ifdef SHW3_TEST_CAMPAIGN
+#include "../../../../tests/clients/campaign.inc"
+#endif
   using Owner = SourceViewLayout::Owner;
   using Layer = void*(__thiscall*)(Owner*, const char*);
   Layer layer;
@@ -400,6 +403,9 @@ bool classic::requestPublication(bool boost) {
 }
 void classic::testPublication() {
   if (!world.request) return;
+#ifdef SHW3_TEST_CAMPAIGN
+  if (!checkCampaign()) log("before mismatch");
+#endif
   auto plan = world.packages;
   if (std::exchange(world.request, 0) == 1)
     plan.back().scripts[1].replace(14, 5, "true");
@@ -409,5 +415,8 @@ void classic::testPublication() {
       publish(std::move(next)) != Publication::Applied)
     log("publication failed " + error);
   else log("published");
+#ifdef SHW3_TEST_CAMPAIGN
+  if (!checkCampaign()) log("after mismatch");
+#endif
 }
 #endif

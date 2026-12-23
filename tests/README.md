@@ -70,3 +70,11 @@ python tests/clients/check-world-source.py gold LIVE86 LIVE64
 3. 每端执行 `python tests/clients/check-publication.py LIVE FULL`。比较山丘之王训练命令、黄金英雄招募、武器参数、二级三围、两种名称及 1500 距离的实际收服结果。远处未收服时还需在近处成功。读档后另检查新英雄攻击骰数和技能名称。
 
 详见[发布契约和验证边界](../docs/design/publication.md)。
+
+## 战役与关卡物编
+
+同时定义 SHW3_TEST_PUBLICATION 和 SHW3_TEST_CAMPAIGN。只使用 [campaign 包](clients/campaign)，保留测试驱动识别的 golden 名称和 updates.lua 首行。每次发布前后把游戏持有的两份 File 复制到空 File，序列化副本并逐行比对对象、父类型、字段、类型、等级、列和值。直接写出游戏活表会改动 dirty 标志。只有 1.27a 额外查询圣光术三个等级的显式耗魔。
+
+1. 运行 `python tests/clients/campaign-inputs.py OUT`，将生成的六个文件放入干净的小地图副本，保留游戏其他成员。六端使用相同的 Booty Bay 副本。两套 WTS 用相同编号，战役生命 611，关卡攻击 71。检查 `python tests/clients/check-campaign.py LOG`。三次创建六种单位，四次完整比较七行。另可在生成和检查时同时加 --disjoint，让关卡只覆盖射程，保留三层战役耗魔。
+2. 真实战役另用本地自定义战役副本。运行生成器两次，分别加 `--literal` 和 `--literal --second`。外层放第一组 war3campaign 文件，两章各放对应的 war3map 文件，保留既有 WTS。测试用 Demo03.w3m、Demo04.w3m，移除对战地图的 MeleeInitVictoryDefeat 自动胜负判定。用 [chapters.lua](clients/chapters.lua) 替换包副本的 main.lua。确保测试 Profile 的该战役没有同名 shw3-six.w3z。
+3. 1.27a 从自定义战役菜单进入第一章。ChangeLevel 自动切到第二章并存档。第一次攻击 71 → 99 → 71，第二次 72 → 99 → 72。此环境下 SaveGameExists 成功但直接 LoadGame 返回章节菜单。将 `Profile1/CustomSaves/<战役名>/Save/shw3-six.w3z` 原样复制到 `Profile1` 下未占用的文件名，从单人装载菜单选择副本。等 chapter complete 后用 `python tests/clients/check-campaign.py LOG --chapters both` 校验。重启客户端从同一菜单读同一副本，用 `--chapters cold` 校验新日志。两次恢复都须再次完成 72 → 99 → 72。只验证开局存档，未测试保存已发布的临时修改。
