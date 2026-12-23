@@ -1,4 +1,7 @@
 #include "pch.h"
+#include "engine/classic/adapter.h"
+#include "engine/classic/build.h"
+#include "engine/classic/memory.h"
 #include "engine/classic/objects/assets.h"
 #include "objects/source.h"
 #include <bit>

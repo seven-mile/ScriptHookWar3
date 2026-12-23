@@ -1,17 +1,8 @@
 #pragma once
+#include "engine/classic/jass/handles.h"
 
 // Most helper functions from https://github.com/cleolibrary/CLEO4/blob/master/source/Mem.h
 // Thanks CLEO4 library repo!
-
-#pragma region jass object type
-DECLARE_HANDLE(HObject);
-typedef HObject 
-  HPlayer, HUnit, HItem, HWidget, HString, HGroup, HCode,
-  HTrigger, HTriggerAction, HEvent, HDialog, HAbility,
-  HDialogButton, HLocation, HFogModifier, HRect;
-static_assert(sizeof(HObject) == sizeof(void*));
-#pragma endregion
-
 
 #pragma region MemPtr union
 // a pointer automatically convertible to integral types

@@ -1,4 +1,7 @@
 #include "pch.h"
+#include "engine/classic/adapter.h"
+#include "engine/classic/build.h"
+#include "engine/classic/memory.h"
 #include "lua/object_data.h"
 #include "objects/map_wire.h"
 #include "engine/classic/objects/objects.h"

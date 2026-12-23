@@ -1,5 +1,6 @@
 #pragma once
 #include "pch.h"
+#include "engine/classic/jass/handles.h"
 #include <string_view>
 
 // Borrowed for this call only, on the game thread. Each mod has a separate

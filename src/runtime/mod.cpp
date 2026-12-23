@@ -1,4 +1,6 @@
 #include "pch.h"
+#include "engine/classic/build.h"
+#include "engine/classic/jass/handles.h"
 #include "runtime/mod.h"
 #include "engine/classic/jass/callback.h"
 #include "runtime/mod_session.h"

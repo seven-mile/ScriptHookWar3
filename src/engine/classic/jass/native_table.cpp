@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "engine/classic/build.h"
 #include "engine/classic/jass/native_table.h"
 
 NativeView GetNativeFuncNode(const char* name) {

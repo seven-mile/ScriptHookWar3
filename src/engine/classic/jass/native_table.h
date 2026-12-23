@@ -1,5 +1,7 @@
 #pragma once
 #include "pch.h"
+#include "engine/classic/build.h"
+#include "engine/classic/memory.h"
 
 // 1.20e
 /* internal call stack construction information storage

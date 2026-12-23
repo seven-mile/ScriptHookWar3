@@ -1,4 +1,7 @@
 #pragma once
+#include "engine/classic/build.h"
+#include "engine/classic/memory.h"
+#include "engine/classic/jass/handles.h"
 #include "engine/classic/jass/call.h"
 #include <optional>
 

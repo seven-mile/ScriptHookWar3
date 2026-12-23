@@ -1,4 +1,6 @@
 #include "pch.h"
+#include "engine/classic/adapter.h"
+#include "engine/classic/jass/handles.h"
 #include "lua/lua_mods.h"
 #include "lua/package_api.h"
 #include "engine/classic/objects/assets.h"

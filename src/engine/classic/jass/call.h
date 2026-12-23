@@ -1,5 +1,7 @@
 #pragma once
 #include "pch.h"
+#include "engine/classic/build.h"
+#include "engine/classic/jass/handles.h"
 #include "engine/classic/jass/native_table.h"
 #include "engine/classic/jass/string.h"
 #include "engine/classic/jass/callback.h"

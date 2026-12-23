@@ -1,4 +1,5 @@
 #pragma once
+#include "engine/classic/jass/handles.h"
 #include <string_view>
 
 namespace mods {

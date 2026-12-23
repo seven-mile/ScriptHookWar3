@@ -1,4 +1,6 @@
 #include "pch.h"
+#include "engine/classic/build.h"
+#include "engine/classic/jass/handles.h"
 #include "engine/classic/state_store.h"
 #include "engine/classic/jass/call.h"
 

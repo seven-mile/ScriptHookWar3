@@ -1,4 +1,6 @@
 #pragma once
+#include "engine/classic/build.h"
+#include "engine/classic/memory.h"
 #include "engine/classic/jass/vm.h"
 
 template<typename T>

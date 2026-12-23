@@ -1,4 +1,6 @@
 #include "pch.h"
+#include "engine/classic/build.h"
+#include "engine/classic/memory.h"
 #include "engine/classic/jass/vm.h"
 
 inline size_t GetInstance(int index) {

@@ -110,14 +110,36 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="src\dllmain.cpp" />
+    <ClCompile Include="src\engine\classic\adapter.cpp" />
+    <ClInclude Include="src\engine\classic\adapter.h" />
+    <ClInclude Include="src\engine\classic\build.h" />
+    <None Include="src\engine\classic\builds.inc" />
+    <ClCompile Include="src\engine\classic\game_end_event.cpp" />
+    <ClInclude Include="src\engine\classic\game_end_event.h" />
+    <ClInclude Include="src\engine\classic\jass\call.h" />
+    <ClCompile Include="src\engine\classic\jass\callback.cpp" />
+    <ClInclude Include="src\engine\classic\jass\callback.h" />
+    <ClInclude Include="src\engine\classic\jass\callback_session.h" />
+    <ClInclude Include="src\engine\classic\jass\enum.h" />
+    <ClInclude Include="src\engine\classic\jass\handles.h" />
+    <ClCompile Include="src\engine\classic\jass\hash_table.cpp" />
+    <ClInclude Include="src\engine\classic\jass\hash_table.h" />
+    <ClCompile Include="src\engine\classic\jass\native_table.cpp" />
+    <ClInclude Include="src\engine\classic\jass\native_table.h" />
+    <ClInclude Include="src\engine\classic\jass\string.h" />
+    <ClCompile Include="src\engine\classic\jass\vm.cpp" />
+    <ClInclude Include="src\engine\classic\jass\vm.h" />
+    <ClInclude Include="src\engine\classic\memory.h" />
     <ClCompile Include="src\engine\classic\objects\assets.cpp" />
     <ClInclude Include="src\engine\classic\objects\assets.h" />
-    <None Include="src\engine\classic\builds.inc" />
     <ClCompile Include="src\engine\classic\objects\loader.cpp" />
     <ClCompile Include="src\engine\classic\objects\map_host.cpp" />
     <ClInclude Include="src\engine\classic\objects\object_abi.h" />
     <ClInclude Include="src\engine\classic\objects\objects.h" />
-    <ClInclude Include="src\engine\classic\build.h" />
+    <ClCompile Include="src\engine\classic\session.cpp" />
+    <ClCompile Include="src\engine\classic\state_store.cpp" />
+    <ClInclude Include="src\engine\classic\state_store.h" />
+    <ClInclude Include="src\engine\classic\weapon.h" />
     <ClInclude Include="src\lua\jass.h" />
     <ClCompile Include="src\lua\lua_mods.cpp" />
     <ClInclude Include="src\lua\lua_mods.h" />
@@ -125,7 +147,6 @@
     <ClInclude Include="src\lua\object_data.h" />
     <None Include="src\lua\object_model.inc" />
     <ClInclude Include="src\lua\package_api.h" />
-    <ClInclude Include="src\engine\classic\memory.h" />
     <ClInclude Include="src\objects\database.h" />
     <ClInclude Include="src\objects\map_wire.h" />
     <ClInclude Include="src\objects\schema.h" />
@@ -134,28 +155,9 @@
     <ClCompile Include="src\packages\plan.cpp" />
     <ClInclude Include="src\packages\plan.h" />
     <ClInclude Include="src\pch.h" />
-    <ClCompile Include="src\engine\classic\adapter.cpp" />
-    <ClInclude Include="src\engine\classic\jass\callback_session.h" />
-    <ClInclude Include="src\engine\classic\jass\enum.h" />
-    <ClInclude Include="src\engine\classic\jass\call.h" />
-    <ClCompile Include="src\engine\classic\jass\callback.cpp" />
-    <ClInclude Include="src\engine\classic\jass\callback.h" />
-    <ClCompile Include="src\engine\classic\game_end_event.cpp" />
-    <ClInclude Include="src\engine\classic\game_end_event.h" />
-    <ClCompile Include="src\engine\classic\jass\hash_table.cpp" />
-    <ClInclude Include="src\engine\classic\jass\hash_table.h" />
-    <ClInclude Include="src\engine\classic\jass\string.h" />
-    <ClCompile Include="src\engine\classic\jass\vm.cpp" />
-    <ClInclude Include="src\engine\classic\jass\vm.h" />
     <ClCompile Include="src\runtime\mod.cpp" />
     <ClInclude Include="src\runtime\mod.h" />
     <ClInclude Include="src\runtime\mod_session.h" />
-    <ClCompile Include="src\engine\classic\jass\native_table.cpp" />
-    <ClInclude Include="src\engine\classic\jass\native_table.h" />
-    <ClCompile Include="src\engine\classic\session.cpp" />
-    <ClCompile Include="src\engine\classic\state_store.cpp" />
-    <ClInclude Include="src\engine\classic\state_store.h" />
-    <ClInclude Include="src\engine\classic\weapon.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

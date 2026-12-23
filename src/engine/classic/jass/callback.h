@@ -1,5 +1,6 @@
 #pragma once
 #include "pch.h"
+#include "engine/classic/jass/handles.h"
 #include <string_view>
 
 // Anonymous closures last one VM. Their restored slots do nothing.

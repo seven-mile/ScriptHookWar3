@@ -1,4 +1,7 @@
 #include "pch.h"
+#include "engine/classic/build.h"
+#include "engine/classic/memory.h"
+#include "engine/classic/jass/handles.h"
 #include "engine/classic/jass/callback.h"
 #include "engine/classic/jass/vm.h"
 #include "engine/classic/jass/callback_session.h"
