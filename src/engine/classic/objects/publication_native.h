@@ -15,6 +15,6 @@ namespace classic::publication {
     Ptr body = 0, ui = 0;
   };
 
-  bool rebuild(const std::set<int>& units, const std::vector<Record>& batch,
-               const std::vector<Record>& refresh);
+  bool rebuild(const std::set<int>& units, std::vector<Record>& batch,
+               std::vector<Record>& refresh);
 }

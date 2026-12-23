@@ -374,6 +374,29 @@ namespace objects {
     }
     return result;
   }
+  bool Candidate::preservesIdentities(const Source& source, const Database& live) const {
+    if (!changes.removed.empty() || !changes.rebased.empty())
+      return false;
+    for (const auto& key : changes.added) {
+      auto stock = source.ids.find(key.kind);
+      if (stock == source.ids.end() || !stock->second.contains(edits.at(key).base))
+        return false;
+      // Profiles can be queried across families by rawcode alone. Reject
+      // ambiguous new claims without invalidating old maps that reuse IDs.
+      if (source.profileValues.contains(key.id))
+        return false;
+      for (const auto& family : families) {
+        Key other{family.kind, key.id};
+        auto ids = source.ids.find(other.kind);
+        if ((ids != source.ids.end() && ids->second.contains(key.id)) ||
+            source.map.contains(other) || live.contains(other) ||
+            (other != key && edits.contains(other)))
+          return false;
+      }
+    }
+    return true;
+  }
+
   Candidate prepare(const Source& source, const Database& live, Database stage,
                     const Database& runtime) {
     for (const auto& [key, patch] : runtime) {

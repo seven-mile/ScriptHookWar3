@@ -79,7 +79,7 @@ C;K0
   next[mod].fields[{"uabi"}] = {Value::String, std::string("Abcd")};
   next[ability].fields[{"Rtn1", 1, 1}] = {Value::Integer, 0};
   auto plan = s.changes(old, next);
-  assert(!plan.requiresRegistration() && plan.modified.contains(ability));
+  assert(plan.added.empty() && plan.removed.empty() && plan.rebased.empty() && plan.modified.contains(ability));
   assert(plan.consumers.contains(parent) && plan.consumers.contains(child));
   assert(plan.consumers.contains(mod) && s.changes(next, old).consumers.contains(mod));
   next[mod].base = "hpea";
@@ -87,6 +87,28 @@ C;K0
   old.erase(mod);
   assert(s.changes(old, next).added.contains(mod));
   assert(s.changes(next, old).removed.contains(mod));
+  // A new pair is legal. A second claim, deletion or a new parent is not.
+  Database pair;
+  Key skill{Kind::Ability, "AX01"};
+  pair[mod].base = parent.id;
+  pair[skill].base = "hpea"; // fixture sheets share the same stock IDs
+  assert(prepare(s, {}, pair).preservesIdentities(s, {}));
+  assert(prepare(s, pair, pair).preservesIdentities(s, pair));
+  assert(!prepare(s, pair, {}).preservesIdentities(s, pair));
+  auto conflict = pair;
+  conflict[mod].base = "hpea";
+  assert(!prepare(s, pair, conflict).preservesIdentities(s, pair));
+  conflict[mod].base = "XXXX";
+  assert(!prepare(s, {}, conflict).preservesIdentities(s, {}));
+  conflict = pair;
+  conflict[{Kind::Ability, mod.id}].base = "hpea";
+  assert(!prepare(s, {}, conflict).preservesIdentities(s, {}));
+  conflict = pair;
+  conflict[{Kind::Ability, child.id}].base = "hpea";
+  assert(!prepare(s, {}, conflict).preservesIdentities(s, {}));
+  s.profileValues["AX01"]["name"] = {"reserved"};
+  assert(!prepare(s, {}, pair).preservesIdentities(s, {}));
+  s.profileValues.clear();
   Database stage, runtime;
   stage[parent].fields[attack] = {Value::Integer, 100};
   runtime[parent].fields[attack] = {Value::Integer, 170};

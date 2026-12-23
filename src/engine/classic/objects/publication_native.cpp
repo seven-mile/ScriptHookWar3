@@ -235,8 +235,13 @@ namespace classic::publication {
 
   Ptr loadProfile(int kind, int id) { return get(layout->ui[kind], id); }
 
-  static bool refreshProfile(const Record& record) {
-    auto [kind, id, body, ui] = record;
+  static bool refreshProfile(Record& record) {
+    auto& [kind, id, body, ui] = record;
+    // A miss must materialize only after the new source is visible.
+    if (!ui) {
+      ui = loadProfile(kind, id);
+      return ui != 0;
+    }
     if (auto profiles = std::get_if<InlineProfiles>(&layout->profiles)) {
       // Preserve the map node and links. Unit has a non-freeing virtual
       // destructor. Ability uses the destructor from the native map sweep.
@@ -253,18 +258,21 @@ namespace classic::publication {
     return loadProfile(kind, id) == ui;
   }
 
-  static bool rebuildDefinition(Ptr db, const Record& record) {
-    auto [kind, id, body, ui] = record;
+  static bool rebuildDefinition(Ptr db, Record& record) {
+    auto& [kind, id, body, ui] = record;
     // Native pools reuse the most recently returned slot on the six tested
     // builds. Check this after every rebuild, including keyed membership.
-    release(kind, body);
+    if (body)
+      release(kind, body);
     auto next = kind ? get(definitions().ability, id) : buildUnit(db, id);
-    return next == body && find(kind, id) == body;
+    if (!body)
+      body = next;
+    return body && next == body && find(kind, id) == body;
   }
 
-  bool rebuild(const std::set<int>& units, const std::vector<Record>& batch,
-               const std::vector<Record>& refresh) {
-    for (const auto& r : refresh)
+  bool rebuild(const std::set<int>& units, std::vector<Record>& batch,
+               std::vector<Record>& refresh) {
+    for (auto& r : refresh)
       if (!refreshProfile(r))
         return false;
     Context context;
@@ -284,7 +292,9 @@ namespace classic::publication {
     for (auto& r : batch) {
       if (find(r.kind, r.id) != r.body)
         return false;
-      if (r.kind && MemRead(r.body + layout->abilityProfileWord * w) != r.ui)
+      if (!r.ui)
+        r.ui = peekProfile(r.kind, r.id);
+      if (!r.ui || (r.kind && MemRead(r.body + layout->abilityProfileWord * w) != r.ui))
         return false;
     }
     for (auto& r : refresh)
