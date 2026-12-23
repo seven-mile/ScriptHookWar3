@@ -27,9 +27,9 @@ bool HasScriptVM() {
 
 namespace {
 
-size_t GetSymbolTable(const JassLayout& layout, size_t vm) {
+size_t GetSymbolTable(size_t vm) {
   const auto table = vm ? MemRead(vm + g_build->vmSymbols) : 0;
-  return table ? MemRead(table + layout.symbolTable) : 0;
+  return table ? MemRead(table + g_build->jass.symbolTable) : 0;
 }
 
 }
@@ -37,7 +37,7 @@ size_t GetSymbolTable(const JassLayout& layout, size_t vm) {
 size_t FindSymbol(size_t vm, const char* name) {
   if (!vm || !name || !g_build) return 0;
   const auto& layout = g_build->jass;
-  const auto table = GetSymbolTable(layout, vm);
+  const auto table = GetSymbolTable(vm);
   if (!table) return 0;
 
   const auto count = MemRead<uint32_t>(table + layout.symbolCount);
