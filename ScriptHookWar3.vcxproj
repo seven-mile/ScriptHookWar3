@@ -122,8 +122,6 @@
     <ClInclude Include="src\engine\classic\jass\callback_session.h" />
     <ClInclude Include="src\engine\classic\jass\enum.h" />
     <ClInclude Include="src\engine\classic\jass\handles.h" />
-    <ClCompile Include="src\engine\classic\jass\hash_table.cpp" />
-    <ClInclude Include="src\engine\classic\jass\hash_table.h" />
     <ClCompile Include="src\engine\classic\jass\native_table.cpp" />
     <ClInclude Include="src\engine\classic\jass\native_table.h" />
     <ClInclude Include="src\engine\classic\jass\string.h" />

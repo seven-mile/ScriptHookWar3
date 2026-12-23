@@ -16,6 +16,12 @@ try {
         & "$out/$test.exe"
         if ($LASTEXITCODE) { throw "$test failed" }
     }
+    cl.exe @common /c "$root/src/engine/classic/jass/vm.cpp" "/Fo:vm.obj"
+    if ($LASTEXITCODE) { throw "Symbol source compilation failed" }
+    cl.exe @common "$PSScriptRoot/symbol.cpp" "/Fo:test-symbol.obj" "/Fe:symbol.exe" vm.obj
+    if ($LASTEXITCODE) { throw "symbol compilation failed" }
+    & "$out/symbol.exe"
+    if ($LASTEXITCODE) { throw "symbol failed" }
 } finally {
     Pop-Location
     Write-Host "Test binaries in $out"

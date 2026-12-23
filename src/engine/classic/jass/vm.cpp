@@ -25,27 +25,39 @@ bool HasScriptVM() {
   return false;
 }
 
-reverse_table* GetSymbolTable(size_t vm) {
+namespace {
+
+constexpr size_t SymbolKeyOffset = 5 * sizeof(size_t);
+constexpr size_t SymbolValueOffset = 6 * sizeof(size_t);
+constexpr size_t LegacySizeOffset = sizeof(uint32_t);
+constexpr size_t LegacyNodesOffset = 2 * sizeof(uint32_t);
+constexpr size_t IndexedSizeOffset = 0;
+constexpr size_t IndexedNodesOffset = sizeof(size_t);
+
+size_t GetSymbolTable(size_t vm) {
   const auto table = vm ? MemRead(vm + g_build->vmSymbols) : 0;
-  return table ? reinterpret_cast<reverse_table*>(MemRead(table + 2 * sizeof(size_t))) : nullptr;
+  return table ? MemRead(table + 2 * sizeof(size_t)) : 0;
+}
+
 }
 
 size_t FindSymbol(size_t vm, const char* name) {
-  auto* symbols = GetSymbolTable(vm);
-  size_t index = 0;
-  if (symbols && g_build->jass.indexedSymbols) {
-    auto table = reinterpret_cast<size_t>(symbols);
-    for (size_t i = 1; i < MemRead<uint32_t>(table); ++i) {
-      auto entry = MemRead(MemRead(table + sizeof(size_t)) + sizeof(size_t) * i);
-      auto key = entry ? MemRead<const char*>(entry + 5 * sizeof(size_t)) : nullptr;
-      if (key && !strcmp(key, name)) {
-        index = i;
-        break;
-      }
-    }
-  } else if (auto* symbol = symbols ? symbols->find(name) : nullptr)
-    index = symbol->value;
-  return index;
+  if (!vm || !name || !g_build) return 0;
+  const auto table = GetSymbolTable(vm);
+  if (!table) return 0;
+
+  const bool indexed = g_build->jass.indexedSymbols;
+  const auto count = MemRead<uint32_t>(table + (indexed ? IndexedSizeOffset : LegacySizeOffset));
+  const auto nodes = MemRead(table + (indexed ? IndexedNodesOffset : LegacyNodesOffset));
+  if (!nodes) return 0;
+
+  for (size_t i = indexed ? 1 : 0; i < count; ++i) {
+    const auto entry = MemRead(nodes + sizeof(size_t) * i);
+    const auto key = entry ? MemRead<const char*>(entry + SymbolKeyOffset) : nullptr;
+    if (key && !strcmp(key, name))
+      return indexed ? i : MemRead<uint32_t>(entry + SymbolValueOffset);
+  }
+  return 0;
 }
 
 // Hidden U comes from the executing VM, which can be a child of the
