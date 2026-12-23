@@ -22,6 +22,10 @@ namespace {
   struct DataWorld {
     objects::Database data;
     bool switching = false;
+    bool fault = false;
+#ifdef SHW3_TEST_PUBLICATION
+    int request = 0;
+#endif
     packages::Plan packages;
     objects::Source source;
     std::string map[2];
@@ -263,7 +267,7 @@ void classic::objectSessionEnd() {
 
 bool classic::updateSource(objects::Database stage, const objects::Database& runtime,
                            objects::Changes& out) {
-  if (world.switching || world.failed || !world.loaded[0] || !world.loaded[1])
+  if (world.fault || world.switching || world.failed || !world.loaded[0] || !world.loaded[1])
     return false;
   world.switching = true;
   struct Leave { ~Leave() { world.switching = false; } } leave;
@@ -287,4 +291,55 @@ bool classic::parseSource(const std::string& bytes, void* file) {
 
 #ifdef SHW3_TEST_SOURCE
 #include "../../../../tests/clients/source_view.inc"
+#endif
+
+classic::Publication classic::publish(objects::Database stage, const objects::Database& runtime) {
+  if (world.fault) return Publication::Fault;
+  if (world.switching || world.failed || !world.loaded[0] || !world.loaded[1])
+    return Publication::Rejected;
+  world.switching = true;
+  struct Leave { ~Leave() { world.switching = false; } } leave;
+  auto next = objects::prepare(world.source, world.data, std::move(stage), runtime);
+  if (next.changes.requiresRegistration())
+    return Publication::Rejected;
+  // A learned ability can still reference a removed level. No migration in C.
+  for (const auto& key : next.changes.modified) {
+    if (key.kind != objects::Kind::Ability) continue;
+    auto old = world.source.get(world.data, key, {"alev"});
+    auto count = world.source.get(next.edits, key, {"alev"});
+    if (old != count && (!old || !count || old->type != objects::Value::Integer ||
+                         count->type != objects::Value::Integer ||
+                         std::get<int32_t>(count->data) < std::get<int32_t>(old->data)))
+      return Publication::Rejected;
+  }
+  if (!next.changes.modified.empty()) {
+    world.fault = true;
+    auto result = publishRecords(world.source, next, world.map);
+    world.fault = result == Publication::Fault;
+    if (result != Publication::Applied) return result;
+  }
+  world.data.swap(next.edits);
+  return Publication::Applied;
+}
+
+#ifdef SHW3_TEST_PUBLICATION
+bool classic::requestPublication(bool boost) {
+  if (world.packages.empty() || world.packages.back().id != "golden" ||
+      !world.packages.back().scripts[1].starts_with("local boost = false"))
+    return false;
+  world.request = boost ? 1 : -1;
+  return true;
+}
+void classic::testPublication() {
+  if (!world.request) return;
+  auto plan = world.packages;
+  if (std::exchange(world.request, 0) == 1)
+    plan.back().scripts[1].replace(14, 5, "true");
+  objects::Database next;
+  std::string error;
+  if (!objects::evaluate(plan, next, error, &world.source) ||
+      publish(std::move(next)) != Publication::Applied)
+    log("publication failed " + error);
+  else log("published");
+}
 #endif

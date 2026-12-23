@@ -79,6 +79,9 @@ namespace {
 #ifdef SHW3_TEST_SOURCE
     classic::testSource();
 #endif
+#ifdef SHW3_TEST_PUBLICATION
+    classic::testPublication();
+#endif
     mods::Frame();
     return result;
   }

@@ -112,6 +112,9 @@ namespace classic {
       Local files[2], meta[2], readers[2];
       size_t owners[2][4]{};
       Roots roots{};
+      // Materialized Profiles may retain native resources across commits.
+      bool pinned = false;
+      View* older = nullptr;
       bool prepare(const Layout& layout, const Roots& live, const objects::Source& source,
                    const objects::Database& edits, const std::string (&map)[2]) {
         for (int i : {0, 1}) {
@@ -158,7 +161,7 @@ namespace classic {
   } // namespace
 
   bool activateSource(const objects::Source& source, const objects::Database& edits,
-                      const std::string (&map)[2]) {
+                      const std::string (&map)[2], bool pin) {
     for (const auto& layout : layouts) {
       if (layout.stamp != g_build->timestamp)
         continue;
@@ -175,19 +178,24 @@ namespace classic {
         binding.routes = routes;
         binding.baseline = live;
       }
+      auto previous = binding.current;
+      next->pinned = pin;
+      if (previous)
+        next->older = previous->pinned ? previous : previous->older;
       routes.set(next->roots);
-      // Only the source layer is published here. A future pass exporting
-      // borrowed strings to a Profile must pin its backing storage first.
-      delete std::exchange(binding.current, next.release());
+      binding.current = next.release();
+      if (previous && !previous->pinned) delete previous;
       return true;
     }
     return false;
   }
 
   void restoreSource() {
-    if (!binding.current)
-      return;
+    if (!binding.current) return;
     binding.routes.set(binding.baseline);
-    delete std::exchange(binding.current, nullptr);
+    while (auto view = binding.current) {
+      binding.current = view->older;
+      delete view;
+    }
   }
 } // namespace classic
