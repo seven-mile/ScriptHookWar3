@@ -24,8 +24,15 @@ namespace {
     bool switching = false;
     packages::Plan packages;
     objects::Source source;
-    std::string map[2];
-    bool loaded[2]{}, evaluated = false, failed = false;
+    objects::ByKind<std::string> map;
+    objects::ByKind<bool> loaded;
+    bool evaluated = false, failed = false;
+    bool ready() const {
+      if (failed) return false;
+      for (const auto& spec : objects::families)
+        if (!loaded[spec.kind]) return false;
+      return true;
+    }
   };
   DataWorld world;
   bool dataMode = false;
@@ -83,7 +90,8 @@ namespace {
     const int value = stackFile(path, ext, dispatchStack, &bridge, mode);
     return g_build->objects.byteResult() ? value & 255 : value;
   }
-  size_t unitsVtable, abilitiesVtable, streamVtable;
+  objects::ByKind<size_t> fileVtables;
+  size_t streamVtable;
 
   int __fastcall capture(Stream* input, int mode, void* out) {
     if (mode || !input || input->vtable != streamVtable || input->start || input->cursor ||
@@ -121,14 +129,14 @@ namespace {
       log("missing or malformed source table");
       return false;
     }
-    for (int i : {0, 1}) {
-      auto& bytes = world.map[i];
-      bytes = mounted(i ? "war3map.w3a" : "war3map.w3u");
+    for (const auto& spec : objects::families) {
+      auto& bytes = world.map[spec.kind];
+      bytes = mounted(std::string("war3map") + spec.extension);
       if (bytes.empty()) {
         constexpr uint32_t empty[] = {2, 0, 0};
         bytes.assign(reinterpret_cast<const char*>(empty), sizeof(empty));
       }
-      if (!Merge(bytes, {}, i != 0, nullptr, &world.source.map))
+      if (!Merge(bytes, {}, spec.kind, nullptr, &world.source.map))
         return false;
     }
     log(std::format("source {} {} {} {}ms", world.source.ids[objects::Kind::Unit].size(),
@@ -139,7 +147,8 @@ namespace {
   struct Context {
     void* self;
     const Records& records;
-    bool ability, called;
+    objects::Kind kind;
+    bool called;
   };
 
   int __fastcall Combine(Stream* input, int mode, void* arg) {
@@ -149,12 +158,12 @@ namespace {
         input->length > 16 * 1024 * 1024)
       return parse(input, mode, ctx.self);
     std::string bytes(input->data, input->length);
-    if (world.map[ctx.ability] != bytes) {
+    if (world.map[ctx.kind] != bytes) {
       world.failed = true;
       log("map source mismatch");
       return parse(input, mode, ctx.self);
     }
-    if (!Merge(bytes, ctx.records, ctx.ability, nullptr, nullptr, true)) {
+    if (!Merge(bytes, ctx.records, ctx.kind, nullptr, nullptr, true)) {
       world.failed = true;
       OutputDebugStringA("ScriptHookWar3: object collision or unsupported map, "
                          "keeping original\n");
@@ -162,11 +171,9 @@ namespace {
     }
     if (bytes.size() > UINT32_MAX) return parse(input, mode, ctx.self);
     Stream merged{streamVtable, bytes.data(), 0, UINT32_MAX, static_cast<uint32_t>(bytes.size()), 0};
-    OutputDebugStringA(ctx.ability ? "SHW3 abilities supplied\n"
-                                   : "ScriptHookWar3: derived units supplied\n");
     auto result = parse(&merged, 0, ctx.self);
-    world.loaded[ctx.ability] = !g_build->objects.byteResult() || result != 0;
-    log(std::format("parsed {} {} bytes result {}", ctx.ability ? "abilities" : "units",
+    world.loaded[ctx.kind] = !g_build->objects.byteResult() || result != 0;
+    log(std::format("parsed {} {} bytes result {}", objects::family(ctx.kind).name,
                     bytes.size(), result));
     return result;
   }
@@ -176,10 +183,16 @@ namespace {
 #else
   int __fastcall OnLoad(void* self, void*, const char* path) {
 #endif
-    const bool ability = MemRead(self) == abilitiesVtable;
-    if ((!ability && MemRead(self) != unitsVtable) || !path || _stricmp(path, "war3map"))
+    const auto vtable = MemRead(self);
+    const objects::Family* spec = nullptr;
+    for (const auto& candidate : objects::families)
+      if (fileVtables[candidate.kind] == vtable) {
+        spec = &candidate;
+        break;
+      }
+    if (!spec || !path || _stricmp(path, "war3map"))
       return original(self, path);
-    SessionTrace(ability ? "war3map.w3a" : "war3map.w3u");
+    SessionTrace((std::string("war3map") + spec->extension).c_str());
     if (!world.evaluated) {
       world.evaluated = true;
       if (!baseline() || !evaluate() || !mount())
@@ -188,9 +201,9 @@ namespace {
     }
     if (world.failed)
       return original(self, path);
-    auto records = encode(world.source, world.data, ability);
-    Context ctx{self, records, ability, false};
-    const int result = readObject(path, ability ? ".w3a" : ".w3u", Combine, &ctx, 0);
+    auto records = encode(world.source, world.data, spec->kind);
+    Context ctx{self, records, spec->kind, false};
+    const int result = readObject(path, spec->extension, Combine, &ctx, 0);
     if (ctx.called || result)
       return result;
     constexpr uint32_t empty[] = {2, 0, 0};
@@ -242,8 +255,8 @@ bool AttachObjectLoader(size_t base, const GameBuild& build) {
     parse = reinterpret_cast<Reader>(base + layout.callback);
     readObject = reinterpret_cast<ReadFileFn>(base + layout.readFile);
   }
-  abilitiesVtable = base + layout.abilityVtable;
-  unitsVtable = base + layout.unitVtable;
+  for (const auto& spec : objects::families)
+    fileVtables[spec.kind] = base + layout.files[spec.kind];
   streamVtable = base + layout.streamVtable;
   return DetourAttach(reinterpret_cast<PVOID*>(&original), reinterpret_cast<PVOID>(OnLoad)) ==
          NO_ERROR;
@@ -251,7 +264,7 @@ bool AttachObjectLoader(size_t base, const GameBuild& build) {
 
 const packages::Plan& classic::sessionPlan() {
   static const packages::Plan empty;
-  return world.failed || !world.loaded[0] || !world.loaded[1] ? empty : world.packages;
+  return !world.ready() ? empty : world.packages;
 }
 void classic::objectSessionEnd() {
   if (!dataMode)
@@ -263,7 +276,7 @@ void classic::objectSessionEnd() {
 
 bool classic::updateSource(objects::Database stage, const objects::Database& runtime,
                            objects::Changes& out) {
-  if (!g_build->view || world.switching || world.failed || !world.loaded[0] || !world.loaded[1])
+  if (!g_build->view || world.switching || !world.ready())
     return false;
   world.switching = true;
   struct Leave { ~Leave() { world.switching = false; } } leave;

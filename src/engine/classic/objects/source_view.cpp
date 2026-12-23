@@ -10,7 +10,7 @@
 namespace classic {
   namespace {
     template <class T> struct SourceRoots {
-      std::array<T, 2> owner{}, reader{}, metadata{};
+      objects::ByKind<T> owner{}, reader{}, metadata{};
       bool operator==(const SourceRoots&) const = default;
     };
     using Roots = SourceRoots<size_t>;
@@ -20,18 +20,20 @@ namespace classic {
       SourceRoots<size_t*> slot;
       Roots read() const {
         Roots values;
-        for (int i : {0, 1}) {
-          values.owner[i] = *slot.owner[i];
-          values.reader[i] = *slot.reader[i];
-          values.metadata[i] = *slot.metadata[i];
+        for (const auto& spec : objects::families) {
+          auto kind = spec.kind;
+          values.owner[kind] = *slot.owner[kind];
+          values.reader[kind] = *slot.reader[kind];
+          values.metadata[kind] = *slot.metadata[kind];
         }
         return values;
       }
       void set(const Roots& values) const {
-        for (int i : {0, 1}) {
-          *slot.owner[i] = values.owner[i];
-          *slot.reader[i] = values.reader[i];
-          *slot.metadata[i] = values.metadata[i];
+        for (const auto& spec : objects::families) {
+          auto kind = spec.kind;
+          *slot.owner[kind] = values.owner[kind];
+          *slot.reader[kind] = values.reader[kind];
+          *slot.metadata[kind] = values.metadata[kind];
         }
       }
       bool locate(const SourceViewLayout& layout) {
@@ -41,10 +43,11 @@ namespace classic {
         auto table = manager ? MemRead(manager + layout.table) : 0;
         if (!table)
           return false;
-        for (int i : {0, 1}) {
-          slot.owner[i] = reinterpret_cast<size_t*>(table + layout.owner[i]);
-          slot.reader[i] = native<size_t*>(layout.readers[i]);
-          slot.metadata[i] = native<size_t*>(layout.metadata[i]);
+        for (const auto& spec : objects::families) {
+          auto kind = spec.kind;
+          slot.owner[kind] = reinterpret_cast<size_t*>(table + layout.owner[kind]);
+          slot.reader[kind] = native<size_t*>(layout.readers[kind]);
+          slot.metadata[kind] = native<size_t*>(layout.metadata[kind]);
         }
         return true;
       }
@@ -66,41 +69,42 @@ namespace classic {
 
     struct View {
       // Member order keeps files and bytes alive through reader destruction.
-      std::string bytes[2];
-      Local files[2], meta[2], readers[2];
-      SourceViewLayout::Owner owners[2]{};
+      objects::ByKind<std::string> bytes;
+      objects::ByKind<Local> files, meta, readers;
+      objects::ByKind<SourceViewLayout::Owner> owners;
       Roots roots{};
       bool prepare(const SourceViewLayout& layout, const Roots& live, const objects::Source& source,
-                   const objects::Database& edits, const std::string (&map)[2]) {
-        for (int i : {0, 1}) {
+                   const objects::Database& edits, const objects::ByKind<std::string>& map) {
+        for (const auto& spec : objects::families) {
+          auto kind = spec.kind;
           const auto& abi = g_build->objects;
-          auto vtable = g_engineBase + (i ? abi.abilityVtable : abi.unitVtable);
-          if (!live.owner[i] || !live.reader[i] || !live.metadata[i])
+          auto vtable = g_engineBase + abi.files[kind];
+          if (!live.owner[kind] || !live.reader[kind] || !live.metadata[kind])
             return false;
-          memcpy(&owners[i], reinterpret_cast<void*>(live.owner[i]), sizeof owners[i]);
-          if (!owners[i].file || MemRead(owners[i].file) != vtable ||
-              owners[i].metadata != live.metadata[i])
+          memcpy(&owners[kind], reinterpret_cast<void*>(live.owner[kind]), sizeof owners[kind]);
+          if (!owners[kind].file || MemRead(owners[kind].file) != vtable ||
+              owners[kind].metadata != live.metadata[kind])
             return false;
-          bytes[i] = map[i];
-          if (!objects::wire::Merge(bytes[i], objects::wire::encode(source, edits, i != 0), i != 0,
+          bytes[kind] = map[kind];
+          if (!objects::wire::Merge(bytes[kind], objects::wire::encode(source, edits, kind), kind,
                                     nullptr, nullptr, true))
             return false;
-          files[i].init(layout.fileCtor);
-          memcpy(files[i].bytes, &vtable, sizeof vtable);
-          if (!parseSource(bytes[i], files[i].bytes))
+          files[kind].init(layout.fileCtor);
+          memcpy(files[kind].bytes, &vtable, sizeof vtable);
+          if (!parseSource(bytes[kind], files[kind].bytes))
             return false;
-          meta[i].init(layout.metadataCtor[i]);
-          readers[i].init(layout.readerCtor[i]);
-          if (MemRead(readers[i].address()) != MemRead(live.reader[i]) ||
-              MemRead(meta[i].address()) != MemRead(live.metadata[i]))
+          meta[kind].init(layout.metadataCtor[kind]);
+          readers[kind].init(layout.readerCtor[kind]);
+          if (MemRead(readers[kind].address()) != MemRead(live.reader[kind]) ||
+              MemRead(meta[kind].address()) != MemRead(live.metadata[kind]))
             return false;
-          native<void(__thiscall*)(size_t, int, size_t)>(layout.bind)(readers[i].address(), 0,
-                                                                      files[i].address());
-          owners[i].file = files[i].address();
-          owners[i].metadata = meta[i].address();
-          roots.owner[i] = reinterpret_cast<size_t>(&owners[i]);
-          roots.reader[i] = readers[i].address();
-          roots.metadata[i] = meta[i].address();
+          native<void(__thiscall*)(size_t, int, size_t)>(layout.bind)(readers[kind].address(), 0,
+                                                                      files[kind].address());
+          owners[kind].file = files[kind].address();
+          owners[kind].metadata = meta[kind].address();
+          roots.owner[kind] = reinterpret_cast<size_t>(&owners[kind]);
+          roots.reader[kind] = readers[kind].address();
+          roots.metadata[kind] = meta[kind].address();
         }
         return true;
       }
@@ -117,7 +121,7 @@ namespace classic {
   } // namespace
 
   bool activateSource(const objects::Source& source, const objects::Database& edits,
-                      const std::string (&map)[2]) {
+                      const objects::ByKind<std::string>& map) {
     if (!g_build->view)
       return false;
     const auto& layout = *g_build->view;

@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <compare>
 #include <cstdint>
 #include <map>
@@ -7,7 +8,35 @@
 #include <variant>
 
 namespace objects {
-  enum class Kind { Unit, Ability };
+  enum class Kind { Unit, Ability, Count };
+  enum class FieldEncoding { Plain, LevelColumn };
+  // Editable families only. A discoverable metadata sheet alone does not
+  // provide a file codec, a stock source or an engine reader.
+  struct Family {
+    Kind kind;
+    const char *name, *extension, *data, *metadata, *profile, *txtPrefix;
+    FieldEncoding encoding;
+  };
+  inline constexpr std::array families{
+      Family{Kind::Unit, "units", ".w3u", "UnitData", "UnitMetaData", "UnitProfile", "Unit",
+             FieldEncoding::Plain},
+      Family{Kind::Ability, "abilities", ".w3a", "AbilityData", "AbilityMetaData", "AbilityProfile",
+             "Ability", FieldEncoding::LevelColumn},
+  };
+  static_assert([] {
+    if (families.size() != static_cast<size_t>(Kind::Count)) return false;
+    for (size_t i = 0; i < families.size(); ++i)
+      if (static_cast<size_t>(families[i].kind) != i) return false;
+    return true;
+  }());
+  constexpr const Family& family(Kind kind) { return families.at(static_cast<size_t>(kind)); }
+
+  template <class T> struct ByKind {
+    std::array<T, families.size()> values{};
+    constexpr T& operator[](Kind k) { return values.at(static_cast<size_t>(k)); }
+    constexpr const T& operator[](Kind k) const { return values.at(static_cast<size_t>(k)); }
+    bool operator==(const ByKind&) const = default;
+  };
   struct Key {
     Kind kind;
     std::string id;

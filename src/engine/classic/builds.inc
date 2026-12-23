@@ -73,7 +73,7 @@
       .hasTables = true,
       .units = {},
       .selection = { PlayerApi::Stack, 0x1b, 0x7b9880, 0x90, 0x27, 0xa03b70 },
-      .objects = {0xd4a40f, 0xe406d0, 0x1c1caa8, 0xe444a0, 0xe0b8c0, 0x19d85d0, 0x1c1cb50, ReaderAbi::StackBool,
+      .objects = {0xd4a40f, 0xe406d0, 0xe444a0, 0xe0b8c0, 0x19d85d0, {0x1c1caa8, 0x1c1cb50}, ReaderAbi::StackBool,
                   CascFiles{0x331aa0, 0x332330, 0x2d8030,
                             0xe0ba3c, 0xe0bad7, 0x3323a7, 0xe0bb06}},
       .framePrefix = "\x48\x8b\xc4\x55\x56\x57\x41\x56\x41\x57"sv,
@@ -105,7 +105,7 @@
       .hasTables = false,
       .units = { 0x2c00a0, 0x27, 0x327540, 0x1e4, 0x78e6c0, 0x8722bc, 0x29b2e0 },
       .selection = { PlayerApi::Manager, 0xce, 0x327540, 0x34, 0xcb, 0x327a10, 0xc1, 0x29b2e0, 0x8722bc },
-      .objects = { 0x18ccbe, 0x3c2800, 0x712dfc, 0x3c2820, 0x3e1d50, 0x709298, 0x712d6c },
+      .objects = {0x18ccbe, 0x3c2800, 0x3c2820, 0x3e1d50, 0x709298, {0x712dfc, 0x712d6c} },
       .framePrefix = "\x55\x8b\xec\x81\xec\xfc\x00\x00\x00"sv,
       .lookupPrefix = "\x55\x8b\xec\x51\x53\x56\x8b\xf1\x57\xb9\x05\x00\x00\x00\x89\x75\xfc"sv,
       .internPrefix = "\x55\x8b\xec\x51\x53\x8b\x5d\x08\x56\x8b"sv,
@@ -133,7 +133,7 @@
       .hasTables = true,
       .units = { 0x3c6450, 4, 0x3be7f0, 0x1e8, 0x8c468c },
       .selection = { PlayerApi::Fastcall, 0x18, 0x3be010, 0x34, 0x2e, 0x4317c0, 0x24, 0x3a8ba0, 0xacd44c },
-      .objects = { 0x256ea1, 0x70d0a0, 0x93e69c, 0x70d080, 0x728c80, 0x944d68, 0x93e6fc },
+      .objects = {0x256ea1, 0x70d0a0, 0x70d080, 0x728c80, 0x944d68, {0x93e69c, 0x93e6fc} },
       .framePrefix = "\x6a\xff\x68"sv, .frameHandler = 0x835f6b,
       .lookupPrefix = "\x56\x8b\xf1\xb9\x05\x00\x00\x00"sv,
       .internPrefix = "\x56\x57\x8b\x7c\x24\x0c\x85\xff\x8b\xf1"sv,
@@ -160,7 +160,7 @@
       .hasTables = true,
       .units = { 0x1e6670, 6, 0x1d1550, 0x1e8, 0x9addbc },
       .selection = { PlayerApi::Fastcall, 0x1a, 0x1d03d0, 0x34, 0x30, 0x2651d0, 0x26, 0x1c3200, 0xbe4238 },
-      .objects = { 0x6957e0, 0x6d7e50, 0xa4ddec, 0x6e8520, 0x702d60, 0x95211c, 0xa4de44 },
+      .objects = {0x6957e0, 0x6d7e50, 0x6e8520, 0x702d60, 0x95211c, {0xa4ddec, 0xa4de44} },
       .framePrefix = "\x55\x8b\xec\x6a\xff\x68"sv, .frameHandler = 0x8db7a8,
       .lookupPrefix = "\x56\x8b\xf1\xb9\x05\x00\x00\x00"sv,
       .internPrefix = "\x55\x8b\xec\x56\x8b\x75\x08\x57\x8b\xf9"sv,
@@ -187,7 +187,7 @@
       .hasTables = true,
       .units = {},
       .selection = { PlayerApi::Stack, 0x1d, 0x82770, 0x34, 0x46, 0xe72c0, 0x29, 0x77710, 0xd3b6f4 },
-      .objects = {0x2b7250, 0x32eb80, 0xaa0450, 0x331af0, 0x30e320, 0xa6c818, 0xaa04a8, ReaderAbi::Stack,
+      .objects = {0x2b7250, 0x32eb80, 0x331af0, 0x30e320, 0xa6c818, {0xaa0450, 0xaa04a8}, ReaderAbi::Stack,
                   StormArchive{0x39740, 0x37ef0, 0x28980, 0x28e48, 0x2898a,
                                {0x28fe7, 0x28a17}, 0x32eb99, 0x30e438}},
       .framePrefix = "\x53\x8b\xdc\x83\xec\x08\x83\xe4\xf8"sv,
@@ -219,7 +219,7 @@
       .hasTables = true,
       .units = {},
       .selection = { PlayerApi::Stack, 0x19, 0x700380, 0x48, 0x23, 0x8eee90 },
-      .objects = {0xbe1ed3, 0xcb6a00, 0x1830d30, 0xcb9ca0, 0xc8ccc0, 0x172f55c, 0x1830d88, ReaderAbi::StackBool,
+      .objects = {0xbe1ed3, 0xcb6a00, 0xcb9ca0, 0xc8ccc0, 0x172f55c, {0x1830d30, 0x1830d88}, ReaderAbi::StackBool,
                   CascFiles{0x2d77d0, 0x2d7db0, 0x28c130,
                             0xc8cdb0, 0xc8ce52, 0x2d7e09, 0xc8ce8b}},
       .framePrefix = "\x53\x8b\xdc\x83\xec\x08\x83\xe4\xf8"sv,
@@ -241,3 +241,15 @@
     },
 #endif
   };
+  // A new editable family must not silently inherit null native routes.
+  static_assert([] {
+    for (const auto& build : builds)
+      for (const auto& spec : objects::families) {
+        const auto k = spec.kind;
+        if (!build.objects.files[k]) return false;
+        if (auto& v = build.view; v && (!v->owner[k] || !v->readers[k] || !v->metadata[k] ||
+                                        !v->readerCtor[k] || !v->metadataCtor[k]))
+          return false;
+      }
+    return true;
+  }());

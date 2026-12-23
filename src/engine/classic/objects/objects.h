@@ -7,7 +7,7 @@ namespace classic {
   // callers still have to rebuild any materialized Definition/Profile.
   bool updateSource(objects::Database stage, const objects::Database& runtime, objects::Changes& out);
   bool parseSource(const std::string& bytes, void* file);
-  bool activateSource(const objects::Source&, const objects::Database&, const std::string (&map)[2]);
+  bool activateSource(const objects::Source&, const objects::Database&, const objects::ByKind<std::string>& map);
   void restoreSource();
 #ifdef SHW3_TEST_SOURCE
   void testSource();

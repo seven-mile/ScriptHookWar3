@@ -36,11 +36,14 @@ namespace objects {
         throw Error("invalid index");
       return static_cast<int>(lua_tointeger(L, i));
     }
-    Key key(lua_State* L, int i) {
+    Kind objectKind(lua_State* L, int i) {
       auto kind = indexOf(L, i);
-      if (kind > 1)
+      if (static_cast<size_t>(kind) >= families.size())
         throw Error("invalid object kind");
-      return {kind ? Kind::Ability : Kind::Unit, code(L, i + 1)};
+      return families[kind].kind;
+    }
+    Key key(lua_State* L, int i) {
+      return {objectKind(L, i), code(L, i + 1)};
     }
     Value value(lua_State* L) {
       auto type = text(L, 7);
@@ -97,7 +100,7 @@ namespace objects {
         return 1;
       }
       if (op == "ids") {
-        Kind kind = indexOf(L, 2) ? Kind::Ability : Kind::Unit;
+        Kind kind = objectKind(L, 2);
         std::set<std::string> ids;
         if (auto it = eval.source.ids.find(kind); it != eval.source.ids.end())
           ids = it->second;
@@ -152,7 +155,7 @@ namespace objects {
           db[target].base = k.id;
       } else {
         Field f{code(L, 4), indexOf(L, 5), indexOf(L, 6)};
-        if (k.kind == Kind::Unit && (f.level || f.column))
+        if (family(k.kind).encoding == FieldEncoding::Plain && (f.level || f.column))
           throw Error("unit fields are not indexed");
         if (op == "get") {
           auto found = eval.source.get(db, k, f);

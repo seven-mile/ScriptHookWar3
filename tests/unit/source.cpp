@@ -1,4 +1,5 @@
 #include "objects/source.h"
+#include "objects/map_wire.h"
 #include <cassert>
 #include <iostream>
 using namespace objects;
@@ -95,5 +96,20 @@ C;K0
   auto undo = prepare(s, live, stage);
   assert(undo.changes.modified.contains(parent));
   assert(undo.edits == stage && live == runtime);
+  // Identical rawcodes in different files must never collide. W3A carries
+  // level and column words, whereas the W3U record is unindexed.
+  Database edits, decoded;
+  edits[{Kind::Unit, "same"}].fields[{"ua1b"}] = {Value::Integer, 17};
+  edits[{Kind::Ability, "same"}].fields[{"Rtn1", 3, 1}] = {Value::Integer, 42};
+  ByKind<std::string> files;
+  for (auto kind : {Kind::Unit, Kind::Ability}) {
+    auto& bytes = files[kind];
+    for (auto word : {2, 0, 0}) wire::Word(bytes, word);
+    auto records = wire::encode(s, edits, kind);
+    assert(records.size() == 1 && wire::Merge(bytes, records, kind));
+    assert(wire::Merge(bytes, {}, kind, nullptr, &decoded));
+  }
+  assert(files[Kind::Ability].size() == files[Kind::Unit].size() + 8);
+  assert(decoded == edits);
   std::cout << "source lookup OK\n";
 }
