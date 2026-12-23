@@ -68,6 +68,7 @@ namespace {
     const auto result = update(self, x, y, context);
     static bool first = true;
     if (first) { first = false; SessionTrace("frame"); }
+    if (active) classic::flushObjects();
     if (!active) {
       // Load-game also runs update, but may skip map script initialization.
       if (!SessionReady()) return result;

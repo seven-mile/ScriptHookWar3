@@ -68,6 +68,8 @@ main.lua 返回的 factory 函数在 Session 建立时收到的唯一参数，�
 | 名称 | 签名 | 说明 | C++ 实现 |
 | --- | --- | --- | --- |
 | `game.player` | `ctx.game.player(id: integer) -> player` | 取得 0 到 15 号玩家的引用；World 结束后调用会报错。 | `Player` |
+| `objects.read` | `ctx.objects.read(fn) -> value` | 同步读取包含待发布编辑的物编视图，返回 fn(data) 的第一个结果。 | `Objects<false>` |
+| `objects.edit` | `ctx.objects.edit(fn[, done]) -> value` | 在活动处理函数中同步编辑物编并返回首个结果，发布后调用 done(status, value)。 | `Objects<true>` |
 | `session.every` | `ctx.session.every(seconds: number, fn: function)` | 注册跟随当前 Session 的计时闭包，使用模拟时间；Session 丢弃后失效，读档后重新计时。 | `SessionEvery` |
 | `session.time` | `ctx.session.time() -> number` | 返回当前 Session 的模拟时间（秒）；在时间可用之前调用会报错。 | `SessionTime` |
 
