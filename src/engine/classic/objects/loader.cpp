@@ -21,6 +21,7 @@ namespace {
 
   struct DataWorld {
     objects::Database data;
+    bool switching = false;
     packages::Plan packages;
     objects::Source source;
     std::string map[2];
@@ -255,6 +256,35 @@ const packages::Plan& classic::sessionPlan() {
 void classic::objectSessionEnd() {
   if (!dataMode)
     return;
+  restoreSource();
   unmountAssets();
   world = {};
 }
+
+bool classic::updateSource(objects::Database stage, const objects::Database& runtime,
+                           objects::Changes& out) {
+  if (world.switching || world.failed || !world.loaded[0] || !world.loaded[1])
+    return false;
+  world.switching = true;
+  struct Leave { ~Leave() { world.switching = false; } } leave;
+  auto candidate = objects::prepare(world.source, world.data, std::move(stage), runtime);
+  if (candidate.changes.requiresRegistration())
+    return false;
+  if (!candidate.changes.modified.empty() &&
+      !activateSource(world.source, candidate.edits, world.map))
+    return false;
+  world.data.swap(candidate.edits);
+  out = std::move(candidate.changes);
+  return true;
+}
+
+bool classic::parseSource(const std::string& bytes, void* file) {
+  if (bytes.size() > UINT32_MAX) return false;
+  Stream s{streamVtable, bytes.data(), 0, UINT32_MAX, static_cast<uint32_t>(bytes.size()), 0};
+  const auto result = parse(&s, 0, file);
+  return (!g_build->objects.byteResult() || result) && s.cursor == s.length;
+}
+
+#ifdef SHW3_TEST_SOURCE
+#include "../../../../tests/clients/source_view.inc"
+#endif

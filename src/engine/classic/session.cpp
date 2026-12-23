@@ -76,6 +76,9 @@ namespace {
       mods::Start();
       OutputDebugStringW(L"ScriptHookWar3: session started\n");
     }
+#ifdef SHW3_TEST_SOURCE
+    classic::testSource();
+#endif
     mods::Frame();
     return result;
   }
@@ -84,6 +87,7 @@ namespace {
     // Game destroys every remaining VM, clears instance 5 and releases
     // JASS globals. No native calls are valid in the cleanup handlers.
     SessionTrace("reset");
+    classic::restoreSource();
     const auto result = reset();
     // A load can build slots before the first frame, then reset again.
     failedProbe = false;
