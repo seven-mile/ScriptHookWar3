@@ -1,4 +1,6 @@
 #include "objects/source.h"
+#include "objects/schema.h"
+#include <algorithm>
 #include <charconv>
 #include <cmath>
 #include <string_view>
@@ -161,16 +163,16 @@ namespace objects {
         tables.emplace(name, std::move(extra));
     }
     if (backend && !backend->profiles(profileValues)) return false;
-    for (auto kind : {Kind::Unit, Kind::Ability}) {
-      bool unit = kind == Kind::Unit;
-      for (auto& [id, row] : tables[unit ? "UnitData" : "AbilityData"])
+    for (const auto& spec : families) {
+      auto kind = spec.kind;
+      for (auto& [id, row] : tables[spec.data])
         ids[kind].insert(id);
       if (backend) continue;
-      auto& p = tables[unit ? "UnitProfile" : "AbilityProfile"];
+      auto& p = tables[spec.profile];
       for (auto prefix :
            {"Common", "Human", "Orc", "Undead", "NightElf", "Neutral", "Campaign", "Item"})
         for (auto suffix : {"Func.txt", "Strings.txt"})
-          profile(read(std::string("Units\\") + prefix + (unit ? "Unit" : "Ability") + suffix), p);
+          profile(read(std::string("Units\\") + prefix + spec.txtPrefix + suffix), p);
     }
     return true;
   }
@@ -187,15 +189,15 @@ namespace objects {
     return out;
   }
   std::optional<Value> Source::stock(Key k, const Field& f) const {
-    bool unit = k.kind == Kind::Unit;
-    auto meta = tables.find(unit ? "UnitMetaData" : "AbilityMetaData");
+    const auto& spec = family(k.kind);
+    auto meta = tables.find(spec.metadata);
     if (meta == tables.end() || !meta->second.contains(f.id))
       return {};
     auto& m = meta->second.at(f.id);
     std::string table(col(m, "slk"));
     bool prof = table == "Profile";
     if (prof)
-      table = unit ? "UnitProfile" : "AbilityProfile";
+      table = spec.profile;
     auto t = tables.find(table);
     if ((!prof || profileValues.empty()) && (t == tables.end() || !t->second.contains(k.id)))
       return {};
@@ -206,7 +208,7 @@ namespace objects {
     if (data != f.column || bool(repeat) != (f.level > 0))
       return {};
     auto field = lower(col(m, "field"));
-    if (!unit) {
+    if (k.kind == Kind::Ability) {
       auto& abilities = tables.at("AbilityData");
       if (!abilities.contains(k.id))
         return {};
@@ -284,5 +286,104 @@ namespace objects {
         return stock({key.kind, row.base}, field);
     }
     return stock(key, field);
+  }
+  Changes Source::changes(const Database& before, const Database& after) const {
+    Changes result;
+    std::set<Key> changed;
+    for (auto db : {&before, &after})
+      for (const auto& [key, _] : *db)
+        changed.insert(key);
+    std::erase_if(changed, [&](const Key& key) {
+      const auto a = effective(before, key), b = effective(after, key);
+      if (a == b)
+        return true;
+      // An explicit override equal to a stock value can still select another
+      // native lookup path. Compare merged map rows, not just scalar getters.
+      if (a.base == b.base)
+        result.modified.insert(key);
+      else if (a.base.empty())
+        result.added.insert(key);
+      else if (b.base.empty())
+        result.removed.insert(key);
+      else
+        result.rebased.insert(key);
+      return false;
+    });
+    if (changed.empty())
+      return result;
+
+    std::set<Key> keys;
+    for (const auto& [kind, names] : ids)
+      for (const auto& id : names)
+        keys.insert({kind, id});
+    for (auto db : {&map, &before, &after})
+      for (const auto& [key, _] : *db)
+        keys.insert(key);
+
+    // Read untouched stock rows too. Only inspect schema-typed references
+    // to a changed family. Deliberately ignore arbitrary strings/tooltips.
+    for (const auto& spec : families) {
+      auto kind = spec.kind;
+      auto meta = tables.find(spec.metadata);
+      if (meta == tables.end())
+        continue;
+      for (const auto& [id, row] : meta->second) {
+        auto type = describe(col(row, "type"));
+        if (!type.target)
+          continue;
+        auto match = std::find_if(families.begin(), families.end(), [&](const Family& f) {
+          return Text(type.target) == f.name;
+        });
+        if (match == families.end())
+          continue;
+        auto target = match->kind;
+        if (auto it = changed.lower_bound({target, {}}); it == changed.end() || it->kind != target)
+          continue;
+        int repeat = 0, column = 0;
+        number(col(row, "repeat"), repeat);
+        number(col(row, "data"), column);
+        auto refers = [&](const Database& db, const Key& key) {
+          int levels = 1;
+          if (repeat) {
+            auto count = get(db, key, {"alev"});
+            if (count && count->type == Value::Integer)
+              levels = std::clamp(std::get<int32_t>(count->data), 1, 255);
+          }
+          for (int level = 1; level <= levels; ++level) {
+            auto v = get(db, key, {id, repeat ? level : 0, column});
+            if (!v || v->type != Value::String)
+              continue;
+            Text rest = std::get<std::string>(v->data);
+            while (!rest.empty()) {
+              auto ref = trim(take(rest, ','));
+              if (ref.size() == 4 && changed.contains({target, std::string(ref)}))
+                return true;
+              if (!type.list)
+                break;
+            }
+          }
+          return false;
+        };
+        for (const auto& key : keys) {
+          if (key.kind != kind || result.consumers.contains(key))
+            continue;
+          if (refers(before, key) || refers(after, key))
+            result.consumers.insert(key);
+        }
+      }
+    }
+    return result;
+  }
+  Candidate prepare(const Source& source, const Database& live, Database stage,
+                    const Database& runtime) {
+    for (const auto& [key, patch] : runtime) {
+      auto& row = stage[key];
+      if (!patch.base.empty())
+        row.base = patch.base;
+      for (const auto& [field, value] : patch.fields)
+        row.fields[field] = value;
+    }
+    auto changes = source.changes(live, stage);
+    return {std::move(stage), std::move(changes)};
   }
 } // namespace objects

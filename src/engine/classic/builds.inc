@@ -12,22 +12,24 @@
       SourceApi::Fastcall, 0x17c020, 0x17bc30, 0x964548, 0x18ae80, 0x4f1a0, 0x18b1d0,
       0x18af20, 0x18af60, 0x18afa0, 0x1897b0, 0x9884b0,
       {0x66b8ca, 0x25ca0, 0x329ca3, 0x335dd9, 0x31f0bb, 0x335d74, 0x335dd2, 0x335cd5, 0x18afc0, 0x3336d2}, 0x3336f1, 46};
-  namespace v129 = classic::abi::exe129;
   constexpr SourceBindings source129{
-      SourceApi::Cdecl, v129::slkOpen, v129::slkClose, v129::slkVtable,
-      v129::txtCreate, v129::txtRelease, v129::txtLoad, v129::txtKeys,
-      v129::txtSections, v129::txtCount, v129::txtValue, v129::profilePaths,
-      {0x294f1a, 0x1cd00c, 0x1cfeb0, 0x1d000b, 0x1cfefb, 0x308046, 0x1d0005, 0x1c38cd, 0x14b464, 0x1cfee2}, 0x1cff08, v129::profileCount};
+      SourceApi::Cdecl, 0x55d890, 0x55d410, 0xad5370,
+      0x56a470, 0x68150, 0x56a9f0, 0x56a530,
+      0x56a590, 0x56a5d0, 0x56a960, 0xa90170,
+      {0x294f1a, 0x1cd00c, 0x1cfeb0, 0x1d000b, 0x1cfefb, 0x308046, 0x1d0005, 0x1c38cd, 0x14b464, 0x1cfee2}, 0x1cff08, 46};
 #endif
-  namespace v131 = classic::abi::exe131;
-  constexpr SourceBindings source131{
-      SourceApi::SharedDb, v131::slkOpen, v131::slkClose, v131::slkVtable,
-      v131::txtCreate, v131::moveDb, v131::txtLoad, v131::txtKeys,
-      v131::txtSections, v131::txtCount, v131::txtValue, v131::profilePaths,
 #ifdef _M_X64
-      {0xd2a915, 0x2c196c, 0xcba14c, 0xcba159, 0xcb9016, 0xcba4c9, 0xcba5f7, 0xcb9b3b, 0xcb9d5c, 0xc0b5d5}, 0xc0b5da, v131::profileCount, 0, 0xcb8ff6};
+  constexpr SourceBindings source131{
+      SourceApi::SharedDb, 0x10da820, 0x10d9fb0, 0x1c71870,
+      0x10e8460, 0x2d3b00, 0x10e95f0, 0x10e8930,
+      0x10e8cf0, 0x10e8e60, 0x10e94a0, 0x20bc680,
+      {0xd2a915, 0x2c196c, 0xcba14c, 0xcba159, 0xcb9016, 0xcba4c9, 0xcba5f7, 0xcb9b3b, 0xcb9d5c, 0xc0b5d5}, 0xc0b5da, 46, 0, 0xcb8ff6};
 #else
-      {0xbc6319, 0x277713, 0xb648dd, 0xb64c60, 0xb63c3a, 0xb64b60, 0xb64c3f, 0xb6498c, 0xb645c9, 0xacbc36}, 0xacbc58, v131::profileCount, v131::copyDb, 0xb64c3a};
+  constexpr SourceBindings source131{
+      SourceApi::SharedDb, 0xefdbb0, 0xefd580, 0x18611f8,
+      0xf09d60, 0x288bd0, 0xf0af30, 0xf0a0c0,
+      0xf0a330, 0xf0a470, 0xf0ad20, 0x1ab17c0,
+      {0xbc6319, 0x277713, 0xb648dd, 0xb64c60, 0xb63c3a, 0xb64b60, 0xb64c3f, 0xb6498c, 0xb645c9, 0xacbc36}, 0xacbc58, 46, 0x288b00, 0xb64c3a};
 #endif
   // Supplemental evidence belongs to the exact image, independent of startup.
 #ifdef _M_X64
@@ -71,8 +73,9 @@
       .hasTables = true,
       .units = {},
       .selection = { PlayerApi::Stack, 0x1b, 0x7b9880, 0x90, 0x27, 0xa03b70 },
-      .objects = {0xd4a40f, 0xe406d0, 0x1c1caa8, 0xe444a0, 0xe0b8c0, 0x19d85d0, 0x1c1cb50, ReaderAbi::StackBool,
-                  CascFiles{v131::fileExists, v131::fileRead, v131::fileAlloc,
+      .assembly = {0xd4a4c0, 0xd4a2a0, 0x40, 0x52},
+      .objects = {0xd4a40f, 0xe406d0, 0xe444a0, 0xe0b8c0, 0x19d85d0, {0x1c1caa8, 0x1c1cb50}, ReaderAbi::StackBool,
+                  CascFiles{0x331aa0, 0x332330, 0x2d8030,
                             0xe0ba3c, 0xe0bad7, 0x3323a7, 0xe0bb06}},
       .framePrefix = "\x48\x8b\xc4\x55\x56\x57\x41\x56\x41\x57"sv,
       .lookupPrefix = "\x40\x53\x48\x83\xec\x20\x48\x8b\xd9\xb9\x05"sv,
@@ -83,7 +86,12 @@
       .jass = {.nativeName = 0x28, .pool = 0x48e0, .poolCount = 0, .byteBoolean = true, .scriptInstance = 0x48a0, .scriptVtable = 0x1c62748,
                .symbols = IndexedSymbols{.table = 0x10, .count = 0, .nodes = 8, .key = 0x28}},
       .weapon = WeaponAccess::Blz, .weaponIndex = 0,
-      .source = &source131, .startup = Startup::MessageLoop, .verifyExtra = verify131,
+      .source = &source131,
+      .view = SourceViewLayout{40, {0x230, 0x338},
+          {0x215a240, 0x215a288}, {0x215a2b0, 0x215a2c8},
+          {0xe982c0, 0xe8beb0}, {0xe170e0, 0xe16d40}, 0xe3a7f0, 0xe3a770},
+      .definitions = DefinitionLayout{{0x20bd9e0, 0x20b9b50}, 0x10d8e70, 0xdda160, 0xdddd50, 0xd26a20, 0x348970, 6, 0},
+      .startup = Startup::MessageLoop, .verifyExtra = verify131,
     },
 #else
     // 1.20e uses the Game.dll import thunk for War3.exe ordinal 497.
@@ -98,7 +106,8 @@
       .hasTables = false,
       .units = { 0x2c00a0, 0x27, 0x327540, 0x1e4, 0x78e6c0, 0x8722bc, 0x29b2e0 },
       .selection = { PlayerApi::Manager, 0xce, 0x327540, 0x34, 0xcb, 0x327a10, 0xc1, 0x29b2e0, 0x8722bc },
-      .objects = { 0x18ccbe, 0x3c2800, 0x712dfc, 0x3c2820, 0x3e1d50, 0x709298, 0x712d6c },
+      .assembly = {0x18d0c0, 0x18cb50, 0x11, 0x1f},
+      .objects = {0x18ccbe, 0x3c2800, 0x3c2820, 0x3e1d50, 0x709298, {0x712dfc, 0x712d6c} },
       .framePrefix = "\x55\x8b\xec\x81\xec\xfc\x00\x00\x00"sv,
       .lookupPrefix = "\x55\x8b\xec\x51\x53\x56\x8b\xf1\x57\xb9\x05\x00\x00\x00\x89\x75\xfc"sv,
       .internPrefix = "\x55\x8b\xec\x51\x53\x8b\x5d\x08\x56\x8b"sv,
@@ -109,6 +118,10 @@
                .symbols = ReverseSymbols{.table = 8, .count = 4, .nodes = 8, .key = 0x14, .value = 0x18}},
       .weapon = WeaponAccess::Component, .weaponIndex = 0,
       .source = &source120,
+      .view = SourceViewLayout{16, {0x30, 0x40},
+          {0x875728, 0x87574c}, {0x875760, 0x87576c},
+          {0x3bd3d0, 0x3b61d0}, {0x3c9110, 0x3c9310}, 0x3c0160, 0x3ce0c0},
+      .definitions = DefinitionLayout{{0x870ac0, 0x86fd80}, 0x414d0, 0x18e3f0, 0x18fa20, 0x1a55d0, 0x18c6c0, 7, 3},
     },
     // 1.24e
     {
@@ -122,7 +135,8 @@
       .hasTables = true,
       .units = { 0x3c6450, 4, 0x3be7f0, 0x1e8, 0x8c468c },
       .selection = { PlayerApi::Fastcall, 0x18, 0x3be010, 0x34, 0x2e, 0x4317c0, 0x24, 0x3a8ba0, 0xacd44c },
-      .objects = { 0x256ea1, 0x70d0a0, 0x93e69c, 0x70d080, 0x728c80, 0x944d68, 0x93e6fc },
+      .assembly = {0x256f70, 0x256cd0, 0x11, 0x1f},
+      .objects = {0x256ea1, 0x70d0a0, 0x70d080, 0x728c80, 0x944d68, {0x93e69c, 0x93e6fc} },
       .framePrefix = "\x6a\xff\x68"sv, .frameHandler = 0x835f6b,
       .lookupPrefix = "\x56\x8b\xf1\xb9\x05\x00\x00\x00"sv,
       .internPrefix = "\x56\x57\x8b\x7c\x24\x0c\x85\xff\x8b\xf1"sv,
@@ -132,6 +146,10 @@
       .jass = {.symbols = ReverseSymbols{.table = 8, .count = 4, .nodes = 8, .key = 0x14, .value = 0x18}},
       .weapon = WeaponAccess::Component, .weaponIndex = 0,
       .source = &source124,
+      .view = SourceViewLayout{16, {0x30, 0x40},
+          {0xaf1f28, 0xaf1f4c}, {0xaf1f60, 0xaf1f6c},
+          {0x710430, 0x710c30}, {0x70ed10, 0x70ede0}, 0x70c890, 0x6f52f0},
+      .definitions = DefinitionLayout{{0xacb2b4, 0xacaca0}, 0x4c9020, 0x257120, 0x264360, 0x2a7270, 0x2669e0, 7, 3},
     },
     // 1.27a
     {
@@ -145,7 +163,8 @@
       .hasTables = true,
       .units = { 0x1e6670, 6, 0x1d1550, 0x1e8, 0x9addbc },
       .selection = { PlayerApi::Fastcall, 0x1a, 0x1d03d0, 0x34, 0x30, 0x2651d0, 0x26, 0x1c3200, 0xbe4238 },
-      .objects = { 0x6957e0, 0x6d7e50, 0xa4ddec, 0x6e8520, 0x702d60, 0x95211c, 0xa4de44 },
+      .assembly = {0x6958a0, 0x6955f0, 0x11, 0x1f},
+      .objects = {0x6957e0, 0x6d7e50, 0x6e8520, 0x702d60, 0x95211c, {0xa4ddec, 0xa4de44} },
       .framePrefix = "\x55\x8b\xec\x6a\xff\x68"sv, .frameHandler = 0x8db7a8,
       .lookupPrefix = "\x56\x8b\xf1\xb9\x05\x00\x00\x00"sv,
       .internPrefix = "\x55\x8b\xec\x56\x8b\x75\x08\x57\x8b\xf9"sv,
@@ -155,6 +174,10 @@
       .jass = {.symbols = ReverseSymbols{.table = 8, .count = 4, .nodes = 8, .key = 0x14, .value = 0x18}},
       .weapon = WeaponAccess::Component, .weaponIndex = 0,
       .source = &source127,
+      .view = SourceViewLayout{16, {0x30, 0x40},
+          {0xbed470, 0xbed494}, {0xbed4a8, 0xbed4b4},
+          {0x6c0380, 0x6bf400}, {0x6c0460, 0x6bf480}, 0x6bf790, 0x6e4420},
+      .definitions = DefinitionLayout{{0xbec470, 0xbecd28}, 0x17a710, 0x682b00, 0x693130, 0x64e810, 0x68edf0, 7, 3},
     },
     // 1.29.2.9231 EXE, caller-clean globals and native reverse code names.
     {
@@ -168,7 +191,8 @@
       .hasTables = true,
       .units = {},
       .selection = { PlayerApi::Stack, 0x1d, 0x82770, 0x34, 0x46, 0xe72c0, 0x29, 0x77710, 0xd3b6f4 },
-      .objects = {0x2b7250, 0x32eb80, 0xaa0450, 0x331af0, 0x30e320, 0xa6c818, 0xaa04a8, ReaderAbi::Stack,
+      .assembly = {0x2b7310, 0x2b7060, 0x27, 0x35},
+      .objects = {0x2b7250, 0x32eb80, 0x331af0, 0x30e320, 0xa6c818, {0xaa0450, 0xaa04a8}, ReaderAbi::Stack,
                   StormArchive{0x39740, 0x37ef0, 0x28980, 0x28e48, 0x2898a,
                                {0x28fe7, 0x28a17}, 0x32eb99, 0x30e438}},
       .framePrefix = "\x53\x8b\xdc\x83\xec\x08\x83\xe4\xf8"sv,
@@ -181,7 +205,12 @@
       .jass = {.nativeName = 0x18, .pool = 0x2874, .poolCount = 0,
                .symbols = IndexedSymbols{.table = 8, .count = 0, .nodes = 4, .key = 0x14}},
       .weapon = WeaponAccess::Blz, .weaponIndex = 1,
-      .source = &source129, .verifyExtra = verify129,
+      .source = &source129,
+      .view = SourceViewLayout{12, {0x30, 0x40},
+          {0xd3ffcc, 0xd3fff0}, {0xd40004, 0xd40010},
+          {0x366ba0, 0x36f700}, {0x323bf0, 0x323960}, 0x32aed0, 0x323780},
+      .definitions = DefinitionLayout{{0xd3e8d8, 0xd3f048}, 0x55c860, 0x2a71e0, 0x2b3bf0, 0x27c4c0, 0x2aefb0, 6, 3},
+      .verifyExtra = verify129,
     },
     // JASS maps only. No in-world Publication.
     {
@@ -195,8 +224,9 @@
       .hasTables = true,
       .units = {},
       .selection = { PlayerApi::Stack, 0x19, 0x700380, 0x48, 0x23, 0x8eee90 },
-      .objects = {0xbe1ed3, 0xcb6a00, 0x1830d30, 0xcb9ca0, 0xc8ccc0, 0x172f55c, 0x1830d88, ReaderAbi::StackBool,
-                  CascFiles{v131::fileExists, v131::fileRead, v131::fileAlloc,
+      .assembly = {0xbe1f60, 0xbe1db0, 0x27, 0x35},
+      .objects = {0xbe1ed3, 0xcb6a00, 0xcb9ca0, 0xc8ccc0, 0x172f55c, {0x1830d30, 0x1830d88}, ReaderAbi::StackBool,
+                  CascFiles{0x2d77d0, 0x2d7db0, 0x28c130,
                             0xc8cdb0, 0xc8ce52, 0x2d7e09, 0xc8ce8b}},
       .framePrefix = "\x53\x8b\xdc\x83\xec\x08\x83\xe4\xf8"sv,
       .lookupPrefix = "\x55\x8b\xec\x6a\x05"sv,
@@ -208,7 +238,27 @@
       .jass = {.nativeName = 0x14, .pool = 0x2880, .poolCount = 0, .byteBoolean = true, .scriptInstance = 0x2860, .scriptVtable = 0x1858970, .reverseKey = 0x14,
                .symbols = IndexedSymbols{.table = 8, .count = 0, .nodes = 4, .key = 0x14}},
       .weapon = WeaponAccess::Blz, .weaponIndex = 0,
-      .source = &source131, .startup = Startup::MessageLoop, .verifyExtra = verify131,
+      .source = &source131,
+      .view = SourceViewLayout{20, {0x118, 0x19c},
+          {0x1b2ef78, 0x1b2ef9c}, {0x1b2efb0, 0x1b2efbc},
+          {0xd02a10, 0xcf83d0}, {0xc95e80, 0xc95a70}, 0xcb2960, 0xcb28f0},
+      .definitions = DefinitionLayout{{0x1ab21f8, 0x1aaf8d4}, 0xefc930, 0xc61830, 0xc66b40, 0xbc39b0, 0x2f1a00, 6, 0},
+      .startup = Startup::MessageLoop, .verifyExtra = verify131,
     },
 #endif
   };
+  // A new editable family must not silently inherit null native routes.
+  static_assert([] {
+    for (const auto& build : builds)
+      for (const auto& spec : objects::families) {
+        const auto k = spec.kind;
+        if (!build.objects.files[k] || !build.assembly.entry || !build.assembly.layer) return false;
+        for (const auto& other : objects::families)
+          if (other.kind != k && build.assembly.category[k] == build.assembly.category[other.kind])
+            return false;
+        if (auto& v = build.view; v && (!v->owner[k] || !v->readers[k] || !v->metadata[k] ||
+                                        !v->readerCtor[k] || !v->metadataCtor[k]))
+          return false;
+      }
+    return true;
+  }());

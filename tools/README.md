@@ -22,4 +22,4 @@ abi-graphs.py 接受一个或多个 PE 文件，每个文件输出一条记录�
 
 审核时记录每个候选的调用上下文、其他候选、独立对照与实机结果。看不到调用可能源自内联或可观察范围。多个匹配不应自动取第一项。规则在这些历史客户端上调整过，不能用已知样本命中率推断下一版本的可靠性。
 
-[Adapter 契约](../docs/design/classic.md) · [验收](../tests/README.md)
+[版本适配](../docs/design/porting.md) · [Adapter 契约](../docs/design/classic.md) · [验收](../tests/README.md)

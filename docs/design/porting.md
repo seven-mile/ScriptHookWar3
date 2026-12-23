@@ -1,0 +1,45 @@
+# Classic 客户端版本适配
+
+新增客户端从 [GameBuild](../../src/engine/classic/build.h) 和 [builds.inc](../../src/engine/classic/builds.inc) 开始。前者定义字段与共用布局，后者是填写版本数据的唯一入口。先选架构，再添加一条完整映像描述。由 [Adapter](../../src/engine/classic/adapter.cpp) 一次选定构建。业务代码不再用时间戳、位宽或版本号二次查表。
+
+## 从证据到字段
+
+先按[离线工具说明](../../tools/README.md)保存目标客户端的观察结果。保留输入文件摘要、架构和候选依据。函数、全局变量和调用点使用模块 RVA。成员偏移默认按字节，带 Word 的字段按指针宽度，Slot 表示虚表下标。不要把文件偏移或运行时绝对地址填进表。
+
+| 要填写的字段 | 候选来源 | 合入前再确认 |
+| --- | --- | --- |
+| image、timestamp、imageSize、update、clockSetter、reset | [inspect-port](../../tools/inspect-port.py) 查看映像与类型，[abi-evidence](../../tools/abi-evidence.py) 查看 frame，[abi-graphs](../../tools/abi-graphs.py) 对照时钟写入 | 核对调用点目标和函数前缀，验证连续开局、退出和读档 |
+| getInstance、lookupNative、jass、vmCount、vmCode、internCode、resolveCode | abi-evidence 的基础候选和 abi-graphs 的 VM 写入、双向字典证据 | 核对字符串池索引、脚本上下文及 code 存读两端。区分内联和独立入口 |
+| objects、source | abi-graphs 的 source.* 和 SLK 所有者析构。共享 TXT 另看 [abi-runtime](../../tools/abi-runtime.py) 调用的 [abi-txt](../../tools/abi-txt.py) | 用调用者确认参数、返回值与释放责任。复制构造和内联 retain 分别记录。核对地图规则层、已有自定义物编和资源读取 |
+| view | 从 W3U/W3A 文件加载、Reader 绑定和 Metadata 使用处交叉确认 | 同一 World 对比原生根、替换根和还原根，验证两次换源之间延迟重建仍读到当前值 |
+| definitions | Win32 的 unitTypes.table、unitTypes.hash 可作为单位表线索。其余从原生构造、查询和析构配对 | 核对池链表、析构槽和五张 SLK 的绑定顺序。用独立客户端测试，禁止将单位表候选直接套到技能表 |
+
+工具不生成可直接安装的描述符。图规则主要扩展 Win32，运行时观察只能补充可见性。空候选、多候选或同一调用的重复证据都不足以启用能力。尤其是 view 和 definitions 仍需要人工确认。新布局如果只是偏移变化，修改版本数据。遇到新的所有权或调用约定，再为对应操作增加实现。
+
+## 能力与所有权
+
+- 开局物编使用必需的 objects 和 source。保持这两者的校验，即使尚未接入运行期换源。
+- `GameBuild::view` 缺省时，[换源入口](../../src/engine/classic/objects/loader.cpp)直接拒绝。每对值按单位、技能排列。两个 Owner 来自管理器表，Reader 和 Metadata 分别有两个全局槽，合计六个根。[视图实现](../../src/engine/classic/objects/source_view.cpp)检查原生文件虚表及 Metadata 归属。Owner 的前两个字保留原值，后两个字指向文件和 Metadata。
+- `GameBuild::definitions` 独立可选。[换源验收驱动](../../tests/clients/source_view.inc)需要这组数据才能逐出并重建记录。缺项时明确失败。不要用零地址占位来启用未验证的功能。
+- 共用的原生对象存储容量写在布局类型中。新增版本须检查构造写入范围和对齐，检查非释放析构的参数。当前容量只覆盖已验证样本。
+
+## 扩展可编辑对象种类
+
+[对象种类表](../../src/objects/database.h)只列出可以实际读写的种类。科技和可破坏物目前能发现元数据，尚未接入读写。添加一种对象时依次检查以下边界。
+
+1. 在 Kind 末尾、Count 前追加枚举，再按相同顺序填写 families。已有编号用于 Lua 桥接，保留原顺序。声明文件后缀、主表、元数据、Profile 来源和字段编码。[地图文件](../../src/objects/map_wire.h)按编码决定是否读写等级与列，不能从“是不是技能”推断。不同文件格式需要独立验证。
+2. 在 [Source](../../src/objects/source.cpp) 接入实际表、默认值和引用语义，检查专属字段规则和 [Lua 模型](../../src/lua/object_model.inc)。能解析元数据不代表可以沿用技能的等级或单位的 Profile 查询。
+3. 核对 assembly.category 的原生编号（单位 0、技能 4），在每个构建填入 objects.files 和已启用 view 的各列。列按 families 排列，缺少非零入口会在编译时失败。当前开局与换源要求整组齐备，加载器等待每种文件完成。若某客户端没有这种原生加载过程，先处理该客户端的支持范围，不能填假地址或沿用其他种类的入口。
+4. 先用同 rawcode 跨文件往返测试检查隔离，再在普通地图验证首次加载、运行期换源、还原和读档。原生记录的重建另行验收，不由文件支持自动推导。
+
+## 验收顺序
+
+按[验收手册](../../tests/README.md)先构建对应位宽的普通插件，运行离线测试和普通地图回归。再单独构建换源测试版，核对同一局旧单位 6、新单位 600 和读档还原。共享 TXT 客户端另做交金与完整载图的对照。每项记录客户端、地图、构建宏、对照方式和未覆盖的行为。
+
+[Adapter 契约](classic.md) · [物编源](objects.md)
+
+## 战役与关卡装配
+
+从 objects.caller 所在的单层工厂向上找连续两次调用该工厂的函数。确认它先清空 Owner，再依次请求 war3campaign 和 war3map，两者存在时合并到后者并析构前者。将函数和工厂 RVA 填入 assembly.entry 和 layer，两处 call 相对入口的偏移填入 firstCall 和 secondCall。安装前核对两处目标及原有文件读写链。
+
+检查 Owner 前缀和两次虚调用。当前六端的类别在第二个指针字的低 32 位，File 在第三个字，通知槽为 3。确认工厂只需要类别，透传路径指针，并在文件加载成功后执行 WTS 处理。私有装配只屏蔽通知。工厂申请空 File 时通过私有路径指针标识一次空读。还需核对流模式 1 写出 v2、流虚槽 1 释放缓冲、File 槽 0 删除实例。用缺层、双层同名字段、不同 WTS 同编号和原地读档验证。

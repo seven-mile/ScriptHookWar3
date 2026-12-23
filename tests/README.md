@@ -35,3 +35,28 @@ python tests/clients/check-six.py LOG120 LOG124 LOG127 LOG129 LOG131x86 LOG131x6
 2. 看到 `D ready` 后按 D。防御命令 852055 应送达步兵和火枪手（12456），跳过牧师（3）。缺少预期命令时脚本会等待，请检查窗口焦点和热键。
 3. 每见一次 `tab ready` 就按一次 Tab，共三次。核对金色高亮和日志。步兵、火枪手、牧师、步兵的组大小依次为 3、2、1、3。脚本检查各组互斥且覆盖整个选集、当前组和焦点一致、Tab 顺序与组数组相符且平铺首项稳定。
 4. 脚本随后验证三名圣骑士各占一组、移除步兵组代表后的幸存者和空选。等待 `selection complete`。
+
+## World Source 专项
+
+只在一次性单机测试目录运行。两个包均替换 audit，保留三份示例包，不要同时装。每个用例启动新进程，地图、日志、存档槽和清理步骤同上。正常构建不会执行测试驱动。
+
+使用独立的中间目录和输出目录编译测试 ASI。以下命令使用开发者 PowerShell，1.31 x64 把 x86 换成 x64。该宏仅供这里使用，切勿分发测试 ASI。
+
+```powershell
+$prior = $env:CL
+try {
+    $env:CL = "$prior /DSHW3_TEST_SOURCE"
+    msbuild ScriptHookWar3.sln /p:Configuration=Release /p:Platform=x86 /p:IntDir="$PWD/obj-proof-x86/" /p:OutDir="$PWD/bin-proof-x86/"
+} finally { $env:CL = $prior }
+```
+
+1. 六端使用 [world-source](clients/world-source)。开局攻击 6，保存后测试驱动第 2、10、11 帧选入 600、777、600，第 7 和 14 帧从当前源重建。确认第一个 World 中旧单位和新单位分别为 6 和 600，原地读档后两者均为 6。中间的 777 只用于替换压力，未在该帧创建单位。
+2. 两个 1.31 使用 [world-gold](clients/world-gold)，固定上述 Plunder Isle LV 和出生点。先用普通 ASI 跑基线，再在测试副本 final.lua 末尾追加 `objects.ability("Argl"):set("Rtn1",0,"int",1,1)`，普通 ASI 重新开局获得完整加载对照。还原该 Lua 文件，换为测试 ASI 重跑。检查矿量下降，避免把未采矿当成禁止交金。
+3. 各次等待 `source complete`。测试版在识别到 source-test 包后才执行原生缓存逐出。它只为这些场景设计，不用于验证正常退出、任意地图或活动实例迁移。
+
+```powershell
+python tests/clients/check-world-source.py attack LOG120 LOG124 LOG127 LOG129 LOG131x86 LOG131x64
+python tests/clients/check-world-source.py baseline BASE86 BASE64
+python tests/clients/check-world-source.py full FULL86 FULL64
+python tests/clients/check-world-source.py gold LIVE86 LIVE64
+```

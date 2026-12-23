@@ -1,6 +1,6 @@
 # Classic Engine Adapter
 
-[设计首页](README.md) · [移植工具](../../tools/README.md)
+[设计首页](README.md) · [版本适配](porting.md) · [移植工具](../../tools/README.md)
 
 ## 一个描述符，三类决策
 
