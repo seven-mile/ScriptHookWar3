@@ -4,18 +4,18 @@ local function id(s) return (string.unpack(">I4", s)) end
 return function(ctx)
     local p, enemy = J("Player", 0), J("Player", 1)
     local heroId = id("HZ01")
-    local altar, hero, target
+    local altar, hero, target, barracks
     local save = [[Save\shw3-six.w3z]]
-    local restored = false
+    local restored, requested = false, false
     local phase, tick = 1, 0
     local function create(key, x)
         return assert(J("CreateUnit", p, id(key), x, 0, 0))
     end
-    local function trained()
+    local function trained(typeId)
         local g = J("CreateGroup")
         J("GroupEnumUnitsOfPlayer", g, p, nil)
         local u = J("FirstOfGroup", g)
-        while u and J("GetUnitTypeId", u) ~= heroId do
+        while u and J("GetUnitTypeId", u) ~= typeId do
             J("GroupRemoveUnit", g, u)
             u = J("FirstOfGroup", g)
         end
@@ -23,6 +23,19 @@ return function(ctx)
         return u
     end
     ctx.session.every(0.25, function()
+        if not control and not requested then
+            requested = true
+            if restored then
+                game.log("golden cold")
+            else
+                assert(J("GetObjectName", heroId) ~= "Golden Archimonde")
+                assert(J("GetObjectName", id("AZ01")) ~= "Dominion")
+                altar = create("halt", 500)
+                game.log("golden cached")
+            end
+            state.request = 2
+            return
+        end
         if restored then
             restored = false
             local u = create("HZ01", 0)
@@ -50,12 +63,16 @@ return function(ctx)
             local listed = J("IssueImmediateOrderById", probe, id("Hmkg"))
             game.log("mountain king " .. tostring(listed))
             J("RemoveUnit", probe)
-            altar = create("halt", 500)
+            if phase == 1 then
+                barracks = create("hZ02", -1500)
+                assert(J("IssueImmediateOrderById", barracks, id("hZ03")))
+            end
+            altar = altar or create("halt", 500)
             local ok = J("IssueImmediateOrderById", altar, heroId)
             game.log("train " .. tostring(ok))
             assert(ok)
         elseif tick > 1 and not hero then
-            hero = trained()
+            hero = trained(heroId)
             assert(tick < 48, "training timeout")
             if not hero then return end
             local a = assert(war3.weapon1(hero))
@@ -86,14 +103,23 @@ return function(ctx)
             assert(J("GetOwningPlayer", target) == p, "charm failed")
             game.log("charm complete")
             for _, u in ipairs({target, hero, altar}) do J("RemoveUnit", u) end
-            hero = nil
+            if barracks then
+                local recruit = assert(trained(id("hZ03")))
+                assert(J("GetUnitName", recruit) == "Golden Squire")
+                assert(J("GetUnitAbilityLevel", recruit, id("AZ02")) == 1)
+                game.log("golden batch")
+                J("RemoveUnit", recruit)
+                J("RemoveUnit", barracks)
+                barracks = nil
+            end
+            hero, altar = nil, nil
             if phase == 3 then
                 tick = -10000
                 assert(J("SaveGameExists", save))
                 J("LoadGame", save, false)
                 return
             end
-            if phase == 1 and J("GetObjectName", heroId) == "Radiant Archimonde" then
+            if control then
                 game.log("golden complete")
                 tick = -10000
                 return
@@ -105,6 +131,7 @@ return function(ctx)
     return {
         schema = 1, fields = {request = 1},
         on_create = function()
+            if control then return end
             assert(not J("SaveGameExists", save))
             local t = J("CreateTrigger")
             assert(J("TriggerAddAction", t, jass.code("save")))

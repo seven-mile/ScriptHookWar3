@@ -9,9 +9,6 @@ namespace objects {
     std::set<Key> added, removed, rebased, modified;
     // One hop only, including both old and new references. Never recursively expand.
     std::set<Key> consumers;
-    bool requiresRegistration() const {
-      return !added.empty() || !removed.empty() || !rebased.empty();
-    }
   };
 
   // Immutable for the entire evaluation, including every reload in the same
@@ -43,6 +40,8 @@ namespace objects {
   struct Candidate {
     Database edits;
     Changes changes;
+    // Within a World, registered keys keep their family and stock parent.
+    bool preservesIdentities(const Source& source, const Database& live) const;
   };
   Candidate prepare(const Source& source, const Database& live, Database stage,
                     const Database& runtime = {});

@@ -346,7 +346,7 @@ classic::Publication classic::publish(const packages::Plan& plan, const objects:
     return Publication::Rejected;
   }
   auto next = objects::prepare(world.source, world.data, std::move(stage), runtime);
-  if (next.changes.requiresRegistration())
+  if (!next.preservesIdentities(world.source, world.data))
     return Publication::Rejected;
   // A learned ability can still reference a removed level. No migration in C.
   for (const auto& key : next.changes.modified) {
@@ -358,7 +358,7 @@ classic::Publication classic::publish(const packages::Plan& plan, const objects:
                          std::get<int32_t>(count->data) < std::get<int32_t>(old->data)))
       return Publication::Rejected;
   }
-  if (!next.changes.modified.empty()) {
+  if (!next.changes.modified.empty() || !next.changes.added.empty()) {
     world.fault = true;
     auto result = publishRecords(world.source, next, world.map);
     world.fault = result == Publication::Fault;
