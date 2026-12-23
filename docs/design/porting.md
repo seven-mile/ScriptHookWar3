@@ -24,6 +24,18 @@
 - [运行期发布](publication.md)要求 view、definitions、publication 齐备。缺任一项时在准备候选和安装过滤器之前拒绝。Profile 使用池的客户端填 `ProfilePools`，载荷内嵌在映射节点的客户端填 `InlineProfiles` 并提供构造、析构信息。存储方式独立于 TXT 的所有权，不能根据位宽推断。
 - 共用的原生对象存储容量写在布局类型中。新增版本须检查构造写入范围和对齐，检查非释放析构的参数。当前容量只覆盖已验证样本。
 
+### 发布调用约定
+
+在 [builds.inc](../../src/engine/classic/builds.inc) 分开填写三项。核对调用点的寄存器、栈参数和清栈方。x64 使用统一调用约定，仍要核对参数个数。
+
+| 绑定 | 1.20e、1.24e、1.27a | 1.29.2 | 1.31 两端 |
+|---|---|---|---|
+| `SourceBindings::sheets` | Fastcall | Cdecl | CdeclPathOnly |
+| `PublicationLayout::globals` | Fastcall | Cdecl | Cdecl |
+| `PublicationLayout::pathAbi` | Fastcall4 | Cdecl4 | Cdecl5 |
+
+[SLK 打开入口](../../src/engine/classic/objects/map_host.cpp)由初次读取和重建共用。检查是否还要传路径以外的第二个参数。`globals` 只管显示阶段、按 ID 取记录和单位构造，六端这几处调用约定一致地分组。移植时逐项核对，出现分歧再拆分。[寻路纹理入口](../../src/engine/classic/objects/publication_native.cpp)单独检查是否有第五个参数，不能从 TXT 共享所有权或 Profile 存储方式推断签名。
+
 ## 扩展可编辑对象种类
 
 [对象种类表](../../src/objects/database.h)只列出可以实际读写的种类。科技和可破坏物目前能发现元数据，尚未接入读写。添加一种对象时依次检查以下边界。

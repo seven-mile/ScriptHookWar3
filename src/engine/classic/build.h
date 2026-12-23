@@ -43,8 +43,10 @@ struct CascFiles {
   size_t exists, read, alloc;
   size_t existsCall, readCall, allocCall, streamOperand;
 };
+enum class SheetAbi { Fastcall, Cdecl, CdeclPathOnly };
 struct SourceBindings {
   SourceApi api;
+  SheetAbi sheets;
   size_t slkOpen, slkClose, slkVtable;
   size_t create, release, load, keys, sections, count, value, paths;
   // Engine consumers of each operation, in the same order (no vtable).
@@ -79,7 +81,11 @@ struct InlineProfiles {
   size_t unitDestructorSlot = 1, initializeSlot = 0;
   static constexpr size_t headsWord = 1, keyWord = 1, payloadWord = 2;
 };
+enum class PublicationCall { Fastcall, Cdecl };
+enum class PathAbi { Fastcall4, Cdecl4, Cdecl5 };
 struct PublicationLayout {
+  PublicationCall globals; // Display, keyed getters and unit builder.
+  PathAbi pathAbi;
   std::variant<ProfilePools, InlineProfiles> profiles;
   size_t ui[2];
   size_t display, count, row, drop, key, countReturn, rowReturn;

@@ -4,6 +4,7 @@
 
 namespace classic {
   void objectSessionEnd();
+  size_t openSheet(const char* path);
   bool buildFile(const objects::Source&, const objects::Database&, objects::Kind,
                  const std::string& baseline, std::string& bytes, void* file);
   bool activateSource(const objects::Source&, const objects::Database&, const objects::ByKind<std::string>& map);
