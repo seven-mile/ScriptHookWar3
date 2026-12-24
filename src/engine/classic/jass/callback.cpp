@@ -102,25 +102,18 @@ namespace {
     return node + 0x18;
   }
 
-  // Keep these inert names below the existing persistent callback limit.
+  // The six Classic readers use a 2048-byte buffer including NUL.
   // '+' continues a snapshot, '.' publishes its last piece, '-' is spare.
-  constexpr size_t chunk = 48, maxSlots = 1024;
+  constexpr size_t chunk = 1984, maxSlots = 1024;
+  static_assert(objectPrefix.size() + 1 + chunk < 2048);
   bool Receive(std::string_view part) {
     if (objectSlots.size() > maxSlots) return false;
     if (part == "-") return incoming.empty();
-    if (complete || part.size() < 3 || part.size() > 1 + chunk * 2 || part.size() % 2 != 1)
-      return false;
+    if (complete || part.size() < 2 || part.size() > 1 + chunk) return false;
     const char tag = part.front();
-    if (tag == '+' && part.size() != 1 + chunk * 2) return false;
     part.remove_prefix(1);
-    constexpr std::string_view hex = "0123456789abcdef";
-    while (!part.empty()) {
-      auto a = hex.find(part[0]), b = hex.find(part[1]);
-      if (a == hex.npos || b == hex.npos) return false;
-      incoming += static_cast<char>(a * 16 + b);
-      part.remove_prefix(2);
-    }
-    if (tag == '+') return true;
+    incoming += part;
+    if (tag == '+') return part.size() == chunk;
     if (tag != '.') return false;
     complete = classic::restoreObjects(incoming);
     incoming.clear();
@@ -216,15 +209,11 @@ bool mods::ReserveObjects(size_t bytes) {
 }
 
 void mods::SaveObjects(std::string_view bytes) {
-  constexpr auto hex = "0123456789abcdef";
   for (auto [code, label] : objectSlots) {
     std::string name(objectPrefix);
     name += bytes.empty() ? '-' : bytes.size() > chunk ? '+' : '.';
     auto part = bytes.substr(0, chunk);
-    for (unsigned char c : part) {
-      name += hex[c >> 4];
-      name += hex[c & 15];
-    }
+    name += part;
     bytes.remove_prefix(part.size());
     if (label) AssignName(label, name.c_str());
     else names.at(code) = std::move(name);

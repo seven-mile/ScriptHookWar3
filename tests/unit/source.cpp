@@ -1,5 +1,6 @@
 #include "objects/source.h"
 #include "objects/snapshot.h"
+#include "objects/snapshot_codec.h"
 #include <cassert>
 #include <iostream>
 using namespace objects;
@@ -145,6 +146,23 @@ C;K0
   edits[{Kind::Unit, "z000"}].fields[{"unam"}] = {Value::String, "Iron Ranger"};
   auto liveEdits = prepare(s, {}, initial, edits).edits;
   auto saved = snapshot::encode(packagesInOrder, initial, liveEdits);
+  auto packed = snapshot::pack(saved);
+  assert(snapshot::unpack(packed) == saved);
+  for (size_t i = 0; i < packed.size(); ++i)
+    assert(!snapshot::unpack(std::string_view(packed).substr(0, i)));
+  assert(!snapshot::unpack(packed + "AAAA"));
+  packed[packed.size() / 2] = '!';
+  assert(!snapshot::unpack(packed));
+  std::string full(snapshot::limit, '\0');
+  uint32_t rng = 1;
+  for (auto& c : full) {
+    rng = rng * 1664525u + 1013904223u;
+    c = static_cast<char>(rng >> 24);
+  }
+  auto large = snapshot::pack(full);
+  assert(large.size() > full.size() && large.size() <= 1024 * 1984);
+  assert(snapshot::unpack(large) == full);
+  assert(snapshot::pack(full + "x").empty());
   assert(!saved.empty() && snapshot::decode(packagesInOrder, saved) == edits);
   for (size_t n = 0; n < saved.size(); ++n)
     assert(!snapshot::decode(packagesInOrder, std::string_view(saved).substr(0, n)));

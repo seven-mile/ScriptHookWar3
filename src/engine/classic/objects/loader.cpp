@@ -4,6 +4,7 @@
 #include "engine/classic/memory.h"
 #include "lua/object_data.h"
 #include "objects/snapshot.h"
+#include "objects/snapshot_codec.h"
 #include "engine/classic/objects/objects.h"
 #include "engine/classic/objects/assets.h"
 #include "runtime/mod_session.h"
@@ -383,16 +384,19 @@ namespace classic {
   bool restoreObjects(std::string_view bytes) {
     if (!world.ready() || world.switching || world.fault) return false;
     ObjectScope scope;
-    auto rows = objects::snapshot::decode(world.packages, bytes);
+    auto raw = objects::snapshot::unpack(bytes);
+    if (!raw) return false;
+    auto rows = objects::snapshot::decode(world.packages, *raw);
     if (!rows || commit(world.data, *rows) != Publication::Applied) return false;
-    log("object restore " + std::to_string(bytes.size()));
+    log(std::format("object restore {} bytes, {} encoded", raw->size(), bytes.size()));
     return true;
   }
 
   static Publication applyDraft() {
     // Reserve inert slots before touching the native records. A rejection
     // must leave the last published snapshot intact, including on first use.
-    auto bytes = objects::snapshot::encode(world.packages, world.initial, world.draft);
+    auto bytes = objects::snapshot::pack(
+        objects::snapshot::encode(world.packages, world.initial, world.draft));
     if (bytes.empty() || !mods::ReserveObjects(bytes.size())) return Publication::Rejected;
     auto result = commit(std::move(world.draft), {});
     if (result == Publication::Applied) mods::SaveObjects(bytes);
