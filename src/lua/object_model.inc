@@ -2,7 +2,7 @@ R"LUA(
 -- Descriptors are private to this VM. Public catalog queries return copies.
 local families = {units="Unit", abilities="Ability", buffs="AbilityBuff",
                   upgrades="Upgrade", destructables="Destructable", doodads="Doodad"}
-local catalog, schema = {}, {}
+local schema = {}
 local refs = {units=0, abilities=1}
 
 local function copy(t)

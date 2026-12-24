@@ -371,13 +371,16 @@ namespace classic {
                      Receipt& receipt) {
     if (!world.ready() || world.fault || world.switching) return false;
     ObjectScope scope;
-    auto& latest = world.receipt ? world.draft : world.data;
-    if (!write) return fn(world.source, latest);
-    auto copy = latest;
-    if (!fn(world.source, copy)) return false;
+    if (!write) return fn(world.source, world.receipt ? world.draft : world.data);
+    // Copy the published state once per batch. Later Lua calls roll back
+    // their own writes on failure, preserving earlier edits and callbacks.
+    if (!world.receipt) world.draft = world.data;
+    if (!fn(world.source, world.draft)) {
+      if (!world.receipt) world.draft.clear();
+      return false;
+    }
     if (!world.receipt)
       world.receipt = std::make_shared<std::optional<Publication>>();
-    world.draft.swap(copy);
     receipt = world.receipt;
     return true;
   }

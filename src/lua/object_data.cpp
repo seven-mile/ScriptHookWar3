@@ -7,6 +7,7 @@
 #include <fstream>
 #include <lua.hpp>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <vector>
 
@@ -68,6 +69,24 @@ namespace objects {
       const Source& source;
       bool session = false, writable = true;
       unsigned cursor[3]{};
+      // One before-image per touched row. A missing value marks an insertion.
+      std::map<Key, std::optional<Definition>> before;
+
+      Definition& edit(const Key& k) {
+        if (session && !before.contains(k)) {
+          auto it = db.find(k);
+          if (it == db.end()) before.emplace(k, std::nullopt);
+          else before.emplace(k, it->second);
+        }
+        return db[k];
+      }
+
+      void rollback() {
+        for (auto& [k, original] : before) {
+          if (original) db.at(k) = std::move(*original);
+          else db.erase(k);
+        }
+      }
 
       std::string allocate(const Key& parent) {
         // War3 distinguishes heroes by an uppercase first letter. Separate
@@ -172,9 +191,9 @@ namespace objects {
           auto copy = eval.source.effective(db, k);
           if (copy.base.empty())
             copy.base = k.id;
-          db.emplace(target, std::move(copy));
+          eval.edit(target) = std::move(copy);
         } else
-          db[target].base = k.id;
+          eval.edit(target).base = k.id;
         if (db.size() > 4096) throw Error("too many object rows");
         lua_pushstring(L, target.id.c_str());
         return 1;
@@ -199,7 +218,7 @@ namespace objects {
           throw Error("unknown data command");
         if (!eval.writable) throw Error("read-only object view");
         auto v = value(L);
-        auto& fields = db[k].fields;
+        auto& fields = eval.edit(k).fields;
         if (fields.contains(f) && fields.at(f).type != v.type)
           throw Error("inconsistent type for " + f.id);
         fields[f] = std::move(v);
@@ -239,6 +258,7 @@ namespace objects {
     }
     constexpr char api[] = R"LUA(
 local call = ...
+local catalog = {}
 local methods = {}
 local function ref(kind,id) return setmetatable({kind=kind,id=id},{__index=methods}) end
 objects = {unit=function(id) return ref(0,id) end, ability=function(id) return ref(1,id) end}
@@ -304,14 +324,14 @@ end
     // The model stays local to this call. In particular we never expose
     // setmetatable, the legacy raw setter, or a global data table to Session.
     static constexpr char model[] =
-        "local call,setmetatable,fn=...; local data\n"
+        "local catalog={}\nreturn function(call,setmetatable,fn) local data\n"
 #include "lua/object_model.inc"
-        "return fn(data)";
-    // Cache only the compiled factory. Every invocation gets fresh local
-    // metadata, proxies and a separately expiring command capability.
+        "return fn(data) end";
+    // One immutable Source per Session VM. Only the private schema catalog
+    // survives a call. Proxies and the expiring command slot remain local.
     if (lua_rawgetp(L, LUA_REGISTRYINDEX, model) == LUA_TNIL) {
       lua_pop(L, 1);
-      if (luaL_loadbufferx(L, model, sizeof(model) - 1, "@objects", "t"))
+      if (luaL_loadbufferx(L, model, sizeof(model) - 1, "@objects", "t") || lua_pcall(L, 0, 1, 0))
         return false;
       lua_pushvalue(L, -1);
       lua_rawsetp(L, LUA_REGISTRYINDEX, model);
@@ -331,11 +351,15 @@ end
     const int status = lua_pcall(L, 3, 1, 0);
     *slot = nullptr;
     lua_remove(L, -2);
-    if (status != LUA_OK) return false;
+    if (status != LUA_OK) {
+      eval.rollback();
+      return false;
+    }
     if (writable) {
       try {
         validate(draft, &source);
       } catch (const std::exception& e) {
+        eval.rollback();
         lua_pop(L, 1);
         lua_pushstring(L, e.what());
         return false;
