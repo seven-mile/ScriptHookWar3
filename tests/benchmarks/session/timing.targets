@@ -1,0 +1,11 @@
+<Project>
+  <ItemGroup>
+    <ClCompile Update="src\engine\classic\session.cpp">
+      <PreprocessorDefinitions>Frame=FrameProbe;flushObjects=FlushProbe;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Update="src\lua\lua_mods.cpp">
+      <PreprocessorDefinitions>accessObjects=AccessProbe;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="$(MSBuildThisFileDirectory)session_timing.cpp" />
+  </ItemGroup>
+</Project>

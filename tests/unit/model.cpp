@@ -92,10 +92,8 @@ int main() {
     lua_settop(L, 0);
     std::string chunk = std::string("return function(data) ") + body + " end";
     assert(luaL_dostring(L, chunk.c_str()) == LUA_OK);
-    Database draft = d;
-    bool ok = objects::access(L, s, draft, edit);
+    bool ok = objects::access(L, s, d, edit);
     assert(lua_gettop(L) == 2);
-    if (ok && edit) d.swap(draft);
     return ok;
   };
   s.ids[Kind::Unit].insert("Hpal");
@@ -123,7 +121,23 @@ int main() {
   lua_gc(L, LUA_GCCOLLECT);
   assert(access(false, "return data.units.z003.abilities[1].id"));
   assert(std::string(lua_tostring(L,-1))=="Q000");
+  assert(access(true, R"(
+    data.units.z003.life.max=1201
+    data.schema.units:field("uhpm").field="poison"
+  )"));
+  assert(access(false, R"(
+    assert(data.units.z003.life.max==1201)
+    assert(data.schema.units:field("uhpm").field=="HP")
+  )"));
   auto accepted = d;
+  assert(!access(true, R"(
+    data.units.z003.life.max=42
+    data.units.z003.life.max=17
+    data.units.Hpal:clone("HT99")
+    data.units.hkni:derive("hB99")
+    error("abort")
+  )"));
+  assert(d == accepted);
   assert(!access(false, "data.units.z003.hp=1"));
   assert(!access(false, "data.units.z003:clone()"));
   assert(!access(true, "retained.hp=1"));

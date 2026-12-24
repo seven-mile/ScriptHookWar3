@@ -14,6 +14,7 @@ namespace classic {
   enum class Publication { Rejected, Applied, Fault };
   using Receipt = std::shared_ptr<std::optional<Publication>>;
   // Session edits in one frame share a logical draft and a publication result.
+  // A failing writer must leave the draft unchanged.
   bool accessObjects(bool write, const std::function<bool(const objects::Source&, objects::Database&)>& fn,
                      Receipt& receipt);
   void flushObjects();
