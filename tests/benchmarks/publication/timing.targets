@@ -1,0 +1,12 @@
+<Project>
+  <!-- Rename only the calls and definitions in these two translation units. -->
+  <ItemGroup>
+    <ClCompile Update="src\engine\classic\objects\loader.cpp">
+      <PreprocessorDefinitions>ReserveObjects=ReserveProbe;SaveObjects=SaveProbe;flushObjects=FlushReal;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Update="src\engine\classic\objects\publication.cpp">
+      <PreprocessorDefinitions>publishRecords=PublishReal;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="$(MSBuildThisFileDirectory)timing.cpp" />
+  </ItemGroup>
+</Project>

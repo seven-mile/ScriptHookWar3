@@ -17,6 +17,7 @@ namespace classic {
   bool accessObjects(bool write, const std::function<bool(const objects::Source&, objects::Database&)>& fn,
                      Receipt& receipt);
   void flushObjects();
+  bool restoreObjects(std::string_view bytes);
   // Game thread, outside Lua callbacks. Reevaluate against this World's baseline.
   Publication publish(const packages::Plan& plan, const objects::Database& runtime = {});
   Publication publishRecords(const objects::Source&, const objects::Candidate&,

@@ -11,6 +11,9 @@ namespace mods {
   void End();
 
   // Code-table adapter. Marker slots have a return-only body.
+  bool ObjectsReady();
+  bool ReserveObjects(size_t bytes);
+  void SaveObjects(std::string_view bytes);
   bool AddMarker(std::string name);
   HCode AddAction(std::string name, std::function<void()> handler);
 }

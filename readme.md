@@ -29,4 +29,4 @@ msbuild ScriptHookWar3.sln /p:Configuration=Release /p:Platform=x64
 
 只运行可信来源的包。Lua VM 隔离不构成安全沙箱，错误的 native 调用可能使游戏退出。使用新测试档，读档时保留同一客户端、插件和包集合。包版本和状态 schema 不能自动迁移存档。
 
-[融合示例](examples/fusion)演示运行时注册新兵种。动态物编尚不随存档恢复，请在一次性对局中使用。Inspector、旧 C++ 菜单、散装 Lua 入口和完整热重载均不随本版提供。
+[融合示例](examples/fusion)演示运行时注册新兵种。[动态物编存读档](docs/modding/objects.md#存读档实验性)处于实验阶段，请保留备份。Inspector、旧 C++ 菜单、散装 Lua 入口和完整热重载均不随本版提供。

@@ -73,3 +73,15 @@ msbuild ScriptHookWar3.sln /p:Configuration=Release /p:Platform=$arch "/p:ForceI
 1. 运行 `python tests/clients/campaign-inputs.py OUT`，将生成的六个文件放入干净的小地图副本，保留游戏其他成员。六端使用相同的 Booty Bay 副本。两套 WTS 用相同编号，战役生命 611，关卡攻击 71。检查 `python tests/clients/check-campaign.py LOG`。三轮各创建六种单位。另可在生成和检查时同时加 --disjoint，让关卡只覆盖射程，核对从战役继承的耗魔。
 2. 真实战役另用本地自定义战役副本。运行生成器两次，分别加 `--literal` 和 `--literal --second`。外层放第一组 war3campaign 文件，两章各放对应的 war3map 文件，保留既有 WTS。测试用 Demo03.w3m、Demo04.w3m，移除对战地图的 MeleeInitVictoryDefeat 自动胜负判定。用 [chapters.lua](clients/chapters.lua) 替换包副本的 main.lua。确保测试 Profile 的该战役没有同名 shw3-six.w3z。
 3. 1.27a 从自定义战役菜单进入第一章。ChangeLevel 自动切到第二章并存档。第一次攻击 71 → 99 → 71，第二次 72 → 99 → 72。此环境下 SaveGameExists 成功但直接 LoadGame 返回章节菜单。将 `Profile1/CustomSaves/<战役名>/Save/shw3-six.w3z` 原样复制到 `Profile1` 下未占用的文件名，从单人装载菜单选择副本。等 chapter complete 后用 `python tests/clients/check-campaign.py LOG --chapters both` 校验。重启客户端从同一菜单读同一副本，用 `--chapters cold` 校验新日志。两次恢复都须再次完成 72 → 99 → 72。只验证开局存档，未测试保存已发布的临时修改。
+
+## 融合存档
+
+使用上面的六端测试地图和空闲的 `Save\shw3-forge.w3z`，只安装 [object-save](clients/object-save) 为 mods/forge。将[融合配方](../examples/fusion/lua/recipe.lua)复制为 mods/forge/lua/recipe.lua。不要覆盖已有存档。使用新的 SHW3_SESSION_LOG 路径。
+
+1. 启动地图。包创建 z000 和 Q000，将新单位加入兵营，生成一个无敌实例。故意缩减 AHhb 等级，确认整批被拒绝后存档。之后改成 2402 并派生 z001，验证后读回原档。
+2. 检查日志中 `object restore` 早于 `forge restore` 和 `forge early`。早期事件、后续更新和移除旧单位后从兵营新训练的单位都要出现 `forge template 1501` 和 `max 1501.0 skill 1`。最后必须出现 `forge next z001` 和 `forge complete`。
+3. 保留存档退出，换日志重启客户端并加载同一地图。包发现存档后打印 `forge cold` 并直接读档，不先执行融合。复核第 2 步，再归档本轮存档。这里检验的是跨进程读档，未覆盖手动装载菜单或动态战役存档。
+
+## 物编发布性能
+
+[初始化与运行时发布基准](benchmarks/publication/README.md)单独构建计时插件，比较首次批量发布和后续单字段修改。基准不读写存档。功能验收仍使用上面的融合存档测试。

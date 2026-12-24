@@ -3,9 +3,11 @@
 #include "engine/classic/build.h"
 #include "engine/classic/memory.h"
 #include "lua/object_data.h"
-#include "objects/map_wire.h"
+#include "objects/snapshot.h"
+#include "objects/snapshot_codec.h"
 #include "engine/classic/objects/objects.h"
 #include "engine/classic/objects/assets.h"
+#include "runtime/mod_session.h"
 #include <bit>
 #include <detours/detours.h>
 #include <filesystem>
@@ -21,7 +23,7 @@ namespace {
   std::filesystem::path directory;
 
   struct DataWorld {
-    objects::Database data, draft;
+    objects::Database data, draft, initial;
     classic::Receipt receipt;
     bool switching = false;
     bool fault = false;
@@ -210,6 +212,7 @@ namespace {
 
   bool prepare(objects::ByKind<File>& pending) {
     if (!baseline() || !evaluate()) return false;
+    world.initial = world.data;
     for (auto& spec : objects::families) {
       auto kind = spec.kind;
       Owner owner{{0, g_build->assembly.category[kind]}};
@@ -378,11 +381,33 @@ namespace classic {
     return true;
   }
 
+  bool restoreObjects(std::string_view bytes) {
+    if (!world.ready() || world.switching || world.fault) return false;
+    ObjectScope scope;
+    auto raw = objects::snapshot::unpack(bytes);
+    if (!raw) return false;
+    auto rows = objects::snapshot::decode(world.packages, *raw);
+    if (!rows || commit(world.data, *rows) != Publication::Applied) return false;
+    log(std::format("object restore {} bytes, {} encoded", raw->size(), bytes.size()));
+    return true;
+  }
+
+  static Publication applyDraft() {
+    // Reserve inert slots before touching the native records. A rejection
+    // must leave the last published snapshot intact, including on first use.
+    auto bytes = objects::snapshot::pack(
+        objects::snapshot::encode(world.packages, world.initial, world.draft));
+    if (bytes.empty() || !mods::ReserveObjects(bytes.size())) return Publication::Rejected;
+    auto result = commit(std::move(world.draft), {});
+    if (result == Publication::Applied) mods::SaveObjects(bytes);
+    return result;
+  }
+
   void flushObjects() {
     if (!world.receipt || world.switching) return;
     ObjectScope scope;
     auto receipt = std::move(world.receipt);
-    auto result = commit(std::move(world.draft), {});
+    auto result = applyDraft();
     *receipt = result;
     if (result != Publication::Applied)
       log(result == Publication::Fault ? "publication fault" : "publication rejected");

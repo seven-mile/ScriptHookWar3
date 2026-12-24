@@ -10,6 +10,7 @@
 #include <detours/detours.h>
 #include <intrin.h>
 #include <deque>
+#include "engine/classic/objects/objects.h"
 #include <unordered_map>
 
 namespace {
@@ -71,20 +72,52 @@ namespace {
     return true;
   }
 
-  void Remember(size_t vm, Code code, std::string name) {
+  // Names are serialized before the game reconstructs live abilities. The
+  // normal state table is still empty here. Reuse the same reverse entries
+  // across edits and saves, never renumber a script's code slots.
+  constexpr std::string_view objectPrefix = "@shw3/objects/";
+  struct Slot { Code code; size_t label; };
+  std::vector<Slot> objectSlots;
+  std::string incoming;
+  bool complete{}, invalid{};
+
+  void AssignName(size_t label, const char* value) {
+    using Assign = void(__thiscall*)(size_t, const char*);
+    reinterpret_cast<Assign>(g_engineBase + g_build->assignName)(label, value);
+  }
+
+  size_t Remember(size_t vm, Code code, std::string name) {
     if (!g_build->reverseInsert) {
       names.emplace(code, std::move(name));
-      return;
+      return 0;
     }
     // Mirror only the reverse half of native function registration. No
     // forward aliases: two persistent actions may have the same name.
     using Insert = size_t(__thiscall*)(size_t, Code, int, int);
-    using Assign = void(__thiscall*)(size_t, const char*);
     auto table = MemRead(vm + g_build->vmCode + 12);
     auto node = reinterpret_cast<Insert>(g_engineBase + g_build->reverseInsert)(table, code, 0, 0);
     MemWrite<Code>(node, code);
     if (auto key = g_build->jass.reverseKey) MemWrite<Code>(node + key, code);
-    reinterpret_cast<Assign>(g_engineBase + g_build->assignName)(node + 0x18, name.c_str());
+    AssignName(node + 0x18, name.c_str());
+    return node + 0x18;
+  }
+
+  // The six Classic readers use a 2048-byte buffer including NUL.
+  // '+' continues a snapshot, '.' publishes its last piece, '-' is spare.
+  constexpr size_t chunk = 1984, maxSlots = 1024;
+  static_assert(objectPrefix.size() + 1 + chunk < 2048);
+  bool Receive(std::string_view part) {
+    if (objectSlots.size() > maxSlots) return false;
+    if (part == "-") return incoming.empty();
+    if (complete || part.size() < 2 || part.size() > 1 + chunk) return false;
+    const char tag = part.front();
+    part.remove_prefix(1);
+    incoming += part;
+    if (tag == '+') return part.size() == chunk;
+    if (tag != '.') return false;
+    complete = classic::restoreObjects(incoming);
+    incoming.clear();
+    return complete;
   }
 
   Action* Make(size_t vm, std::function<void()> callback) {
@@ -135,20 +168,55 @@ namespace {
     if (reinterpret_cast<size_t>(_ReturnAddress()) != loadReturn || !name ||
         !std::string_view(name).starts_with("@shw3/")) return resolve(vm, name);
 
-    mods::ObserveSlot(name);
+    const bool object = std::string_view(name).starts_with(objectPrefix);
+    if (!object) mods::ObserveSlot(name);
     const auto it = Registry().find(name);
     Action* action = nullptr;
     if (it != Registry().end() && it->second) action = Make(vm, it->second);
     else if (auto handler = mods::RestoredAction(name)) action = Make(vm, std::move(handler));
     if (!action) {
-      if (std::string_view(name) != prefix && !std::string_view(name).starts_with("@shw3/table/"))
+      if (!object && std::string_view(name) != prefix && !std::string_view(name).starts_with("@shw3/table/"))
         OutputDebugStringA("ScriptHookWar3: persistent action unavailable, retaining an inert slot\n");
       // Preserve the slot and name on another save, even with a missing mod.
       actions.push_back({{}, {0x27000000, 0, 0x04000000, 0}});
       action = &actions.back();
     }
-    Remember(vm, action->code, name);
+    auto label = Remember(vm, action->code, name);
+    if (object) {
+      objectSlots.push_back({action->code, label});
+      if (!invalid && !Receive(std::string_view(name).substr(objectPrefix.size()))) {
+        invalid = true;
+        OutputDebugStringA("ScriptHookWar3: object snapshot restore failed\n");
+      }
+    }
     return action->code;
+  }
+}
+
+bool mods::ObjectsReady() { return !invalid && incoming.empty(); }
+
+bool mods::ReserveObjects(size_t bytes) {
+  auto vm = CallbackVM();
+  if (!vm || !intern || bytes > chunk * maxSlots) return false;
+  while (objectSlots.size() * chunk < bytes) {
+    actions.push_back({{}, {0x27000000, 0, 0x04000000, 0}});
+    auto code = actions.back().code;
+    auto label = Remember(vm, code, std::string(objectPrefix) + "-");
+    if (!intern(vm, code)) return false;
+    objectSlots.push_back({code, label});
+  }
+  return true;
+}
+
+void mods::SaveObjects(std::string_view bytes) {
+  for (auto [code, label] : objectSlots) {
+    std::string name(objectPrefix);
+    name += bytes.empty() ? '-' : bytes.size() > chunk ? '+' : '.';
+    auto part = bytes.substr(0, chunk);
+    name += part;
+    bytes.remove_prefix(part.size());
+    if (label) AssignName(label, name.c_str());
+    else names.at(code) = std::move(name);
   }
 }
 
@@ -182,6 +250,9 @@ void SelectCallbackVM(size_t vm) { selectedVM = vm; }
 void ResetCallbacks() {
   selectedVM = 0;
   names.clear();
+  objectSlots.clear();
+  incoming.clear();
+  complete = invalid = false;
   actions.clear();
 }
 
