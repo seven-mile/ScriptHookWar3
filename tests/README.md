@@ -42,6 +42,10 @@ python tests/clients/check-six.py LOG120 LOG124 LOG127 LOG129 LOG131x86 LOG131x6
 
 每端等待 `fusion complete`。脚本选中两个单位，用触发器执行示例中的具名动作，无需键入聊天命令。第二次编辑在同帧对融合生命值连续执行乘二、加一，便于检查第一次的完成回调是否看见整批结果。回调随后发起一次故意缩减技能等级的非法发布，预期出现一次 `publication rejected`。确认回滚后从原有兵营训练新单位。六端日志按前述顺序传给 `python tests/clients/check-fusion.py LOG120 LOG124 LOG127 LOG129 LOG131x86 LOG131x64`。
 
+## 发布行定位
+
+将 [publication-rows.lua](clients/publication-rows.lua) 安装为独立单机包的 main.lua，mod.toml 设置 id 和 version。创建八座祭坛类型，修改两个目标并更换其中一个寻路纹理，插入排序靠前的类型，再混合修改原生和派生单位。创建实例核对 ID、生命上限，等待 `rows complete`。脚本不验证实际寻路格。
+
 ## 黄金英雄运行期发布
 
 只在独立单机目录安装 [golden](clients/golden) 一个包。每次开局前确保 `Save\shw3-six.w3z` 槽位空闲，保留原有存档。测试会写入该槽位。

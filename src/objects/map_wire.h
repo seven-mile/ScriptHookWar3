@@ -1,5 +1,6 @@
 #pragma once
 #include "objects/source.h"
+#include "objects/rawcode.h"
 #include <bit>
 #include <cstring>
 
@@ -18,7 +19,6 @@ inline void Word(std::string& out, uint32_t n) { out.append(reinterpret_cast<con
 inline bool Merge(std::string& bytes, const Records& records, Kind objectKind, Id* custom = nullptr,
                   objects::Database* rows = nullptr, bool overlay = false) {
   const bool indexed = family(objectKind).encoding == FieldEncoding::LevelColumn;
-  auto raw = [](Id id) { return std::string(reinterpret_cast<const char*>(&id), 4); };
   size_t pos = 0, countAt = 0;
   auto next = [&](Id& word) {
     if (bytes.size() - pos < 4)
@@ -55,9 +55,9 @@ inline bool Merge(std::string& bytes, const Records& records, Kind objectKind, I
         return false;
       objects::Definition* row = nullptr;
       if (rows) {
-        row = &(*rows)[{objectKind, raw(id ? id : base)}];
+        row = &(*rows)[{objectKind, rawcode::fromWire(id ? id : base)}];
         if (id)
-          row->base = raw(base);
+          row->base = rawcode::fromWire(base);
       }
       if (!overlay && !rows) {
         used.insert(base);
@@ -85,7 +85,7 @@ inline bool Merge(std::string& bytes, const Records& records, Kind objectKind, I
             v.data = std::bit_cast<int32_t>(value);
           else if (kind != 3)
             v.data = std::bit_cast<float>(value);
-          if (!row->fields.emplace(objects::Field{raw(key), int(level), int(column)}, std::move(v))
+          if (!row->fields.emplace(objects::Field{rawcode::fromWire(key), int(level), int(column)}, std::move(v))
                    .second)
             return false;
         }
@@ -128,12 +128,6 @@ inline bool Merge(std::string& bytes, const Records& records, Kind objectKind, I
   return true;
 }
 
-inline Id literal(const std::string& s) {
-  Id n = 0;
-  if (!s.empty())
-    memcpy(&n, s.data(), 4);
-  return n;
-}
 inline Records encode(const objects::Source& source, const objects::Database& data, Kind objectKind) {
   const bool indexed = family(objectKind).encoding == FieldEncoding::LevelColumn;
   Records out;
@@ -142,13 +136,13 @@ inline Records encode(const objects::Source& source, const objects::Database& da
         (edits.base.empty() && edits.fields.empty()))
       continue;
     auto row = source.effective(data, key);
-    auto id = literal(key.id);
+    auto id = rawcode::toWire(key.id);
     Record r{id, row.base.empty()};
-    Word(r.bytes, r.patch ? id : literal(row.base));
+    Word(r.bytes, r.patch ? id : rawcode::toWire(row.base));
     Word(r.bytes, r.patch ? 0 : id);
     Word(r.bytes, static_cast<Id>(row.fields.size()));
     for (const auto& [field, value] : row.fields) {
-      Word(r.bytes, literal(field.id));
+      Word(r.bytes, rawcode::toWire(field.id));
       Word(r.bytes, value.type);
       if (indexed) {
         Word(r.bytes, field.level);

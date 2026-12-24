@@ -36,6 +36,8 @@
 
 [SLK 打开入口](../../src/engine/classic/objects/map_host.cpp)由初次读取和重建共用。检查是否还要传路径以外的第二个参数。`globals` 只管显示阶段、按 ID 取记录和单位构造，六端这几处调用约定一致地分组。移植时逐项核对，出现分歧再拆分。[寻路纹理入口](../../src/engine/classic/objects/publication_native.cpp)单独检查是否有第五个参数，不能从 TXT 共享所有权或 Profile 存储方式推断签名。
 
+[UnitUiRow](../../src/engine/classic/objects/publication_native.cpp) 封装 UnitUI 查询的临时行。现有六端使用三个指针宽的字作缓冲。移植时核对取行、取键和释放三处调用的参数、存储大小和对齐。键文本只借用到释放前，转换为[引擎 rawcode](../../src/objects/rawcode.h) 后才能带出。稀疏定位沿用这三个入口，不要求额外的绑定循环地址。用[建筑用例](../../tests/clients/publication-rows.lua)验证插入重排和混合回退。
+
 ## 扩展可编辑对象种类
 
 [对象种类表](../../src/objects/database.h)只列出可以实际读写的种类。科技和可破坏物目前能发现元数据，尚未接入读写。添加一种对象时依次检查以下边界。

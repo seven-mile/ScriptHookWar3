@@ -1,8 +1,7 @@
 #include "pch.h"
 #include "engine/classic/objects/objects.h"
 #include "engine/classic/objects/publication_native.h"
-#include "objects/map_wire.h"
-#include <intrin.h>
+#include "objects/rawcode.h"
 
 namespace classic {
   Publication publishRecords(const objects::Source& source, const objects::Candidate& candidate,
@@ -26,14 +25,14 @@ namespace classic {
     if (!install())
       return Publication::Rejected;
     std::vector<Record> batch;
-    std::set<int> units;
+    Units units;
     std::set<std::pair<int, int>> profiles;
     // Resolve existing nodes before switching sources. A typed reference can
     // point to a pseudo-unit (HERO) or a cold skill without a Definition.
     for (auto [family, k] : passes)
       for (auto& key : keys)
         if (key.kind == family) {
-          int id = _byteswap_ulong(objects::wire::literal(key.id));
+          int id = objects::rawcode::toEngine(key.id);
           auto body = find(k, id);
           const bool added = changes.added.contains(key);
           // A prior name miss may have allocated a Profile, but a live
@@ -49,7 +48,7 @@ namespace classic {
               return Publication::Rejected;
           }
           if ((added || body) && !k)
-            units.insert(id);
+            units.emplace(id, 0);
           auto ui = peekProfile(k, id);
           if (body && !ui) {
             ui = loadProfile(k, id);
@@ -64,6 +63,20 @@ namespace classic {
           if (body || added)
             batch.push_back({k, id, body, ui});
         }
+    // Merge appends new W3U rows in edit order. Map replacements stay in
+    // place. Only try random access for sparse batches, never assume that
+    // the engine kept our wire order.
+    if (!units.empty() && units.size() < candidate.edits.size() / 2) {
+      int distance = 0;
+      for (auto it = candidate.edits.rbegin(); it != candidate.edits.rend(); ++it) {
+        const auto& [key, row] = *it;
+        if (key.kind != objects::Kind::Unit || row.base.empty() || source.map.contains(key))
+          continue;
+        ++distance;
+        auto pos = units.find(objects::rawcode::toEngine(key.id));
+        if (pos != units.end()) pos->second = distance;
+      }
+    }
     std::vector<Record> refresh;
     for (auto [kind, id] : profiles)
       refresh.push_back({kind, id, 0, peekProfile(kind, id)});

@@ -1,11 +1,17 @@
 <Project>
-  <!-- Rename only the calls and definitions in these two translation units. -->
+  <!-- Rename only the calls and definitions in these translation units. -->
   <ItemGroup>
     <ClCompile Update="src\engine\classic\objects\loader.cpp">
       <PreprocessorDefinitions>ReserveObjects=ReserveProbe;SaveObjects=SaveProbe;flushObjects=FlushReal;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <ClCompile Update="src\engine\classic\objects\publication.cpp">
-      <PreprocessorDefinitions>publishRecords=PublishReal;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>publishRecords=PublishReal;activateSource=ActivateProbe;rebuild=RebuildProbe;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Update="src\engine\classic\objects\source_view.cpp">
+      <PreprocessorDefinitions>buildFile=FileProbe;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Update="src\engine\classic\objects\publication_native.cpp">
+      <PreprocessorDefinitions>openSheet=SheetProbe;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <ClCompile Include="$(MSBuildThisFileDirectory)timing.cpp" />
   </ItemGroup>
