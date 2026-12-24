@@ -287,93 +287,59 @@ namespace objects {
     }
     return stock(key, field);
   }
-  Changes Source::changes(const Database& before, const Database& after) const {
-    Changes result;
-    std::set<Key> changed;
-    for (auto db : {&before, &after})
-      for (const auto& [key, _] : *db)
-        changed.insert(key);
-    std::erase_if(changed, [&](const Key& key) {
-      const auto a = effective(before, key), b = effective(after, key);
-      if (a == b)
-        return true;
-      // An explicit override equal to a stock value can still select another
-      // native lookup path. Compare merged map rows, not just scalar getters.
-      if (a.base == b.base)
-        result.modified.insert(key);
-      else if (a.base.empty())
-        result.added.insert(key);
-      else if (b.base.empty())
-        result.removed.insert(key);
-      else
-        result.rebased.insert(key);
-      return false;
-    });
-    if (changed.empty())
-      return result;
 
-    std::set<Key> keys;
-    for (const auto& [kind, names] : ids)
-      for (const auto& id : names)
-        keys.insert({kind, id});
-    for (auto db : {&map, &before, &after})
-      for (const auto& [key, _] : *db)
-        keys.insert(key);
-
-    // Read untouched stock rows too. Only inspect schema-typed references
-    // to a changed family. Deliberately ignore arbitrary strings/tooltips.
-    for (const auto& spec : families) {
-      auto kind = spec.kind;
-      auto meta = tables.find(spec.metadata);
-      if (meta == tables.end())
-        continue;
-      for (const auto& [id, row] : meta->second) {
-        auto type = describe(col(row, "type"));
-        if (!type.target)
-          continue;
-        auto match = std::find_if(families.begin(), families.end(), [&](const Family& f) {
-          return Text(type.target) == f.name;
-        });
-        if (match == families.end())
-          continue;
-        auto target = match->kind;
-        if (auto it = changed.lower_bound({target, {}}); it == changed.end() || it->kind != target)
-          continue;
-        int repeat = 0, column = 0;
-        number(col(row, "repeat"), repeat);
-        number(col(row, "data"), column);
-        auto refers = [&](const Database& db, const Key& key) {
-          int levels = 1;
-          if (repeat) {
-            auto count = get(db, key, {"alev"});
-            if (count && count->type == Value::Integer)
-              levels = std::clamp(std::get<int32_t>(count->data), 1, 255);
-          }
-          for (int level = 1; level <= levels; ++level) {
-            auto v = get(db, key, {id, repeat ? level : 0, column});
-            if (!v || v->type != Value::String)
-              continue;
-            Text rest = std::get<std::string>(v->data);
-            while (!rest.empty()) {
-              auto ref = trim(take(rest, ','));
-              if (ref.size() == 4 && changed.contains({target, std::string(ref)}))
-                return true;
-              if (!type.list)
-                break;
-            }
-          }
-          return false;
-        };
-        for (const auto& key : keys) {
-          if (key.kind != kind || result.consumers.contains(key))
-            continue;
-          if (refers(before, key) || refers(after, key))
-            result.consumers.insert(key);
+  std::set<Key> ReferenceIndex::targets(const Source& source, const Database& db, const Key& key) const {
+    std::set<Key> result;
+    int levels = 0;
+    for (const auto& column : columns[key.kind]) {
+      if (column.repeated && !levels) {
+        auto count = source.get(db, key, {"alev"});
+        levels = count && count->type == Value::Integer
+            ? std::clamp(std::get<int32_t>(count->data), 1, 255) : 1;
+      }
+      auto field = column.field;
+      for (int level = 1; level <= (column.repeated ? levels : 1); ++level) {
+        if (column.repeated) field.level = level;
+        auto v = source.get(db, key, field);
+        if (!v || v->type != Value::String) continue;
+        Text rest = std::get<std::string>(v->data);
+        while (!rest.empty()) {
+          auto ref = trim(take(rest, ','));
+          if (ref.size() == 4) result.insert({column.target, std::string(ref)});
+          if (!column.list) break;
         }
       }
     }
     return result;
   }
+
+  void ReferenceIndex::build(const Source& source, const Database& live) {
+    for (const auto& spec : families) {
+      auto meta = source.tables.find(spec.metadata);
+      if (meta == source.tables.end()) continue;
+      for (const auto& [id, row] : meta->second) {
+        auto type = describe(col(row, "type"));
+        if (!type.target) continue;
+        for (const auto& target : families) {
+          if (Text(type.target) != target.name) continue;
+          int repeat = 0, column = 0;
+          number(col(row, "repeat"), repeat);
+          number(col(row, "data"), column);
+          columns[spec.kind].push_back({{id, 0, column}, target.kind, repeat != 0, type.list});
+        }
+      }
+    }
+    std::set<Key> keys;
+    for (const auto& [kind, names] : source.ids)
+      for (const auto& id : names) keys.insert({kind, id});
+    for (auto db : {&source.map, &live})
+      for (const auto& [key, _] : *db) keys.insert(key);
+    for (const auto& key : keys)
+      for (const auto& target : targets(source, live, key))
+        incoming[target].insert(key);
+    ready = true;
+  }
+
   bool Source::occupied(const Database& db, const std::string& id) const {
     if (profileValues.contains(id)) return true;
     for (const auto& spec : families) {
@@ -403,8 +369,8 @@ namespace objects {
     return true;
   }
 
-  Candidate prepare(const Source& source, const Database& live, Database stage,
-                    const Database& runtime) {
+  Candidate ReferenceIndex::prepare(const Source& source, const Database& live, Database stage,
+                                    const Database& runtime) {
     for (const auto& [key, patch] : runtime) {
       auto& row = stage[key];
       if (!patch.base.empty())
@@ -412,7 +378,63 @@ namespace objects {
       for (const auto& [field, value] : patch.fields)
         row.fields[field] = value;
     }
-    auto changes = source.changes(live, stage);
-    return {std::move(stage), std::move(changes)};
+    Candidate next;
+    next.edits = std::move(stage);
+    auto& result = next.changes;
+    std::set<Key> touched, changed;
+    for (const auto& [key, row] : live) {
+      auto it = next.edits.find(key);
+      if (it == next.edits.end() || it->second != row) touched.insert(key);
+    }
+    for (const auto& [key, _] : next.edits)
+      if (!live.contains(key)) touched.insert(key);
+    if (touched.empty()) return next;
+    if (!ready) build(source, live);
+
+    for (const auto& key : touched) {
+      // Preserve map overrides and explicit writes equal to stock values.
+      auto a = source.effective(live, key), b = source.effective(next.edits, key);
+      if (a == b) continue;
+      changed.insert(key);
+      if (a.base == b.base) result.modified.insert(key);
+      else if (a.base.empty()) result.added.insert(key);
+      else if (b.base.empty()) result.removed.insert(key);
+      else result.rebased.insert(key);
+      if (auto it = incoming.find(key); it != incoming.end())
+        result.consumers.insert(it->second.begin(), it->second.end());
+    }
+
+    // get() only reads this row and immutable stock, including when a
+    // derived row selects a parent. No untouched row can change its edges.
+    for (const auto& key : touched) {
+      auto old = targets(source, live, key);
+      auto fresh = targets(source, next.edits, key);
+      // The original scan visits the union of both row sets. A lookup can
+      // still resolve stock data on the absent side (e.g. a Profile-only
+      // name), but only rows present in each view belong in its index.
+      auto ids = source.ids.find(key.kind);
+      bool fixed = source.map.contains(key) || (ids != source.ids.end() && ids->second.contains(key.id));
+      bool was = fixed || live.contains(key), now = fixed || next.edits.contains(key);
+      for (const auto& target : old) {
+        if (changed.contains(target)) result.consumers.insert(key);
+        if (was && (!now || !fresh.contains(target))) next.removedEdges.emplace_back(key, target);
+      }
+      for (const auto& target : fresh) {
+        if (changed.contains(target)) result.consumers.insert(key);
+        if (now && (!was || !old.contains(target))) next.addedEdges.emplace_back(key, target);
+      }
+    }
+    return next;
+  }
+
+  void ReferenceIndex::accept(Database& live, Candidate&& next) {
+    for (const auto& [key, target] : next.removedEdges) {
+      auto it = incoming.find(target);
+      it->second.erase(key);
+      if (it->second.empty()) incoming.erase(it);
+    }
+    for (const auto& [key, target] : next.addedEdges)
+      incoming[target].insert(key);
+    live.swap(next.edits);
   }
 } // namespace objects

@@ -31,7 +31,6 @@ namespace objects {
     };
     bool load(const Read& read, const Backend* backend = nullptr);
     bool occupied(const Database&, const std::string& id) const;
-    Changes changes(const Database& before, const Database& after) const;
     Definition effective(const Database& edits, const Key& key) const;
     std::optional<Value> stock(Key key, const Field& field) const;
     std::optional<Value> get(const Database& edits, Key key, const Field& field) const;
@@ -41,9 +40,29 @@ namespace objects {
   struct Candidate {
     Database edits;
     Changes changes;
+    // Edges run from the consumer to the referenced object.
+    using Edge = std::pair<Key, Key>;
+    std::vector<Edge> removedEdges, addedEdges;
     // Within a World, registered keys keep their family and stock parent.
     bool preservesIdentities(const Source& source, const Database& live) const;
   };
-  Candidate prepare(const Source& source, const Database& live, Database stage,
-                    const Database& runtime = {});
+  // One per World. Always prepare against the same frozen Source and live
+  // database. Only accept a candidate after successful native publication.
+  class ReferenceIndex {
+    struct Column {
+      Field field;
+      Kind target;
+      bool repeated, list;
+    };
+    ByKind<std::vector<Column>> columns;
+    std::map<Key, std::set<Key>> incoming;
+    bool ready = false;
+    void build(const Source&, const Database&);
+    std::set<Key> targets(const Source&, const Database&, const Key&) const;
+
+  public:
+    Candidate prepare(const Source&, const Database& live, Database stage,
+                      const Database& runtime = {});
+    void accept(Database& live, Candidate&&);
+  };
 } // namespace objects
