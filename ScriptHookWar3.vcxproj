@@ -161,9 +161,12 @@
     <ClCompile Include="src\packages\plan.cpp" />
     <ClInclude Include="src\packages\plan.h" />
     <ClInclude Include="src\pch.h" />
+    <ClCompile Include="src\runtime\image.cpp" />
+    <ClInclude Include="src\runtime\image.h" />
     <ClCompile Include="src\runtime\mod.cpp" />
     <ClInclude Include="src\runtime\mod.h" />
     <ClInclude Include="src\runtime\mod_session.h" />
+    <ResourceCompile Include="src\runtime\early.rc" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>
