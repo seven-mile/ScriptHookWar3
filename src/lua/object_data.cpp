@@ -115,12 +115,13 @@ namespace objects {
       auto& db = eval.db;
       auto op = text(L, 1);
       if (op == "schema") {
-        auto family = text(L, 2);
-        auto t = eval.source.tables.find(family + "MetaData");
+        const Family* spec = lua_isinteger(L, 2) ? &family(objectKind(L, 2)) : nullptr;
+        auto t = eval.source.tables.find(spec ? spec->metadata : text(L, 2) + "MetaData");
         if (t == eval.source.tables.end())
           return 0;
         lua_createtable(L, 0, int(t->second.size()));
         for (auto& [id, row] : t->second) {
+          if (spec && !Source::applicable(spec->kind, row)) continue;
           lua_createtable(L, 0, int(row.size()));
           for (auto& [col, cell] : row) {
             lua_pushlstring(L, cell.data(), cell.size());
@@ -206,7 +207,7 @@ namespace objects {
       } else {
         Field f{code(L, 4), indexOf(L, 5), indexOf(L, 6)};
         if (family(k.kind).encoding == FieldEncoding::Plain && (f.level || f.column))
-          throw Error("unit fields are not indexed");
+          throw Error("this family has no indexed fields");
         if (op == "get") {
           auto found = eval.source.get(db, k, f);
           if (!found)
@@ -270,6 +271,8 @@ local function ref(kind,id) return setmetatable({kind=kind,id=id},{__index=metho
 objects = {unit=function(id) return ref(0,id) end, ability=function(id) return ref(1,id) end}
 objects.unit_ids=function() return call("ids",0) end
 objects.ability_ids=function() return call("ids",1) end
+objects.item=function(id) return ref(2,id) end
+objects.item_ids=function() return call("ids",2) end
 function methods:derive(id)
   call("derive",self.kind,self.id,id)
   return ref(self.kind,id)

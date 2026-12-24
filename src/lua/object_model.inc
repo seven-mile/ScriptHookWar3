@@ -1,9 +1,9 @@
 R"LUA(
 -- Descriptors are private to this VM. Public catalog queries return copies.
-local families = {units="Unit", abilities="Ability", buffs="AbilityBuff",
+local refs = {units=0, abilities=1, items=2}
+local families = {units=refs.units, abilities=refs.abilities, items=refs.items, buffs="AbilityBuff",
                   upgrades="Upgrade", destructables="Destructable", doodads="Doodad"}
 local schema = {}
-local refs = {units=0, abilities=1}
 
 local function copy(t)
     local result = {}
@@ -18,9 +18,9 @@ local function load(family)
         ids[#ids+1]=id
         m.levelled=(tonumber(m["repeat"]) or 0)>0
         m.column=tonumber(m.data) or 0
-        if m.field and (family~="Unit" or m.useitem~="1" or m.useunit=="1" or m.usehero=="1" or m.usebuilding=="1") then
+        if m.field then
             local key=m.field:lower()
-            if family=="Ability" and m.column>0 and m.column<=26 then
+            if family==refs.abilities and m.column>0 and m.column<=26 then
                 local name=key..string.char(96+m.column)
                 columns[name]=columns[name] or {}
                 table.insert(columns[name],id)
@@ -48,14 +48,18 @@ end
 
 -- Domain names deliberately kept separate from the WE storage vocabulary.
 local unitAliases={
-    life={max="uhpm"}, abilities="uabi", hero_abilities="uhab",
+    life={max="uhpm"}, abilities="uabi", hero_abilities="uhab", sells="usei",
     strength={base="ustr",growth="ustp"}, agility={base="uagi",growth="uagp"},
     intelligence={base="uint",growth="uinp"}, model="umdl",
     attacks={{base_damage="ua1b",dice="ua1d",sides="ua1s",cooldown="ua1c"},
              {base_damage="ua2b",dice="ua2d",sides="ua2s",cooldown="ua2c"}}
 }
 local spellAliases={cast_range="aran",cooldown="acdn",mana_cost="amcs",level_count="alev"}
-local cache={[0]={},[1]={}}
+local itemAliases={abilities="iabi", gold_cost="igol", lumber_cost="ilum", model="ifil",
+                   stock={max="isto",start="isst",regen="istr"}}
+local aliases={[refs.units]=unitAliases,[refs.abilities]=spellAliases,[refs.items]=itemAliases}
+local cache={}
+for _,kind in pairs(refs) do cache[kind]={} end
 local state={}
 local object
 local function encode(kind,v)
@@ -93,7 +97,7 @@ local function listView(m,read,write)
     })
 end
 local function resolve(s,key)
-    local t=load(s.kind==0 and "Unit" or "Ability")
+    local t=load(s.kind)
     local alias=s.alias and s.alias[key]
     if type(alias)=="table" then return nil,alias end
     local id=alias or (t.rows[key] and key) or (type(key)=="string" and t.names[key:lower()])
@@ -115,9 +119,6 @@ local function resolve(s,key)
     assert(#id==4,"metadata only: "..id)
     assert(m.levelled==(s.level>0),"wrong level for "..id)
     assert(applicable(m),"inapplicable "..id)
-    if s.kind==0 and m.useitem=="1" and m.useunit~="1" and m.usebuilding~="1" and m.usehero~="1" then
-        error("item field "..id)
-    end
     return m
 end
 local function read(s,m)
@@ -150,7 +151,7 @@ function mt:__index(key)
     if self==s.root then
         if key=="id" then return s.id end
         if ops[key] then return ops[key] end
-        if key=="levels" and s.kind==1 then
+        if key=="levels" and s.kind==refs.abilities then
             return setmetatable({},{
                 __index=function(_,n)
                     assert(math.type(n)=="integer" and n>0 and n<=255,"invalid level")
@@ -191,7 +192,7 @@ object=function(kind,id)
     if not t[id] then
         local base,code=call("identity",kind,id)
         if not base then return nil end
-        t[id]=view({kind=kind,id=id,base=base,code=code},kind==0 and unitAliases or spellAliases,0)
+        t[id]=view({kind=kind,id=id,base=base,code=code},aliases[kind],0)
     end
     return t[id]
 end
@@ -209,5 +210,6 @@ local function collection(kind)
         end
     })
 end
-data={units=collection(0),abilities=collection(1),schema=schema}
+data={schema=schema}
+for name,kind in pairs(refs) do data[name]=collection(kind) end
 )LUA"

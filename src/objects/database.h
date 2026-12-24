@@ -8,7 +8,7 @@
 #include <variant>
 
 namespace objects {
-  enum class Kind { Unit, Ability, Count };
+  enum class Kind { Unit, Ability, Item, Count };
   enum class FieldEncoding { Plain, LevelColumn };
   // Membership requires a stock Source and a Data Stage file codec.
   // Catalog-only sheets need neither. Runtime publication opts in separately.
@@ -23,6 +23,8 @@ namespace objects {
              FieldEncoding::Plain, true},
       Family{Kind::Ability, "abilities", ".w3a", "AbilityData", "AbilityMetaData", "AbilityProfile",
              "Ability", FieldEncoding::LevelColumn, true},
+      Family{Kind::Item, "items", ".w3t", "ItemData", "UnitMetaData", "ItemProfile", "Item",
+             FieldEncoding::Plain, false},
   };
   static_assert([] {
     if (families.size() != static_cast<size_t>(Kind::Count)) return false;

@@ -44,8 +44,8 @@
 
 1. 在 Kind 末尾、Count 前追加枚举，再按相同顺序填写 families。已有编号用于 Lua 桥接，保留原顺序。声明文件后缀、主表、元数据、Profile 来源和字段编码。[地图文件](../../src/objects/map_wire.h)按编码决定是否读写等级与列，不能从“是不是技能”推断。不同文件格式需要独立验证。
 2. 在 [Source](../../src/objects/source.cpp) 接入实际表、默认值和引用语义，检查专属字段规则和 [Lua 模型](../../src/lua/object_model.inc)。能解析元数据不代表可以沿用技能的等级或单位的 Profile 查询。
-3. 核对 assembly.category 的原生编号（单位 0、技能 4），在每个构建填入 objects.files 和已启用 view 的各列。列按 families 排列，缺少非零入口会在编译时失败。当前开局与换源要求整组齐备，加载器等待每种文件完成。若某客户端没有这种原生加载过程，先处理该客户端的支持范围，不能填假地址或沿用其他种类的入口。
-4. 先用同 rawcode 跨文件往返测试检查隔离，再在普通地图验证首次加载、运行期换源、还原和读档。原生记录的重建另行验收。[发布阶段](../../src/engine/classic/objects/publication.cpp)只调度技能和单位。直接修改或一跳消费者涉及未实现的种类时，整批在换源前拒绝。
+3. 核对 assembly.category 的原生编号（单位 0、技能 4、物品 1），在每个构建填入 objects.files 和已启用 view 的各列。列按 families 排列，缺少非零入口会在编译时失败。开局等待所有文件交付。用 inspect-port.py 的 CCustomItemData 和 .w3t 扩展名候选核对物品 File，再对照实际装配。六端核对中，1.20e 只命中扩展名，1.24e 至 1.29.2 两者都命中，1.31.1 双架构只命中 RTTI。仅 runtime 为真的家族要求 Reader、Owner 和 Metadata 换源入口。若某客户端没有这种原生加载过程，先处理该客户端的支持范围，不能填假地址或沿用其他种类的入口。
+4. 先用同 rawcode 跨文件往返测试检查隔离，再在普通地图验证首次加载。要开启 runtime，还需验证换源、还原和读档，单独审视 snapshot::sections 的格式兼容性。原生记录的重建另行验收。[发布阶段](../../src/engine/classic/objects/publication.cpp)只调度技能和单位。直接修改或一跳消费者涉及未实现的种类时，整批在换源前拒绝。
 
 ## 验收顺序
 

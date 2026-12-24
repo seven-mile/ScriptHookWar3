@@ -1,10 +1,10 @@
-# 读写单位和技能
+# 读写单位、技能和物品
 
 [教程首页](README.md) · [可运行的平衡包](../../examples/packages/balance/final.lua)
 
 ## 从查询开始
 
-在 data.lua、updates.lua、final.lua 中，`data.units` 和 `data.abilities` 是当前阶段的逻辑对象集合。它们包含游戏、地图和本轮已声明的类型。用四字符 ID 访问。按 ID 排序的枚举在开始时取得列表，本轮循环新建的对象应留给下一轮遍历。
+在 data.lua、updates.lua、final.lua 中，`data.units`、`data.abilities` 和 `data.items` 是当前阶段的逻辑对象集合。它们包含游戏、地图和本轮已声明的类型。用四字符 ID 访问。按 ID 排序的枚举在开始时取得列表，本轮循环新建的对象应留给下一轮遍历。
 
 ```lua
 for id, unit in pairs(data.units) do
@@ -40,7 +40,24 @@ base.attacks[1].base_damage = 200
 assert(copied.attacks[1].base_damage == 100)
 ```
 
-在三个测试版本里，inherited 的基础攻击是 16。derive 使用游戏基础行，不继承对同一父 ID 的地图和 Mod 补丁。clone 复制此刻的有效覆盖，也适用于地图自定义类型。以后更改原对象不影响快照。选用未被其他包和地图占用的四字符 ID。载图时要显式提供 ID。Session 中可以省略 ID，由框架按本局已有定义分配。
+在三个测试版本里，inherited 的基础攻击是 16。derive 使用游戏基础行，不继承对同一父 ID 的地图和 Mod 补丁。clone 复制此刻的有效覆盖，也适用于地图自定义类型。以后更改原对象不影响快照。选用未被其他包和地图占用的四字符 ID。载图时要显式提供 ID。Session 中编辑单位和技能可以省略 ID，由框架按本局已有定义分配。
+
+## 自定义装备
+
+把 [equipment](../../examples/equipment) 复制到 mods 下，重新载图。人族神秘藏宝室会多卖一件 Dragon Fang。下面是只加攻击的简化版，完整包还增加力量并配置库存和提示。
+
+```lua
+local damage = data.abilities.AIt6:clone("Aeq1")
+damage.levels[1].Iatt = 37
+
+local blade = data.items.rat6:clone("Ieq1")
+blade.name = "Dragon Fang"
+blade.gold_cost = 317
+blade.abilities = {damage}
+data.units.hvlt.sells:append(blade)
+```
+
+物品技能列表接收技能，商店货架接收物品。用 `data.schema.items:field("isit")` 判断当前版本是否提供初始库存字段。HP、file 等同名列会按对象家族解析。对局中可以通过 `ctx.objects.read` 查询物品定义。物品的写入、复制和派生只在载图时开放。若运行期修改的技能被物品直接引用，发布也会因需要重建物品而整批拒绝。
 
 ## 编辑列表和多级技能
 
@@ -68,7 +85,7 @@ for _, field in ipairs(data.schema.abilities:fields()) do
 end
 ```
 
-六个目录为 units、abilities、buffs、upgrades、destructables、doodads。物品与单位共用元数据。当前只有单位和技能支持对象编辑。目录返回独立副本。wire 表示底层编码规则，不能据此判断某值在当前地图是否合理。
+七个目录为 units、abilities、items、buffs、upgrades、destructables、doodads。前三个支持载图编辑。单位和物品共用元数据表，目录按适用对象分开。目录返回独立副本。wire 表示底层编码规则，不能据此判断某值在当前地图是否合理。
 
 仅在 Data Stage 中，更底层的 `objects.unit("hfoo"):get("uhpm")` 和 `objects.ability("AHhb"):get("Hhb1", 2, 1)` 仍可用。需要显式选择编码时，使用 `:set(field, value, type, level, column)`。这个入口由作者自己负责物编类型和取值正确性。
 
@@ -101,7 +118,7 @@ end)
 
 - `read` 在 factory 或活动处理函数中可用。同一时刻只能打开一个视图。不能嵌套调用 `read` 和 `edit`，也不能通过只读视图赋值、派生或复制。
 - `edit` 在创建、恢复、事件、定时器、帧和完成回调中可用。不要在 factory 或结束阶段写入。闭包报错时丢弃该次修改，按通常的脚本错误处理。JASS 操作、Lua 变量和游戏状态不在回滚范围内。
-- 只在闭包内操作 data、单位、技能和列表。跨回调保存 ID 或普通 Lua 值，下一次重新查询。已结束的视图不能再读取或修改物编字段。
+- 只在闭包内操作 data、单位、技能、物品和列表。跨回调保存 ID 或普通 Lua 值，下一次重新查询。已结束的视图不能再读取或修改物编字段。
 - 同一 World 的各个包按实际调用顺序看到前面已成功求值的修改。下一个安全更新点一次发布这一批最终值。后写者可以改写同一字段，完成状态属于整批。完成回调中发起的编辑进入下一批。
 - `rejected` 表示整批未切换原生源，下一次读取仍是原来发布的值。`fault` 表示原生发布中途失败，本局停止访问物编，需要重开。Session 结束即丢弃尚未送达的回调。
 - 编辑改变类型定义。已有实例是否变化取决于游戏。不要依赖自动迁移或完整的跨对象刷新。
@@ -110,7 +127,7 @@ end)
 
 ### 动态类型
 
-`unit:clone()` 复制当前有效定义，`unit:derive()` 使用游戏基础原型。技能也支持这两种操作。省略参数时自动分配四字符 ID，按普通单位、英雄和技能区分，避开已知单位、技能、地图、Profile 和待提交的 ID。显式 ID 仍然可用。分配结果取决于地图和执行顺序，不要硬编码自动生成的值。
+`unit:clone()` 复制当前有效定义，`unit:derive()` 使用游戏基础原型。技能也支持这两种操作。省略参数时自动分配四字符 ID，按普通单位、英雄和技能区分，避开已知单位、技能、物品、地图、Profile 和待提交的 ID。显式 ID 仍然可用。分配结果取决于地图和执行顺序，不要硬编码自动生成的值。
 
 类型成功发布后，本局内不能注销、复用或换父。发布会阻塞游戏线程，[单字段修改也可能有明显停顿](../../tests/benchmarks/publication/README.md)，旧源保留到本局结束。把已知内容放在 Data Stage，运行期尽量合批，避免按帧改写。
 

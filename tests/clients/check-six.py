@@ -18,10 +18,10 @@ for i, name in enumerate(paths):
     startup = ["module", "attached", "message loop"] if i >= 4 else ["module"]
     packages = ["package frontier 1.0.0", r"asset verified SHW3\frontier\crest.tga",
                 "package armory 1.1.0", "package balance 1.0.0", "package audit 1.0.0"]
-    # Both Files are assembled before the first handoff to the game.
+    # All three Files are assembled before the first handoff to the game.
     profiles, edits = counts[i]
     load = [f"SHW3 profiles {profiles} true", *packages, f"initial {edits}",
-            "war3map.w3a", "war3map.w3u"]
+            "war3map.w3a", "war3map.w3u", "war3map.w3t"]
     sample = ["six advanced 77", "sample 685a3731 1400 25", "sample 685a3732 1600 25"]
     expected = [
         *startup, "installed", *load, "VM probe", "start", r"ready SHW3\frontier\crest.tga",

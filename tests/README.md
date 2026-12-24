@@ -91,3 +91,7 @@ msbuild ScriptHookWar3.sln /p:Configuration=Release /p:Platform=$arch "/p:ForceI
 [Session 性能审计](benchmarks/session/README.md)单独测量空帧、Lua 调度、对象读取和同帧事务。
 
 [初始化与运行时发布基准](benchmarks/publication/README.md)单独构建计时插件，比较首次批量发布和后续单字段修改。基准不读写存档。功能验收仍使用上面的融合存档测试。
+
+## 物品与商店
+
+使用普通 Release 插件，把 [equipment](../examples/equipment) 复制到 mods/equipment，并把 [equipment.lua](clients/equipment.lua) 复制为该包的 main.lua。在上述六端的普通地图开新局，每端只安装此包。日志依次出现 war3map.w3a、war3map.w3u、war3map.w3t。检查购买 Dragon Fang 扣除 317 金，力量 22 → 39 → 22 → 39，最后出现 equipment complete。无买家时脚本会拾取商店掉落的物品。检查攻击加成的定义值 37 和技能随装备增减，未测实际攻击结算。此例不覆盖物品存读档或战役换章。

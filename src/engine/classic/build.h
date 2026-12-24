@@ -125,7 +125,7 @@ struct GameBuild {
   SelectionLayout selection;
   struct Assembly {
     size_t entry, layer, firstCall, secondCall;
-    ::objects::ByKind<unsigned> category{0, 4};
+    ::objects::ByKind<unsigned> category{0, 4, 1};
   } assembly;
   ObjectLayout objects;
   std::string_view framePrefix;
