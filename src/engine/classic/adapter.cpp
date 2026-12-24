@@ -132,10 +132,12 @@ namespace {
     SessionTrace("message loop");
     const auto [base, build] = FindEngine();
     if (build && build->startup == Startup::MessageLoop) {
-      if (build->image == EngineImage::Main && !ExecutableImageReady()) {
-        AbandonExecutableImage();
-        SessionTrace("image preparation incomplete");
-        return;
+      if (build->image == EngineImage::Main) {
+        if (!ExecutableImageReady() || !FinishExecutableImage()) {
+          AbandonExecutableImage();
+          SessionTrace("image preparation incomplete");
+          return;
+        }
       }
       Install(base, *build);
     }
