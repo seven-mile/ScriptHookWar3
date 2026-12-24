@@ -1,6 +1,6 @@
 # 读写单位、技能和物品
 
-[教程首页](README.md) · [可运行的平衡包](../../examples/packages/balance/final.lua)
+[教程首页](README.md) · [物编 API](../api/lua-runtime.md#物编-api) · [可运行的平衡包](../../examples/packages/balance/final.lua)
 
 ## 从查询开始
 

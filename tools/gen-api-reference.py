@@ -18,11 +18,8 @@ Usage:
     python tools/gen-api-reference.py            # (re)write docs/api/lua-runtime.md
     python tools/gen-api-reference.py --check    # fail if the checked-in file is stale
 
-Scope: only the fixed session/runtime globals registered in
-src/lua/lua_mods.cpp (game, jass, selection, war3, the player object, and
-the factory-only ctx argument). data.* and objects.* are schema-driven
-rather than a fixed set of named functions (see src/lua/object_data.cpp)
-and are intentionally left documented as prose in docs/modding/objects.md.
+The object model has fixed collections, methods and aliases in the embedded
+Lua sources. Actual editor fields depend on the running game's schema.
 """
 from __future__ import annotations
 
@@ -153,6 +150,30 @@ def extract(source_text: str) -> dict[str, list[tuple[str, str]]]:
     return results
 
 
+def object_api() -> tuple[set[str], str]:
+    """Read fixed names from the embedded Lua, without guessing per-client SLK fields."""
+    model = SOURCE.with_name("object_model.inc").read_text(encoding="utf-8")
+    bridge = SOURCE.with_name("object_data.cpp").read_text(encoding="utf-8")
+
+    def section(source: str, start: str, end: str) -> str:
+        match = re.search(start + "(.*?)" + end, source, re.S)
+        if not match:
+            raise ValueError(f"cannot identify Lua declarations starting with {start}")
+        return match.group(1)
+
+    refs = section(model, r"local\s+refs\s*=\s*{", "}")
+    names = {"data." + key for key in re.findall(r"(\w+)\s*=", refs)}
+    for owner, label in (("ops", "object"), ("methods", "list")):
+        names.update(label + ":" + key for key in re.findall(rf"function {owner}:(\w+)\(", model))
+    catalog = section(model, r"schema\[key\]\s*=\s*{", r"\n\s*}")
+    names.update("schema:" + key for key in re.findall(r"(\w+)\s*=\s*function\s*\(", catalog))
+    raw = section(bridge, r"\bobjects\s*=\s*{", r'\)LUA"')
+    names.update("objects." + key for key in re.findall(r"(\w+)\s*=\s*function\s*\(", raw))
+    names.update("ref:" + key for key in re.findall(r"function methods:(\w+)\(", raw))
+    aliases = model[model.index("local unitAliases="):model.index("local aliases=")].strip()
+    return names, aliases
+
+
 def render(extracted: dict[str, list[tuple[str, str]]], metadata: dict) -> str:
     problems: list[str] = []
     lines = [
@@ -184,11 +205,22 @@ def render(extracted: dict[str, list[tuple[str, str]]], metadata: dict) -> str:
             lines.append(f"| `{key}` | `{info['signature']}` | {info['summary']} | `{cpp}` |")
         lines.append("")
 
+    names, aliases = object_api()
+    api = metadata["objects"]
+    entries = api["entries"]
+    problems += [f"{k}: missing from lua-runtime.json" for k in sorted(names - entries.keys())]
+    problems += [f"{k}: missing from embedded Lua" for k in sorted(entries.keys() - names)]
+    lines.extend(["## 物编 API", "", api["summary"], "",
+                  "| 签名 | 说明 |", "| --- | --- |"])
+    for info in entries.values():
+        lines.append(f"| `{info['signature']}` | {info['summary']} |")
+    lines.extend(["", "### 固定字段别名", "", api["aliases"], "", "```lua", aliases, "```", ""])
+
     if problems:
-        raise ValueError("lua-runtime.json is out of sync with lua_mods.cpp:\n  " + "\n  ".join(problems))
+        raise ValueError("lua-runtime.json is out of sync with Lua bindings:\n  " + "\n  ".join(problems))
 
     lines.append(
-        "来源：对 `src/lua/lua_mods.cpp` 中 `Vm::Load` 里的函数/闭包注册语句做结构匹配后生成，"
+        "固定名称取自 `src/lua/` 的运行时注册及内嵌 Lua，"
         "说明文字取自 `docs/api/lua-runtime.json`。校验见 `tools/gen-api-reference.py --check`。"
     )
     lines.append("")
@@ -214,7 +246,7 @@ def main() -> int:
         if current != rendered:
             print(f"error: {OUTPUT} is stale; run `python tools/gen-api-reference.py`", file=sys.stderr)
             return 1
-        print(f"ok: {OUTPUT} matches {SOURCE}")
+        print(f"ok: {OUTPUT} matches the Lua bindings")
         return 0
 
     OUTPUT.write_text(rendered, encoding="utf-8")
