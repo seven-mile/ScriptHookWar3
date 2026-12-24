@@ -3,6 +3,7 @@
 #include "engine/classic/build.h"
 #include "engine/classic/memory.h"
 #include "engine/classic/objects/publication_native.h"
+#include <algorithm>
 #include <detours/detours.h>
 #include <intrin.h>
 #include <map>
@@ -20,6 +21,33 @@ namespace classic::publication {
     using Row = Ptr(__thiscall*)(Ptr, Ptr, int, int);
     Count countRows;
     Row readRow;
+    int rowId(Ptr db, int index, int kind) {
+      Ptr words[3]{};
+      auto p = reinterpret_cast<Ptr>(words);
+      readRow(db, p, index, kind);
+      auto text = native<const char*(__thiscall*)(Ptr, Ptr)>(layout->key)(db, p);
+      uint32_t raw = 0;
+      if (text && strlen(text) == 4) memcpy(&raw, text, sizeof raw);
+      native<void(__thiscall*)(Ptr, Ptr)>(layout->drop)(db, p);
+      return static_cast<int>(_byteswap_ulong(raw));
+    }
+
+    // Check the native keys independently for UnitData and UnitUI. A miss
+    // leaves the entire pass on its original enumeration path.
+    bool matches(Ptr db, int kind, int count, const Units& units) {
+      for (auto [id, distance] : units)
+        if (!distance || distance > count || rowId(db, count - distance, kind) != id)
+          return false;
+      return true;
+    }
+
+    struct Binding {
+      Ptr db;
+      const Units& units;
+      std::vector<int> indices;
+    };
+    thread_local Binding* binding;
+    bool narrowPaths;
     struct Filter {
       Ptr db;
       int index, hits;
@@ -35,7 +63,18 @@ namespace classic::publication {
       if (selection && db == selection->db && kind == 1 &&
           reinterpret_cast<Ptr>(_ReturnAddress()) == g_engineBase + layout->countReturn)
         return 1;
-      return countRows(db, kind);
+      int count = countRows(db, kind);
+      if (binding && db == binding->db && kind == 0 && narrowPaths &&
+          reinterpret_cast<Ptr>(_ReturnAddress()) == g_engineBase + layout->pathCountReturn) {
+        auto& indices = binding->indices;
+        indices.clear();
+        if (matches(db, kind, count, binding->units)) {
+          for (auto [id, distance] : binding->units) indices.push_back(count - distance);
+          std::sort(indices.begin(), indices.end());
+          return static_cast<int>(indices.size());
+        }
+      }
+      return count;
     }
     Ptr __fastcall filteredRow(DB_THIS, Ptr out, int idx, int kind) {
       if (selection && db == selection->db && kind == 1 &&
@@ -43,6 +82,9 @@ namespace classic::publication {
         ++selection->hits;
         idx = selection->index;
       }
+      if (binding && db == binding->db && kind == 0 && static_cast<size_t>(idx) < binding->indices.size() &&
+          reinterpret_cast<Ptr>(_ReturnAddress()) == g_engineBase + layout->pathRowReturn)
+        idx = binding->indices[idx];
       return readRow(db, out, idx, kind);
     }
 #undef DB_THIS
@@ -54,10 +96,9 @@ namespace classic::publication {
     FastPath fastPath;
     StackPath stackPath;
     ExtendedPath extendedPath;
-    thread_local const std::set<int>* paths;
     bool allowPath(int id, void* caller) {
-      return !paths || reinterpret_cast<Ptr>(caller) != g_engineBase + layout->pathReturn ||
-             paths->contains(id);
+      return !binding || reinterpret_cast<Ptr>(caller) != g_engineBase + layout->pathReturn ||
+             binding->units.contains(id);
     }
     void __fastcall filterFast(int id, const char* path, int a, int b) {
       if (allowPath(id, _ReturnAddress()))
@@ -73,7 +114,7 @@ namespace classic::publication {
     }
   } // namespace
 
-  // Validate all three call sites before installing the filters together.
+  // Validate the required call sites before installing the filters together.
   // The thread-local selectors are only set during synchronous native calls.
   bool install() {
     if (layout)
@@ -87,6 +128,8 @@ namespace classic::publication {
     };
     if (!calls(l.countReturn, l.count) || !calls(l.rowReturn, l.row) || !calls(l.pathReturn, l.path))
       return false;
+    narrowPaths = l.pathCountReturn && l.pathRowReturn &&
+                  calls(l.pathCountReturn, l.count) && calls(l.pathRowReturn, l.row);
     countRows = native<Count>(l.count);
     readRow = native<Row>(l.row);
     if (DetourTransactionBegin() != NO_ERROR)
@@ -122,7 +165,7 @@ namespace classic::publication {
     struct Context {
       alignas(16) unsigned char storage[DefinitionLayout::storage]{};
       Ptr db = 0;
-      bool init(const std::set<int>& ids) {
+      bool init(const Units& ids) {
         Ptr sheets[5]{};
         int i = 0;
         for (auto path : {"units\\UnitData", "units\\unitUI", "units\\UnitAbilities",
@@ -133,10 +176,11 @@ namespace classic::publication {
         }
         db = reinterpret_cast<Ptr>(storage);
         native<Init>(definitions().init)(db);
-        paths = &ids;
+        Binding active{db, ids, {}};
+        binding = &active;
         native<void(__thiscall*)(Ptr, Ptr, Ptr, Ptr, Ptr, Ptr)>(definitions().bind)(
             db, sheets[0], sheets[1], sheets[2], sheets[3], sheets[4]);
-        paths = nullptr;
+        binding = nullptr;
         return true;
       }
       ~Context() {
@@ -144,24 +188,21 @@ namespace classic::publication {
           reinterpret_cast<void(__thiscall*)(Ptr, int)>(
               MemRead(MemRead(db) + definitions().destructorSlot * w))(db, 0);
       }
-      // One reverse scan. Later custom rows shadow stock entries.
-      bool locate(std::map<int, int>& rows) {
+      // Fall back to a reverse scan so later custom rows shadow stock entries.
+      bool locate(const Units& units, std::map<int, int>& rows) {
+        int count = countRows(db, 1);
+        if (matches(db, 1, count, units)) {
+          for (auto [id, distance] : units) rows.emplace(id, count - distance);
+          return true;
+        }
+        for (auto [id, _] : units) rows.emplace(id, -1);
         auto missing = rows.size();
-        for (int i = countRows(db, 1) - 1; i >= 0; --i) {
-          Ptr words[3]{};
-          auto p = reinterpret_cast<Ptr>(words);
-          readRow(db, p, i, 1);
-          auto text = native<const char*(__thiscall*)(Ptr, Ptr)>(layout->key)(db, p);
-          if (text && strlen(text) == 4) {
-            uint32_t raw;
-            memcpy(&raw, text, sizeof raw);
-            auto it = rows.find(static_cast<int>(_byteswap_ulong(raw)));
-            if (it != rows.end() && it->second == -1) {
-              it->second = i;
-              --missing;
-            }
+        for (int i = count - 1; i >= 0; --i) {
+          auto it = rows.find(rowId(db, i, 1));
+          if (it != rows.end() && it->second == -1) {
+            it->second = i;
+            --missing;
           }
-          native<void(__thiscall*)(Ptr, Ptr)>(layout->drop)(db, p);
           if (!missing)
             return true;
         }
@@ -270,7 +311,7 @@ namespace classic::publication {
     return body && next == body && find(kind, id) == body;
   }
 
-  bool rebuild(const std::set<int>& units, std::vector<Record>& batch,
+  bool rebuild(const Units& units, std::vector<Record>& batch,
                std::vector<Record>& refresh) {
     for (auto& r : refresh)
       if (!refreshProfile(r))
@@ -278,9 +319,7 @@ namespace classic::publication {
     Context context;
     if (!units.empty()) {
       std::map<int, int> rows;
-      for (int id : units)
-        rows.emplace(id, -1);
-      if (!context.init(units) || !context.locate(rows))
+      if (!context.init(units) || !context.locate(units, rows))
         return false;
       for (const auto& [id, index] : rows)
         if (!context.display(index))

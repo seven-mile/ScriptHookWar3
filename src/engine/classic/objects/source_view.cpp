@@ -76,13 +76,9 @@ namespace classic {
       // Materialized Profiles may retain native resources across commits.
       View* older = nullptr;
       bool prepare(const SourceViewLayout& layout, const Roots& live, const objects::Source& source,
-                   const objects::Database& edits, const objects::ByKind<std::string>& map,
-                   const objects::ByKind<bool>& refresh) {
-        // Untouched roots remain owned by an older View until World teardown.
-        roots = live;
+                   const objects::Database& edits, const objects::ByKind<std::string>& map) {
         for (const auto& spec : objects::families) {
           auto kind = spec.kind;
-          if (!refresh[kind]) continue;
           const auto& abi = g_build->objects;
           auto vtable = g_engineBase + abi.files[kind];
           if (!live.owner[kind] || !live.reader[kind] || !live.metadata[kind])
@@ -123,7 +119,7 @@ namespace classic {
   } // namespace
 
   bool activateSource(const objects::Source& source, const objects::Database& edits,
-                      const objects::ByKind<std::string>& map, const objects::ByKind<bool>& affected) {
+                      const objects::ByKind<std::string>& map) {
     if (!g_build->view)
       return false;
     const auto& layout = *g_build->view;
@@ -134,10 +130,7 @@ namespace classic {
     if (binding.current && (routes.slot != binding.routes.slot || live != binding.current->roots))
       return false;
     auto next = std::make_unique<View>();
-    auto refresh = affected;
-    // Establish a complete private baseline before sharing unchanged families.
-    if (!binding.current) refresh.values.fill(true);
-    if (!next->prepare(layout, live, source, edits, map, refresh) || routes.read() != live)
+    if (!next->prepare(layout, live, source, edits, map) || routes.read() != live)
       return false;
     if (!binding.current) {
       binding.routes = routes;

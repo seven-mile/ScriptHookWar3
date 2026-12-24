@@ -1,6 +1,6 @@
 #pragma once
 #include <cstddef>
-#include <set>
+#include <map>
 #include <vector>
 
 namespace classic::publication {
@@ -15,6 +15,8 @@ namespace classic::publication {
     Ptr body = 0, ui = 0;
   };
 
-  bool rebuild(const std::set<int>& units, std::vector<Record>& batch,
+  // ID -> one-based distance from the end of the custom rows, or zero if unknown.
+  using Units = std::map<int, int>;
+  bool rebuild(const Units& units, std::vector<Record>& batch,
                std::vector<Record>& refresh);
 }

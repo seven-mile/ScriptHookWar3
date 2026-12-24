@@ -33,8 +33,11 @@
 | `SourceBindings::sheets` | Fastcall | Cdecl | CdeclPathOnly |
 | `PublicationLayout::globals` | Fastcall | Cdecl | Cdecl |
 | `PublicationLayout::pathAbi` | Fastcall4 | Cdecl4 | Cdecl5 |
+| `pathCountReturn` / `pathRowReturn` | UnitData 绑定循环 | 留空 | 留空 |
 
 [SLK 打开入口](../../src/engine/classic/objects/map_host.cpp)由初次读取和重建共用。检查是否还要传路径以外的第二个参数。`globals` 只管显示阶段、按 ID 取记录和单位构造，六端这几处调用约定一致地分组。移植时逐项核对，出现分歧再拆分。[寻路纹理入口](../../src/engine/classic/objects/publication_native.cpp)单独检查是否有第五个参数，不能从 TXT 共享所有权或 Profile 存储方式推断签名。
+
+可选的 UnitData 行定位使用现有 count 和 row 两个入口。在绑定阶段从 `pathReturn` 所在的寻路纹理循环向前核对，确认模式 0 的计数调用与从零递增的取行调用属于同一轮枚举，把两条直接调用的返回地址按 RVA 填入上述两项。缺任一项时都留零。新版本可能内联这些调用，保留完整枚举即可。用 [建筑用例](../../tests/clients/publication-rows.lua) 核对稀疏更新、插入和混合回退，另查实际注册的 rawcode 与纹理路径。
 
 ## 扩展可编辑对象种类
 

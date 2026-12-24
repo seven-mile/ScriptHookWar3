@@ -43,10 +43,9 @@ namespace classic {
     ~Timer() { total += Clock::now() - start; }
   };
 
-  bool ActivateProbe(const objects::Source& source, const objects::Database& edits, const Files& map,
-                     const objects::ByKind<bool>& affected) {
+  bool ActivateProbe(const objects::Source& source, const objects::Database& edits, const Files& map) {
     Timer timer{sample.view};
-    return activateSource(source, edits, map, affected);
+    return activateSource(source, edits, map);
   }
 
   bool FileProbe(const objects::Source& source, const objects::Database& edits, objects::Kind kind,
@@ -61,7 +60,7 @@ namespace classic {
   }
 
   namespace publication {
-    bool RebuildProbe(const std::set<int>& units, std::vector<Record>& batch,
+    bool RebuildProbe(const Units& units, std::vector<Record>& batch,
                       std::vector<Record>& refresh) {
       Timer timer{sample.rebuild};
       return rebuild(units, batch, refresh);

@@ -90,6 +90,8 @@ struct PublicationLayout {
   size_t ui[2];
   size_t display, count, row, drop, key, countReturn, rowReturn;
   size_t path, pathReturn;
+  // Optional paired UnitData calls in the footprint loop (inlined on newer clients).
+  size_t pathCountReturn = 0, pathRowReturn = 0;
   size_t abilityProfileWord = 10;
   static constexpr size_t definitionLinkWord = 1, profileLinkWord = 2;
 };

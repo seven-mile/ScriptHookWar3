@@ -16,19 +16,17 @@ namespace classic {
     // editable file catalog. Never silently skip an unsupported consumer.
     struct Pass { objects::Kind kind; int column; };
     constexpr Pass passes[] = {{objects::Kind::Ability, 1}, {objects::Kind::Unit, 0}};
-    objects::ByKind<bool> affected;
     for (const auto& key : keys) {
       bool supported = false;
       for (auto pass : passes)
         if (pass.kind == key.kind) supported = true;
       if (!supported)
         return Publication::Rejected;
-      affected[key.kind] = true;
     }
     if (!install())
       return Publication::Rejected;
     std::vector<Record> batch;
-    std::set<int> units;
+    Units units;
     std::set<std::pair<int, int>> profiles;
     // Resolve existing nodes before switching sources. A typed reference can
     // point to a pseudo-unit (HERO) or a cold skill without a Definition.
@@ -51,7 +49,7 @@ namespace classic {
               return Publication::Rejected;
           }
           if ((added || body) && !k)
-            units.insert(id);
+            units.emplace(id, 0);
           auto ui = peekProfile(k, id);
           if (body && !ui) {
             ui = loadProfile(k, id);
@@ -66,10 +64,24 @@ namespace classic {
           if (body || added)
             batch.push_back({k, id, body, ui});
         }
+    // Merge appends new W3U rows in edit order. Map replacements stay in
+    // place. Only try random access for sparse batches, never assume that
+    // the engine kept our wire order.
+    if (!units.empty() && units.size() < candidate.edits.size() / 2) {
+      int distance = 0;
+      for (auto it = candidate.edits.rbegin(); it != candidate.edits.rend(); ++it) {
+        const auto& [key, row] = *it;
+        if (key.kind != objects::Kind::Unit || row.base.empty() || source.map.contains(key))
+          continue;
+        ++distance;
+        auto pos = units.find(_byteswap_ulong(objects::wire::literal(key.id)));
+        if (pos != units.end()) pos->second = distance;
+      }
+    }
     std::vector<Record> refresh;
     for (auto [kind, id] : profiles)
       refresh.push_back({kind, id, 0, peekProfile(kind, id)});
-    if (!activateSource(source, candidate.edits, map, affected))
+    if (!activateSource(source, candidate.edits, map))
       return Publication::Rejected;
     // Past this point an engine failure can leave partially rebuilt records.
     // The caller blocks further publication until World teardown.
