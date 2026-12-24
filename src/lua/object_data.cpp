@@ -90,7 +90,7 @@ namespace objects {
 
       void requireWrite(Kind kind) const {
         if (!writable) throw Error("read-only object view");
-        if (session && !family(kind).runtime)
+        if (session && !supportsRuntime(kind))
           throw Error(std::string(family(kind).name) + " can only be edited in Data Stage");
       }
 

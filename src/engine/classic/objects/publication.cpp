@@ -15,13 +15,9 @@ namespace classic {
     // editable file catalog. Never silently skip an unsupported consumer.
     struct Pass { objects::Kind kind; int column; };
     constexpr Pass passes[] = {{objects::Kind::Ability, 1}, {objects::Kind::Unit, 0}};
-    for (const auto& key : keys) {
-      bool supported = false;
-      for (auto pass : passes)
-        if (pass.kind == key.kind) supported = true;
-      if (!supported || !objects::family(key.kind).runtime)
-        return Publication::Rejected;
-    }
+    static_assert(std::ranges::is_permutation(passes, objects::runtimeKinds, {}, &Pass::kind));
+    for (const auto& key : keys)
+      if (!objects::supportsRuntime(key.kind)) return Publication::Rejected;
     if (!install())
       return Publication::Rejected;
     std::vector<Record> batch;

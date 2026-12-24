@@ -20,9 +20,7 @@ namespace classic {
       SourceRoots<size_t*> slot;
       Roots read() const {
         Roots values;
-        for (const auto& spec : objects::families) {
-          if (!spec.runtime) continue;
-          auto kind = spec.kind;
+        for (auto kind : objects::runtimeKinds) {
           values.owner[kind] = *slot.owner[kind];
           values.reader[kind] = *slot.reader[kind];
           values.metadata[kind] = *slot.metadata[kind];
@@ -30,9 +28,7 @@ namespace classic {
         return values;
       }
       void set(const Roots& values) const {
-        for (const auto& spec : objects::families) {
-          if (!spec.runtime) continue;
-          auto kind = spec.kind;
+        for (auto kind : objects::runtimeKinds) {
           *slot.owner[kind] = values.owner[kind];
           *slot.reader[kind] = values.reader[kind];
           *slot.metadata[kind] = values.metadata[kind];
@@ -45,9 +41,7 @@ namespace classic {
         auto table = manager ? MemRead(manager + layout.table) : 0;
         if (!table)
           return false;
-        for (const auto& spec : objects::families) {
-          if (!spec.runtime) continue;
-          auto kind = spec.kind;
+        for (auto kind : objects::runtimeKinds) {
           slot.owner[kind] = reinterpret_cast<size_t*>(table + layout.owner[kind]);
           slot.reader[kind] = native<size_t*>(layout.readers[kind]);
           slot.metadata[kind] = native<size_t*>(layout.metadata[kind]);
@@ -80,9 +74,7 @@ namespace classic {
       View* older = nullptr;
       bool prepare(const SourceViewLayout& layout, const Roots& live, const objects::Source& source,
                    const objects::Database& edits, const objects::ByKind<std::string>& map) {
-        for (const auto& spec : objects::families) {
-          if (!spec.runtime) continue;
-          auto kind = spec.kind;
+        for (auto kind : objects::runtimeKinds) {
           const auto& abi = g_build->objects;
           auto vtable = g_engineBase + abi.files[kind];
           if (!live.owner[kind] || !live.reader[kind] || !live.metadata[kind])

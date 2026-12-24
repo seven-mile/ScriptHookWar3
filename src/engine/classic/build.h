@@ -125,7 +125,10 @@ struct GameBuild {
   SelectionLayout selection;
   struct Assembly {
     size_t entry, layer, firstCall, secondCall;
-    ::objects::ByKind<unsigned> category{0, 4, 1};
+    // The native File factory dispatches on the low 32 bits of Owner word 1.
+    // Values are shared by all Classic builds, independent of Kind ordinals.
+    static constexpr ::objects::ByKind<unsigned> category{
+        /* Unit */ 0, /* Ability */ 4, /* Item */ 1};
   } assembly;
   ObjectLayout objects;
   std::string_view framePrefix;

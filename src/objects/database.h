@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <array>
 #include <compare>
 #include <cstdint>
@@ -16,15 +17,14 @@ namespace objects {
     Kind kind;
     const char *name, *extension, *data, *metadata, *profile, *txtPrefix;
     FieldEncoding encoding;
-    bool runtime;
   };
   inline constexpr std::array families{
       Family{Kind::Unit, "units", ".w3u", "UnitData", "UnitMetaData", "UnitProfile", "Unit",
-             FieldEncoding::Plain, true},
+             FieldEncoding::Plain},
       Family{Kind::Ability, "abilities", ".w3a", "AbilityData", "AbilityMetaData", "AbilityProfile",
-             "Ability", FieldEncoding::LevelColumn, true},
+             "Ability", FieldEncoding::LevelColumn},
       Family{Kind::Item, "items", ".w3t", "ItemData", "UnitMetaData", "ItemProfile", "Item",
-             FieldEncoding::Plain, false},
+             FieldEncoding::Plain},
   };
   static_assert([] {
     if (families.size() != static_cast<size_t>(Kind::Count)) return false;
@@ -33,6 +33,13 @@ namespace objects {
     return true;
   }());
   constexpr const Family& family(Kind kind) { return families.at(static_cast<size_t>(kind)); }
+
+  // Session edits and live source views require the same set of families.
+  // The adapter owns rebuild order. Save sections belong to the wire format.
+  inline constexpr std::array runtimeKinds{Kind::Unit, Kind::Ability};
+  constexpr bool supportsRuntime(Kind kind) {
+    return std::find(runtimeKinds.begin(), runtimeKinds.end(), kind) != runtimeKinds.end();
+  }
 
   template <class T> struct ByKind {
     std::array<T, families.size()> values{};
