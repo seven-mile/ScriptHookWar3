@@ -88,4 +88,6 @@ msbuild ScriptHookWar3.sln /p:Configuration=Release /p:Platform=$arch "/p:ForceI
 
 ## 物编发布性能
 
+[Session 性能审计](benchmarks/session/README.md)单独测量空帧、Lua 调度、对象读取和同帧事务。
+
 [初始化与运行时发布基准](benchmarks/publication/README.md)单独构建计时插件，比较首次批量发布和后续单字段修改。基准不读写存档。功能验收仍使用上面的融合存档测试。
