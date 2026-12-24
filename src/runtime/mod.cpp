@@ -178,6 +178,10 @@ static void Prepare() {
   if (prepared)
     return;
   prepared = true;
+  if (!mods::ObjectsReady()) {
+    OutputDebugStringA("ScriptHookWar3: incompatible object snapshot, session disabled\n");
+    return;
+  }
   for (auto& [_, mod] : Modules())
     ordered.push_back(&mod);
   for (auto& spec : DiscoverLuaMods()) {
