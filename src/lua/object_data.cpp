@@ -66,6 +66,25 @@ namespace objects {
     struct Evaluation {
       Database& db;
       const Source& source;
+      bool session = false, writable = true;
+      unsigned cursor[3]{};
+
+      std::string allocate(const Key& parent) {
+        // War3 distinguishes heroes by an uppercase first letter. Separate
+        // prefixes also avoid aliasing ability names in the unit Profile cache.
+        const int slot = parent.kind == Kind::Ability ? 2 :
+                         parent.id[0] >= 'A' && parent.id[0] <= 'Z' ? 1 : 0;
+        constexpr char digits[] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+        std::string id(4, '0');
+        id[0] = "zXQ"[slot];
+        while (cursor[slot] < 36 * 36 * 36) {
+          auto n = cursor[slot]++;
+          for (int i = 3; i > 0; --i, n /= 36)
+            id[i] = digits[n % 36];
+          if (!source.occupied(db, id)) return id;
+        }
+        throw Error("dynamic rawcode space exhausted");
+      }
     };
     int apply(lua_State* L, Evaluation& eval) {
       auto& db = eval.db;
@@ -142,7 +161,10 @@ namespace objects {
         return 1;
       }
       if (op == "derive" || op == "clone") {
-        Key target{k.kind, code(L, 4)};
+        if (!eval.writable) throw Error("read-only object view");
+        Key target{k.kind, eval.session && lua_isnoneornil(L, 4) ? eval.allocate(k) : code(L, 4)};
+        if (eval.session && eval.source.occupied(db, target.id))
+          throw Error("occupied rawcode " + target.id);
         if (target == k || db.contains(target) || eval.source.map.contains(target) ||
             (eval.source.ids.contains(k.kind) && eval.source.ids.at(k.kind).contains(target.id)))
           throw Error("duplicate or cyclic definition " + target.id);
@@ -153,6 +175,9 @@ namespace objects {
           db.emplace(target, std::move(copy));
         } else
           db[target].base = k.id;
+        if (db.size() > 4096) throw Error("too many object rows");
+        lua_pushstring(L, target.id.c_str());
+        return 1;
       } else {
         Field f{code(L, 4), indexOf(L, 5), indexOf(L, 6)};
         if (family(k.kind).encoding == FieldEncoding::Plain && (f.level || f.column))
@@ -172,6 +197,7 @@ namespace objects {
         }
         if (op != "set")
           throw Error("unknown data command");
+        if (!eval.writable) throw Error("read-only object view");
         auto v = value(L);
         auto& fields = db[k].fields;
         if (fields.contains(f) && fields.at(f).type != v.type)
@@ -186,11 +212,30 @@ namespace objects {
     }
     int command(lua_State* L) {
       try {
-        return apply(L, *static_cast<Evaluation*>(lua_touserdata(L, lua_upvalueindex(1))));
+        auto eval = *static_cast<Evaluation**>(lua_touserdata(L, lua_upvalueindex(1)));
+        if (!eval) throw Error("object transaction has ended");
+        return apply(L, *eval);
       } catch (const std::exception& e) {
         lua_pushstring(L, e.what());
       }
       return lua_error(L);
+    }
+    void validate(const Database& next, const Source* source) {
+      size_t bytes = 0;
+      for (auto& [k, row] : next) {
+        for (auto& [field, v] : row.fields) {
+          bytes += 24;
+          if (auto str = std::get_if<std::string>(&v.data))
+            bytes += str->size();
+        }
+        if (bytes > 1024 * 1024)
+          throw Error("object data exceeds one MiB");
+        auto base = next.find({k.kind, row.base});
+        if ((base != next.end() && !base->second.base.empty()) ||
+            (source && source->map.contains({k.kind, row.base}) &&
+             !source->map.at({k.kind, row.base}).base.empty()))
+          throw Error("derive from a stock parent");
+      }
     }
     constexpr char api[] = R"LUA(
 local call = ...
@@ -245,7 +290,7 @@ end
       packages::install(L, plan, package, file);
       if (luaL_loadbufferx(L, api, sizeof(api) - 1, "@objects", "t"))
         throw Error("data API load failed");
-      lua_pushlightuserdata(L, &db);
+      *static_cast<Evaluation**>(lua_newuserdatauv(L, sizeof(Evaluation*), 0)) = &db;
       lua_pushcclosure(L, command, 1);
       if (lua_pcall(L, 1, 0, 0) ||
           luaL_loadbufferx(L, src.data(), src.size(), chunk.c_str(), "t") ||
@@ -255,6 +300,50 @@ end
       }
     }
   } // namespace
+  bool access(lua_State* L, const Source& source, Database& draft, bool writable) {
+    // The model stays local to this call. In particular we never expose
+    // setmetatable, the legacy raw setter, or a global data table to Session.
+    static constexpr char model[] =
+        "local call,setmetatable,fn=...; local data\n"
+#include "lua/object_model.inc"
+        "return fn(data)";
+    // Cache only the compiled factory. Every invocation gets fresh local
+    // metadata, proxies and a separately expiring command capability.
+    if (lua_rawgetp(L, LUA_REGISTRYINDEX, model) == LUA_TNIL) {
+      lua_pop(L, 1);
+      if (luaL_loadbufferx(L, model, sizeof(model) - 1, "@objects", "t"))
+        return false;
+      lua_pushvalue(L, -1);
+      lua_rawsetp(L, LUA_REGISTRYINDEX, model);
+    }
+    Evaluation eval{draft, source, true, writable};
+    auto slot = static_cast<Evaluation**>(lua_newuserdatauv(L, sizeof(Evaluation*), 0));
+    *slot = &eval;
+    lua_insert(L, -2); // keep the slot rooted even if the closure is collected
+    lua_pushvalue(L, -2);
+    lua_pushcclosure(L, command, 1);
+    lua_pushcfunction(L, [](lua_State* l) {
+      lua_settop(l, 2);
+      lua_setmetatable(l, 1);
+      return 1;
+    });
+    lua_pushvalue(L, 1);
+    const int status = lua_pcall(L, 3, 1, 0);
+    *slot = nullptr;
+    lua_remove(L, -2);
+    if (status != LUA_OK) return false;
+    if (writable) {
+      try {
+        validate(draft, &source);
+      } catch (const std::exception& e) {
+        lua_pop(L, 1);
+        lua_pushstring(L, e.what());
+        return false;
+      }
+    }
+    return true;
+  }
+
   bool hasSources(const fs::path& root) { return packages::present(root); }
   bool evaluate(const fs::path& root, Database& result, std::string& error, const Source* source) {
     try {
@@ -291,21 +380,7 @@ end
             mod = package.id;
             execute(plan, package, pass, eval);
           }
-      size_t bytes = 0;
-      for (auto& [k, row] : next) {
-        for (auto& [field, v] : row.fields) {
-          bytes += 24;
-          if (auto str = std::get_if<std::string>(&v.data))
-            bytes += str->size();
-        }
-        if (bytes > 1024 * 1024)
-          throw Error("object data exceeds one MiB");
-        auto base = next.find({k.kind, row.base});
-        if ((base != next.end() && !base->second.base.empty()) ||
-            (source && source->map.contains({k.kind, row.base}) &&
-             !source->map.at({k.kind, row.base}).base.empty()))
-          throw Error("derive from a stock parent");
-      }
+      validate(next, source);
       result = std::move(next);
       return true;
     } catch (const std::exception& e) {

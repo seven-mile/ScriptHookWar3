@@ -21,7 +21,8 @@ namespace {
   std::filesystem::path directory;
 
   struct DataWorld {
-    objects::Database data;
+    objects::Database data, draft;
+    classic::Receipt receipt;
     bool switching = false;
     bool fault = false;
     packages::Plan packages;
@@ -40,6 +41,10 @@ namespace {
     }
   };
   DataWorld world;
+  struct ObjectScope {
+    ObjectScope() { world.switching = true; }
+    ~ObjectScope() { world.switching = false; }
+  };
   bool dataMode = false;
   void log(std::string msg) {
     SessionTrace(msg.c_str());
@@ -331,39 +336,69 @@ bool classic::buildFile(const objects::Source& source, const objects::Database& 
   return (!g_build->objects.byteResult() || result) && s.cursor == s.length;
 }
 
+namespace classic {
+  static Publication commit(objects::Database stage, const objects::Database& runtime) {
+    auto next = objects::prepare(world.source, world.data, std::move(stage), runtime);
+    if (!g_build->view || !g_build->definitions || !g_build->publication)
+      return Publication::Rejected;
+    if (!next.preservesIdentities(world.source, world.data))
+      return Publication::Rejected;
+    // A learned ability can still reference a removed level. No migration in C.
+    for (const auto& key : next.changes.modified) {
+      if (key.kind != objects::Kind::Ability) continue;
+      auto old = world.source.get(world.data, key, {"alev"});
+      auto count = world.source.get(next.edits, key, {"alev"});
+      if (old != count && (!old || !count || old->type != objects::Value::Integer ||
+                           count->type != objects::Value::Integer ||
+                           std::get<int32_t>(count->data) < std::get<int32_t>(old->data)))
+        return Publication::Rejected;
+    }
+    if (!next.changes.modified.empty() || !next.changes.added.empty()) {
+      world.fault = true;
+      auto result = publishRecords(world.source, next, world.map);
+      world.fault = result == Publication::Fault;
+      if (result != Publication::Applied) return result;
+    }
+    world.data.swap(next.edits);
+    return Publication::Applied;
+  }
+
+  bool accessObjects(bool write, const std::function<bool(const objects::Source&, objects::Database&)>& fn,
+                     Receipt& receipt) {
+    if (!world.ready() || world.fault || world.switching) return false;
+    ObjectScope scope;
+    auto& latest = world.receipt ? world.draft : world.data;
+    if (!write) return fn(world.source, latest);
+    auto copy = latest;
+    if (!fn(world.source, copy)) return false;
+    if (!world.receipt)
+      world.receipt = std::make_shared<std::optional<Publication>>();
+    world.draft.swap(copy);
+    receipt = world.receipt;
+    return true;
+  }
+
+  void flushObjects() {
+    if (!world.receipt || world.switching) return;
+    ObjectScope scope;
+    auto receipt = std::move(world.receipt);
+    auto result = commit(std::move(world.draft), {});
+    *receipt = result;
+    if (result != Publication::Applied)
+      log(result == Publication::Fault ? "publication fault" : "publication rejected");
+  }
+} // namespace classic
+
 classic::Publication classic::publish(const packages::Plan& plan, const objects::Database& runtime) {
   if (world.fault) return Publication::Fault;
-  if (!g_build->view || !g_build->definitions || !g_build->publication)
+  if (world.receipt || world.switching || !world.ready())
     return Publication::Rejected;
-  if (world.switching || !world.ready())
-    return Publication::Rejected;
-  world.switching = true;
-  struct Leave { ~Leave() { world.switching = false; } } leave;
+  ObjectScope scope;
   objects::Database stage;
   std::string error;
   if (!objects::evaluate(plan, stage, error, &world.source)) {
     log(error);
     return Publication::Rejected;
   }
-  auto next = objects::prepare(world.source, world.data, std::move(stage), runtime);
-  if (!next.preservesIdentities(world.source, world.data))
-    return Publication::Rejected;
-  // A learned ability can still reference a removed level. No migration in C.
-  for (const auto& key : next.changes.modified) {
-    if (key.kind != objects::Kind::Ability) continue;
-    auto old = world.source.get(world.data, key, {"alev"});
-    auto count = world.source.get(next.edits, key, {"alev"});
-    if (old != count && (!old || !count || old->type != objects::Value::Integer ||
-                         count->type != objects::Value::Integer ||
-                         std::get<int32_t>(count->data) < std::get<int32_t>(old->data)))
-      return Publication::Rejected;
-  }
-  if (!next.changes.modified.empty() || !next.changes.added.empty()) {
-    world.fault = true;
-    auto result = publishRecords(world.source, next, world.map);
-    world.fault = result == Publication::Fault;
-    if (result != Publication::Applied) return result;
-  }
-  world.data.swap(next.edits);
-  return Publication::Applied;
+  return commit(std::move(stage), runtime);
 }

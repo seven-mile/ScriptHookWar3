@@ -36,6 +36,12 @@ python tests/clients/check-six.py LOG120 LOG124 LOG127 LOG129 LOG131x86 LOG131x6
 3. 每见一次 `tab ready` 就按一次 Tab，共三次。核对金色高亮和日志。步兵、火枪手、牧师、步兵的组大小依次为 3、2、1、3。脚本检查各组互斥且覆盖整个选集、当前组和焦点一致、Tab 顺序与组数组相符且平铺首项稳定。
 4. 脚本随后验证三名圣骑士各占一组、移除步兵组代表后的幸存者和空选。等待 `selection complete`。
 
+## Session 融合
+
+使用普通 Release ASI 和上述六端地图。将 [fusion](../examples/fusion) 复制到独立测试目录的 mods 下。把副本中的 main.lua 移到 lua/demo.lua，在 mod.toml 的 [modules] 表末尾加入 `demo = "demo.lua"`。把 [fusion.lua](clients/fusion.lua) 复制为副本的 main.lua。
+
+每端等待 `fusion complete`。脚本选中两个单位，用触发器执行示例中的具名动作，无需键入聊天命令。第二次编辑在同帧对融合生命值连续执行乘二、加一，便于检查第一次的完成回调是否看见整批结果。回调随后发起一次故意缩减技能等级的非法发布，预期出现一次 `publication rejected`。确认回滚后从原有兵营训练新单位。六端日志按前述顺序传给 `python tests/clients/check-fusion.py LOG120 LOG124 LOG127 LOG129 LOG131x86 LOG131x64`。
+
 ## 黄金英雄运行期发布
 
 只在独立单机目录安装 [golden](clients/golden) 一个包。每次开局前确保 `Save\shw3-six.w3z` 槽位空闲，保留原有存档。测试会写入该槽位。

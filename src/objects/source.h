@@ -30,6 +30,7 @@ namespace objects {
       bool (*profiles)(Profile&);
     };
     bool load(const Read& read, const Backend* backend = nullptr);
+    bool occupied(const Database&, const std::string& id) const;
     Changes changes(const Database& before, const Database& after) const;
     Definition effective(const Database& edits, const Key& key) const;
     std::optional<Value> stock(Key key, const Field& field) const;

@@ -4,6 +4,7 @@
 #include <chrono>
 #include <fstream>
 #include <iostream>
+#include <lua.hpp>
 using namespace objects;
 namespace fs = std::filesystem;
 int main() {
@@ -81,6 +82,56 @@ int main() {
         "data.units.hkni.abilities:append(data.units.hkni)", "data.abilities.AHhb.Hhb1=10",
         "data.units.hkni.unknown=2", "data.units.hkni:clone('hM01')"})
     assert(!run(bad) && first == d);
+  // Session callbacks reuse the same VM. Never let a retained proxy refer
+  // to another transaction, even when it addresses the very same rawcode.
+  auto L = luaL_newstate();
+  luaL_openlibs(L);
+  lua_pushnil(L);
+  lua_setglobal(L, "setmetatable");
+  auto access = [&](bool edit, const char* body) {
+    lua_settop(L, 0);
+    std::string chunk = std::string("return function(data) ") + body + " end";
+    assert(luaL_dostring(L, chunk.c_str()) == LUA_OK);
+    Database draft = d;
+    bool ok = objects::access(L, s, draft, edit);
+    assert(lua_gettop(L) == 2);
+    if (ok && edit) d.swap(draft);
+    return ok;
+  };
+  s.ids[Kind::Unit].insert("Hpal");
+  s.ids[Kind::Ability].insert("z000");
+  s.map[{Kind::Unit, "z001"}].base = "hkni";
+  s.profileValues["z002"]["name"] = {"taken"};
+  assert(access(true, R"(
+    assert(_G.data==nil and objects==nil and setmetatable==nil)
+    local a=data.units.hM01:clone()
+    local b=data.units.hkni:derive()
+    assert(a.id=="z003" and b.id=="z004" and data.units[a.id]==a)
+    assert(data.units.Hpal:clone().id=="X000")
+    local skill=data.abilities.AHhb:clone()
+    assert(skill.id=="Q000")
+    a.abilities={skill}
+    assert(a.abilities[1]==skill)
+    local hp=a.life.max
+    a.life.max=hp*2
+    a.life.max=a.life.max+1
+    assert(data.units[a.id].life.max==hp*2+1)
+    retained=a
+    return a.id
+  )"));
+  assert(std::string(lua_tostring(L,-1))=="z003");
+  lua_gc(L, LUA_GCCOLLECT);
+  assert(access(false, "return data.units.z003.abilities[1].id"));
+  assert(std::string(lua_tostring(L,-1))=="Q000");
+  auto accepted = d;
+  assert(!access(false, "data.units.z003.hp=1"));
+  assert(!access(false, "data.units.z003:clone()"));
+  assert(!access(true, "retained.hp=1"));
+  assert(!access(true, "data.units.z003.hp=0; error('abort')"));
+  assert(!access(true, "data.units.z003:clone('Q000')"));
+  assert(!access(true, "data.units.z003:derive('hZ99')"));
+  assert(d == accepted);
+  lua_close(L);
   fs::remove(file);
   fs::remove(dir / "mod" / "mod.toml");
   fs::remove(dir / "mod");

@@ -1,0 +1,5 @@
+id = "fusion"
+version = "1.0.0"
+
+[modules]
+recipe = "recipe.lua"

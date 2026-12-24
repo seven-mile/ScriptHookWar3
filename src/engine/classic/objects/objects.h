@@ -1,6 +1,8 @@
 #pragma once
 #include "objects/source.h"
 #include "packages/plan.h"
+#include <functional>
+#include <memory>
 
 namespace classic {
   void objectSessionEnd();
@@ -10,6 +12,11 @@ namespace classic {
   bool activateSource(const objects::Source&, const objects::Database&, const objects::ByKind<std::string>& map);
   void restoreSource();
   enum class Publication { Rejected, Applied, Fault };
+  using Receipt = std::shared_ptr<std::optional<Publication>>;
+  // Session edits in one frame share a logical draft and a publication result.
+  bool accessObjects(bool write, const std::function<bool(const objects::Source&, objects::Database&)>& fn,
+                     Receipt& receipt);
+  void flushObjects();
   // Game thread, outside Lua callbacks. Reevaluate against this World's baseline.
   Publication publish(const packages::Plan& plan, const objects::Database& runtime = {});
   Publication publishRecords(const objects::Source&, const objects::Candidate&,

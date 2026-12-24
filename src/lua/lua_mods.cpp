@@ -3,11 +3,14 @@
 #include "engine/classic/jass/handles.h"
 #include "lua/lua_mods.h"
 #include "lua/package_api.h"
+#include "lua/object_data.h"
+#include "engine/classic/objects/objects.h"
 #include "engine/classic/objects/assets.h"
 #include "engine/classic/jass/call.h"
 #include "lua/jass.h"
 #include "engine/classic/selection.h"
 #include "engine/classic/weapon.h"
+#include <deque>
 #include <memory>
 #include <set>
 
@@ -24,6 +27,12 @@ namespace {
     std::vector<SessionTimer> sessionTimers;
     HObject sessionClock{};
     double simulationTime = -1.0;
+
+    struct Completion {
+      classic::Receipt receipt;
+      int callback, value;
+    };
+    std::deque<Completion> completions;
 
     struct PlayerRef { HObject handle{}; };
 
@@ -305,6 +314,52 @@ namespace {
       inAction = wasAction;
     }
 
+    template<bool write> static int Objects(lua_State* l) {
+      auto& vm = Self(l);
+      if (vm.ending || (write && !vm.current))
+        return luaL_error(l, "object edit requires an active handler");
+      luaL_checktype(l, 1, LUA_TFUNCTION);
+      bool notify = write && !lua_isnoneornil(l, 2);
+      if (notify) luaL_checktype(l, 2, LUA_TFUNCTION);
+      int top = lua_gettop(l);
+      {
+        classic::Receipt receipt;
+        if (classic::accessObjects(write, [&](const objects::Source& source, objects::Database& draft) {
+              return objects::access(l, source, draft, write);
+            }, receipt)) {
+          if (notify) {
+            lua_pushvalue(l, 2);
+            int callback = luaL_ref(l, LUA_REGISTRYINDEX);
+            lua_pushvalue(l, -1);
+            vm.completions.push_back({std::move(receipt), callback, luaL_ref(l, LUA_REGISTRYINDEX)});
+          }
+          return 1;
+        }
+      }
+      if (lua_gettop(l) == top) return luaL_error(l, "object database unavailable or busy");
+      return lua_error(l);
+    }
+
+    void Deliver(ModState& state) {
+      // A completion can enqueue another edit. Its receipt stays pending
+      // until the next frame, even if it belongs to this very same VM.
+      while (!failed && !completions.empty() && completions.front().receipt->has_value()) {
+        auto item = std::move(completions.front());
+        completions.pop_front();
+        auto result = item.receipt->value();
+        lua_rawgeti(L, LUA_REGISTRYINDEX, item.callback);
+        lua_pushstring(L, result == classic::Publication::Applied ? "applied" :
+                          result == classic::Publication::Rejected ? "rejected" : "fault");
+        if (item.value == LUA_REFNIL) lua_pushnil(L);
+        else lua_rawgeti(L, LUA_REGISTRYINDEX, item.value);
+        luaL_unref(L, LUA_REGISTRYINDEX, item.callback);
+        luaL_unref(L, LUA_REGISTRYINDEX, item.value);
+        current = &state;
+        Protected(0, 2);
+        current = nullptr;
+      }
+    }
+
     void SessionFrame(ModState* state) {
       if (failed) return;
       if (!sessionClock) {
@@ -429,6 +484,10 @@ namespace {
       lua_pushcfunction(L, SessionEvery); lua_setfield(L, -2, "every");
       lua_pushcfunction(L, SessionTime); lua_setfield(L, -2, "time");
       lua_setfield(L, -2, "session");
+      lua_newtable(L);
+      lua_pushcfunction(L, Objects<false>); lua_setfield(L, -2, "read");
+      lua_pushcfunction(L, Objects<true>); lua_setfield(L, -2, "edit");
+      lua_setfield(L, -2, "objects");
       return Protected(1, 1) && lua_istable(L, -1);
     }
   };
@@ -482,6 +541,7 @@ namespace {
     // Factories and actions can register timers without an on_frame handler.
     auto frame = std::move(spec.onFrame);
     spec.onFrame = [vm, frame = std::move(frame)](ModState& state) {
+      vm->Deliver(state);
       if (frame) frame(state);
       if (frame || !vm->sessionTimers.empty()) vm->SessionFrame(&state);
     };
