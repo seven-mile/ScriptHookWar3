@@ -5,13 +5,16 @@
 namespace classic {
   enum class SelectionQuery { Focus, Units, Snapshot };
   struct Selection {
+    // Classic local UI selection capacity, shared by all supported builds.
+    static constexpr unsigned capacity = 12;
+    using Units = std::array<HUnit, capacity>;
     HUnit primary{};
     HItem item{};
-    std::array<HUnit, 12> units{};
+    Units units{};
     unsigned count{};
     // Subgroups partition the flat list in Tab order. Each end is exclusive.
-    std::array<HUnit, 12> grouped{};
-    std::array<unsigned, 12> ends{};
+    Units grouped{};
+    std::array<unsigned, capacity> ends{};
     unsigned groups{};
     unsigned active{}; // one-based, zero for no active group
   };

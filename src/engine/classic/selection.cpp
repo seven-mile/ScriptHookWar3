@@ -18,6 +18,13 @@ namespace classic {
     constexpr size_t groupCountSlot = 130;
     constexpr size_t activeSlot = 131;
 
+    // Intrusive nodes have two links followed by the payload. A group
+    // embeds a list as its payload, with its own head and member count.
+    constexpr size_t nextOffset = sizeof(size_t);
+    constexpr size_t payloadOffset = 2 * sizeof(size_t);
+    constexpr size_t listHeadOffset = 3 * sizeof(size_t);
+    constexpr size_t listCountOffset = 4 * sizeof(size_t);
+
     bool RefersTo(size_t site, size_t rva) {
       const auto op = MemRead<BYTE>(site);
       return (op == 0xe8 || op == 0xe9) &&
@@ -36,7 +43,7 @@ namespace classic {
           !RefersTo(group + b.handleCall, b.toHandle)) return false;
       if (!b.manager) return true;
       const auto site = group + b.managerCall;
-      return RefersTo(site, b.manager) && MemRead<size_t>(site - 4) == g_engineBase + b.game;
+      return RefersTo(site, b.manager) && MemRead<size_t>(site - sizeof(uint32_t)) == g_engineBase + b.game;
     }
 
     size_t Manager(const SelectionLayout& b) {
@@ -94,11 +101,11 @@ namespace classic {
 
     out.count = count;
     const auto focus = MemRead(selection + focusSlot * sizeof(size_t));
-    std::array<size_t, 12> members{};
+    std::array<size_t, Selection::capacity> members{};
     auto node = MemRead(selection + firstSlot * sizeof(size_t));
     for (unsigned i = 0; i < count; ++i) {
       if (static_cast<intptr_t>(node) <= 0) return false;
-      const auto unit = MemRead(node + 2 * sizeof(size_t));
+      const auto unit = MemRead(node + payloadOffset);
       if (!unit) return false;
       members[i] = unit;
       if (query != SelectionQuery::Focus || unit == focus) {
@@ -108,13 +115,13 @@ namespace classic {
         if (query == SelectionQuery::Focus) return true;
         out.units[i] = h;
       }
-      node = MemRead(node + sizeof(size_t));
+      node = MemRead(node + nextOffset);
     }
     if (query != SelectionQuery::Snapshot) return true;
 
     // The Tab cursor points at the embedded list, past the node links.
     // Match every borrowed pointer against the flat selection exactly once
-    // before passing it to the handle resolver.
+    // and reuse its already resolved handle.
     const auto groups = MemRead<uint32_t>(selection + groupCountSlot * sizeof(size_t));
     if (!groups || groups > count) return false;
     const auto active = MemRead(selection + activeSlot * sizeof(size_t));
@@ -122,23 +129,23 @@ namespace classic {
     unsigned used = 0;
     for (unsigned i = 0; i < groups; ++i) {
       if (static_cast<intptr_t>(group) <= 0) return false;
-      const auto list = group + 2 * sizeof(size_t);
-      const auto n = MemRead<uint32_t>(list + 4 * sizeof(size_t));
+      const auto list = group + payloadOffset;
+      const auto n = MemRead<uint32_t>(list + listCountOffset);
       if (!n || n > count - used) return false;
-      node = MemRead(list + 3 * sizeof(size_t));
+      node = MemRead(list + listHeadOffset);
       for (unsigned j = 0; j < n; ++j) {
         if (static_cast<intptr_t>(node) <= 0) return false;
-        const auto unit = MemRead(node + 2 * sizeof(size_t));
+        const auto unit = MemRead(node + payloadOffset);
         const auto end = members.begin() + count;
         const auto found = std::find(members.begin(), end, unit);
         if (!unit || found == end) return false;
         *found = 0;
         out.grouped[used++] = out.units[found - members.begin()];
-        node = MemRead(node + sizeof(size_t));
+        node = MemRead(node + nextOffset);
       }
       if (active == list) out.active = i + 1;
       out.ends[i] = used;
-      group = MemRead(group + sizeof(size_t));
+      group = MemRead(group + nextOffset);
     }
     out.groups = groups;
     return used == count;

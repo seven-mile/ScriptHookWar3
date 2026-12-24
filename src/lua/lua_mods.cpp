@@ -158,7 +158,7 @@ namespace {
       return 1;
     }
 
-    static void PushUnits(lua_State* l, const std::array<HUnit, 12>& units, unsigned begin, unsigned end) {
+    static void PushUnits(lua_State* l, const classic::Selection::Units& units, unsigned begin, unsigned end) {
       lua_createtable(l, end - begin, 0);
       for (unsigned i = begin; i < end; ++i) {
         jass::PushHandle(l, reinterpret_cast<size_t>(units[i]), "unit");
