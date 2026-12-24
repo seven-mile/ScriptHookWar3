@@ -9,6 +9,9 @@
 
 void TraceReal(const char*);
 namespace {
+  using Clock = std::chrono::steady_clock;
+  Clock::time_point begin, encoded, reserved, recordsBegin, published, committed, assigned;
+  size_t length{};
   int setting(const char* key) {
     char buf[16]{};
     auto len = GetEnvironmentVariableA(key, buf, sizeof buf);
@@ -54,11 +57,20 @@ namespace mods {
   }
 
   bool ReserveProbe(size_t bytes) {
-    return ReserveObjects(setting("CAP_FULL") ? (objects::snapshot::limit + 4096) * 4 / 3 : bytes);
+    encoded = Clock::now();
+    length = bytes;
+    auto ok = ReserveObjects(setting("CAP_FULL") ? (objects::snapshot::limit + 4096) * 4 / 3 : bytes);
+    reserved = Clock::now();
+    return ok;
   }
 
   void SaveProbe(std::string_view bytes) {
-    if (!setting("CAP_FULL")) return SaveObjects(bytes);
+    committed = Clock::now();
+    if (!setting("CAP_FULL")) {
+      SaveObjects(bytes);
+      assigned = Clock::now();
+      return;
+    }
     auto raw = objects::snapshot::unpack(bytes).value();
     std::string body;
     objects::wire::Word(body, static_cast<uint32_t>(raw.size()));
@@ -99,6 +111,29 @@ namespace mods {
   }
 }
 namespace classic {
+  using Files = objects::ByKind<std::string>;
+  Publication PublishReal(const objects::Source&, const objects::Candidate&, const Files&);
+  Publication publishRecords(const objects::Source& source, const objects::Candidate& candidate,
+                             const Files& files) {
+    recordsBegin = Clock::now();
+    auto result = PublishReal(source, candidate, files);
+    published = Clock::now();
+    return result;
+  }
+
+  void FlushReal();
+  void flushObjects() {
+    length = 0;
+    begin = Clock::now();
+    FlushReal();
+    if (!length || assigned < begin) return;
+    auto us = [](auto delta) { return std::chrono::duration_cast<std::chrono::microseconds>(delta).count(); };
+    TraceReal(std::format("flush bytes={} encode={} reserve={} commit={} records={} assign={} total={}",
+                          length, us(encoded - begin), us(reserved - encoded),
+                          us(committed - reserved), recordsBegin < begin ? 0 : us(published - recordsBegin),
+                          us(assigned - committed), us(Clock::now() - begin)).c_str());
+  }
+
   bool RestoreReal(std::string_view);
   bool restoreObjects(std::string_view bytes) {
     if (!setting("CAP_FULL")) return RestoreReal(bytes);

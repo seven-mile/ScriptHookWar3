@@ -91,3 +91,11 @@ msbuild ScriptHookWar3.sln /p:Configuration=Release /p:Platform=$arch "/p:ForceI
 - **真实物编。** 使用正常 Release 构建。在尚未修改的测试包副本上执行 `python tests/clients/driver/large.py PATH_TO_FORGE` 一次。脚本会改写这个临时目录中的包，生成 512 个短提示。日志应出现两次 object restore 111338 bytes。
 
 三组都应出现两次 forge loaded 和一次独立的 forge complete 行。两次恢复之间又进行一次成功的 Session 编辑。请勿将测试用 ASI 用于日常游玩。
+
+## 短提示物编对照
+
+用上面的 capacity.targets 构建测试插件，设置 CAP_COUNT=0、CAP_WIDTH=96、CAP_FULL=0。只安装一个新生成的包。每次使用独立空目录和新日志。示例命令为 \`python tests/clients/driver/paired.py PATH_TO_NEW_PACKAGE initial 512\`。用 \`runtime\` 替换 \`initial\` 生成另一份包，两个包分开测试。可把数量换成 1 或 4096。在 1.24e 上一次发布 4096 个派生单位实测会阻塞约 9～12 秒。只需普通地图，测试不会主动存档。
+
+两个包使用相同的固定 ID、父类型和确定性提示文本。initial 在 Data Stage 生成物编，随后走整张地图的原生初始化。runtime 从空编辑集开始，各个定时回调在同一帧分批写草稿。期望开局分别出现 initial N 和 initial 0。两边都从逻辑物编读回每组首尾文本，实际创建首尾单位并核对 ID 和名称，记录 forge verified。runtime 再连续三轮只改首个单位的一条提示，每次都等待上一批生效。要求总共四条 flush 日志并最终出现 forge complete。
+
+flush 的 bytes 是压缩和 Base64url 后的字节数。其余列均为微秒。encode 包含提取差异行、序列化和编码，reserve 包含预留名称槽，commit 包含候选准备、校验和发布，records 只覆盖 commit 内的 publishRecords，assign 为回填槽名。total 从进入 flushObjects 到处理完本批，不含此前 Lua 求值。不要把 records 再加到 commit 上。详细结果见[容量记录](../docs/design/capacity.md)。
