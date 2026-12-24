@@ -6,6 +6,12 @@
 using namespace objects;
 
 int main() {
+  static_assert(rawcode::toEngine("hfoo") == 0x68666f6f);
+  static_assert(rawcode::toEngine("foo") == 0 && rawcode::toEngine("hfooo") == 0);
+  static_assert(rawcode::toEngine("\x80\x01\xfe\xff") == static_cast<int>(0x8001feffu));
+  assert(rawcode::toWire("hfoo") == 0x6f6f6668);
+  assert(rawcode::fromWire(rawcode::toWire("AHhb")) == "AHhb");
+  assert(rawcode::toWire("") == 0);
   Source s;
   auto read = [](const std::string& path) -> std::string {
     if (path == "Units\\UnitMetaData.slk")

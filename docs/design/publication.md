@@ -27,7 +27,7 @@
 
 [文件合并](../../src/objects/map_wire.h)会保留原地图行的位置，把新派生行按编辑表顺序追加到末尾。当目标单位数小于编辑表行数的一半（整数除法）时，[发布计划](../../src/engine/classic/objects/publication.cpp)逆序数出每个追加单位距表尾的位置。该提示只在本次发布有效，新增行改变顺序也无需清理缓存。
 
-[原生适配](../../src/engine/classic/objects/publication_native.cpp)分别用 UnitData 和 UnitUI 的实际行数换算位置，逐一读回 rawcode。整组匹配才走快速路径。任一目标缺少提示或核对失败，该阶段沿用完整遍历。UnitUI 逆序定位保留了后行覆盖前行的语义。UnitData 仅在可验证绑定循环的两个调用点时收窄枚举，按原顺序处理所有目标，保留原有的寻路注册过滤。两个阶段相互独立，所有目标仍执行正常的 Profile 和 Definition 重建。
+[原生适配](../../src/engine/classic/objects/publication_native.cpp) 以 UnitUI 的实际行数换算位置，逐一读回 rawcode。整组匹配才接受提示。任一目标缺少提示或核对失败时，丢弃整组结果，按原顺序从表尾查找，保留后行覆盖前行的语义。该优化只减少 SHW3 自己的查找次数。UnitData 绑定仍枚举全表，原有的寻路注册过滤、显示阶段和 Profile、Definition 重建都保持原样。
 
 ## 首次发布和负缓存
 

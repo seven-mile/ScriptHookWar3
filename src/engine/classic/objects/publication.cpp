@@ -1,8 +1,7 @@
 #include "pch.h"
 #include "engine/classic/objects/objects.h"
 #include "engine/classic/objects/publication_native.h"
-#include "objects/map_wire.h"
-#include <intrin.h>
+#include "objects/rawcode.h"
 
 namespace classic {
   Publication publishRecords(const objects::Source& source, const objects::Candidate& candidate,
@@ -33,7 +32,7 @@ namespace classic {
     for (auto [family, k] : passes)
       for (auto& key : keys)
         if (key.kind == family) {
-          int id = _byteswap_ulong(objects::wire::literal(key.id));
+          int id = objects::rawcode::toEngine(key.id);
           auto body = find(k, id);
           const bool added = changes.added.contains(key);
           // A prior name miss may have allocated a Profile, but a live
@@ -74,7 +73,7 @@ namespace classic {
         if (key.kind != objects::Kind::Unit || row.base.empty() || source.map.contains(key))
           continue;
         ++distance;
-        auto pos = units.find(_byteswap_ulong(objects::wire::literal(key.id)));
+        auto pos = units.find(objects::rawcode::toEngine(key.id));
         if (pos != units.end()) pos->second = distance;
       }
     }

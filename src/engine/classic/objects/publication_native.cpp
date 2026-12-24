@@ -3,7 +3,7 @@
 #include "engine/classic/build.h"
 #include "engine/classic/memory.h"
 #include "engine/classic/objects/publication_native.h"
-#include <algorithm>
+#include "objects/rawcode.h"
 #include <detours/detours.h>
 #include <intrin.h>
 #include <map>
@@ -21,33 +21,26 @@ namespace classic::publication {
     using Row = Ptr(__thiscall*)(Ptr, Ptr, int, int);
     Count countRows;
     Row readRow;
-    int rowId(Ptr db, int index, int kind) {
-      Ptr words[3]{};
-      auto p = reinterpret_cast<Ptr>(words);
-      readRow(db, p, index, kind);
-      auto text = native<const char*(__thiscall*)(Ptr, Ptr)>(layout->key)(db, p);
-      uint32_t raw = 0;
-      if (text && strlen(text) == 4) memcpy(&raw, text, sizeof raw);
-      native<void(__thiscall*)(Ptr, Ptr)>(layout->drop)(db, p);
-      return static_cast<int>(_byteswap_ulong(raw));
-    }
+    constexpr int unitUI = 1;
 
-    // Check the native keys independently for UnitData and UnitUI. A miss
-    // leaves the entire pass on its original enumeration path.
-    bool matches(Ptr db, int kind, int count, const Units& units) {
-      for (auto [id, distance] : units)
-        if (!distance || distance > count || rowId(db, count - distance, kind) != id)
-          return false;
-      return true;
-    }
-
-    struct Binding {
+    // Caller-owned scratch storage for one native UnitUI row. All six
+    // clients use three pointer-sized words. The key is borrowed until drop.
+    struct UnitUiRow {
+      Ptr storage[3]{};
       Ptr db;
-      const Units& units;
-      std::vector<int> indices;
+      Ptr address() { return reinterpret_cast<Ptr>(storage); }
+
+      UnitUiRow(Ptr db, int index) : db(db) { readRow(db, address(), index, unitUI); }
+      UnitUiRow(const UnitUiRow&) = delete;
+      UnitUiRow& operator=(const UnitUiRow&) = delete;
+      ~UnitUiRow() { native<void(__thiscall*)(Ptr, Ptr)>(layout->drop)(db, address()); }
+
+      int id() {
+        auto text = native<const char*(__thiscall*)(Ptr, Ptr)>(layout->key)(db, address());
+        return text ? objects::rawcode::toEngine(text) : 0;
+      }
     };
-    thread_local Binding* binding;
-    bool narrowPaths;
+
     struct Filter {
       Ptr db;
       int index, hits;
@@ -60,31 +53,17 @@ namespace classic::publication {
 #define DB_THIS Ptr db, Ptr
 #endif
     int __fastcall filteredCount(DB_THIS, int kind) {
-      if (selection && db == selection->db && kind == 1 &&
+      if (selection && db == selection->db && kind == unitUI &&
           reinterpret_cast<Ptr>(_ReturnAddress()) == g_engineBase + layout->countReturn)
         return 1;
-      int count = countRows(db, kind);
-      if (binding && db == binding->db && kind == 0 && narrowPaths &&
-          reinterpret_cast<Ptr>(_ReturnAddress()) == g_engineBase + layout->pathCountReturn) {
-        auto& indices = binding->indices;
-        indices.clear();
-        if (matches(db, kind, count, binding->units)) {
-          for (auto [id, distance] : binding->units) indices.push_back(count - distance);
-          std::sort(indices.begin(), indices.end());
-          return static_cast<int>(indices.size());
-        }
-      }
-      return count;
+      return countRows(db, kind);
     }
     Ptr __fastcall filteredRow(DB_THIS, Ptr out, int idx, int kind) {
-      if (selection && db == selection->db && kind == 1 &&
+      if (selection && db == selection->db && kind == unitUI &&
           reinterpret_cast<Ptr>(_ReturnAddress()) == g_engineBase + layout->rowReturn) {
         ++selection->hits;
         idx = selection->index;
       }
-      if (binding && db == binding->db && kind == 0 && static_cast<size_t>(idx) < binding->indices.size() &&
-          reinterpret_cast<Ptr>(_ReturnAddress()) == g_engineBase + layout->pathRowReturn)
-        idx = binding->indices[idx];
       return readRow(db, out, idx, kind);
     }
 #undef DB_THIS
@@ -96,9 +75,10 @@ namespace classic::publication {
     FastPath fastPath;
     StackPath stackPath;
     ExtendedPath extendedPath;
+    thread_local const Units* paths;
     bool allowPath(int id, void* caller) {
-      return !binding || reinterpret_cast<Ptr>(caller) != g_engineBase + layout->pathReturn ||
-             binding->units.contains(id);
+      return !paths || reinterpret_cast<Ptr>(caller) != g_engineBase + layout->pathReturn ||
+             paths->contains(id);
     }
     void __fastcall filterFast(int id, const char* path, int a, int b) {
       if (allowPath(id, _ReturnAddress()))
@@ -114,7 +94,7 @@ namespace classic::publication {
     }
   } // namespace
 
-  // Validate the required call sites before installing the filters together.
+  // Validate all three call sites before installing the filters together.
   // The thread-local selectors are only set during synchronous native calls.
   bool install() {
     if (layout)
@@ -128,8 +108,6 @@ namespace classic::publication {
     };
     if (!calls(l.countReturn, l.count) || !calls(l.rowReturn, l.row) || !calls(l.pathReturn, l.path))
       return false;
-    narrowPaths = l.pathCountReturn && l.pathRowReturn &&
-                  calls(l.pathCountReturn, l.count) && calls(l.pathRowReturn, l.row);
     countRows = native<Count>(l.count);
     readRow = native<Row>(l.row);
     if (DetourTransactionBegin() != NO_ERROR)
@@ -176,11 +154,10 @@ namespace classic::publication {
         }
         db = reinterpret_cast<Ptr>(storage);
         native<Init>(definitions().init)(db);
-        Binding active{db, ids, {}};
-        binding = &active;
+        paths = &ids;
         native<void(__thiscall*)(Ptr, Ptr, Ptr, Ptr, Ptr, Ptr)>(definitions().bind)(
             db, sheets[0], sheets[1], sheets[2], sheets[3], sheets[4]);
-        binding = nullptr;
+        paths = nullptr;
         return true;
       }
       ~Context() {
@@ -188,23 +165,25 @@ namespace classic::publication {
           reinterpret_cast<void(__thiscall*)(Ptr, int)>(
               MemRead(MemRead(db) + definitions().destructorSlot * w))(db, 0);
       }
-      // Fall back to a reverse scan so later custom rows shadow stock entries.
       bool locate(const Units& units, std::map<int, int>& rows) {
-        int count = countRows(db, 1);
-        if (matches(db, 1, count, units)) {
-          for (auto [id, distance] : units) rows.emplace(id, count - distance);
-          return true;
+        int count = countRows(db, unitUI);
+        for (auto [id, distance] : units) {
+          if (!distance || distance > count || UnitUiRow(db, count - distance).id() != id)
+            break;
+          rows.emplace(id, count - distance);
         }
+        if (rows.size() == units.size()) return true;
+
+        // Discard all hints on a miss. Later custom rows shadow stock entries.
+        rows.clear();
         for (auto [id, _] : units) rows.emplace(id, -1);
         auto missing = rows.size();
         for (int i = count - 1; i >= 0; --i) {
-          auto it = rows.find(rowId(db, i, 1));
+          auto it = rows.find(UnitUiRow(db, i).id());
           if (it != rows.end() && it->second == -1) {
             it->second = i;
-            --missing;
+            if (!--missing) return true;
           }
-          if (!missing)
-            return true;
         }
         return false;
       }

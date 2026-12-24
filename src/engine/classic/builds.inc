@@ -131,7 +131,7 @@
           PublicationCall::Fastcall, PathAbi::Fastcall4,
           ProfilePools{{0x86e7a8, 0x86e524}},
           {0x111700, 0x1118d0}, 0x1bf5a0, 0x191f60, 0x192000, 0x1920e0, 0x192f50,
-          0x1bf5b3, 0x1bf5d8, 0x1121a0, 0x190dd8, 0x190d55, 0x190d78},
+          0x1bf5b3, 0x1bf5d8, 0x1121a0, 0x190dd8},
     },
     // 1.24e
     {
@@ -164,7 +164,7 @@
           PublicationCall::Fastcall, PathAbi::Fastcall4,
           ProfilePools{{0xacc72c, 0xacc754}},
           {0x32d3c0, 0x32d420}, 0x27b470, 0x25c5f0, 0x263a20, 0x2534a0, 0x260e50,
-          0x27b48f, 0x27b4b2, 0x32da60, 0x265594, 0x265515, 0x265532},
+          0x27b48f, 0x27b4b2, 0x32da60, 0x265594},
     },
     // 1.27a
     {
@@ -197,7 +197,7 @@
           PublicationCall::Fastcall, PathAbi::Fastcall4,
           ProfilePools{{0xbe6114, 0xbe613c}},
           {0x327020, 0x322c30}, 0x66ba00, 0x691040, 0x690f00, 0x68b500, 0x6983f0,
-          0x66ba23, 0x66ba51, 0x335730, 0x6944ac, 0x69441d, 0x694446},
+          0x66ba23, 0x66ba51, 0x335730, 0x6944ac},
     },
     // 1.29.2.9231 EXE, caller-clean globals and native reverse code names.
     {

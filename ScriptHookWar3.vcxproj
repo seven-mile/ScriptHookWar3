@@ -152,6 +152,7 @@
     <ClInclude Include="src\lua\package_api.h" />
     <ClInclude Include="src\objects\database.h" />
     <ClInclude Include="src\objects\map_wire.h" />
+    <ClInclude Include="src\objects\rawcode.h" />
     <ClInclude Include="src\objects\snapshot.h" />
     <ClInclude Include="src\objects\snapshot_codec.h" />
     <ClInclude Include="src\objects\schema.h" />
