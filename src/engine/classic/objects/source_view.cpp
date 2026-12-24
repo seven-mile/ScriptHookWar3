@@ -47,7 +47,7 @@ namespace classic {
           auto kind = spec.kind;
           slot.owner[kind] = reinterpret_cast<size_t*>(table + layout.owner[kind]);
           slot.reader[kind] = native<size_t*>(layout.readers[kind]);
-          slot.metadata[kind] = native<size_t*>(layout.metadata[kind]);
+          slot.metadata[kind] = native<size_t*>(layout.metadata[metadataKind(kind)]);
         }
         return true;
       }
@@ -91,18 +91,19 @@ namespace classic {
           memcpy(files[kind].bytes, &vtable, sizeof vtable);
           if (!buildFile(source, edits, kind, map[kind], bytes[kind], files[kind].bytes))
             return false;
-          meta[kind].init(layout.metadataCtor[kind]);
+          auto m = metadataKind(kind);
+          if (!MemRead(meta[m].address())) meta[m].init(layout.metadataCtor[m]);
           readers[kind].init(layout.readerCtor[kind]);
           if (MemRead(readers[kind].address()) != MemRead(live.reader[kind]) ||
-              MemRead(meta[kind].address()) != MemRead(live.metadata[kind]))
+              MemRead(meta[m].address()) != MemRead(live.metadata[kind]))
             return false;
           native<void(__thiscall*)(size_t, int, size_t)>(layout.bind)(readers[kind].address(), 0,
                                                                       files[kind].address());
           owners[kind].file = files[kind].address();
-          owners[kind].metadata = meta[kind].address();
+          owners[kind].metadata = meta[m].address();
           roots.owner[kind] = reinterpret_cast<size_t>(&owners[kind]);
           roots.reader[kind] = readers[kind].address();
-          roots.metadata[kind] = meta[kind].address();
+          roots.metadata[kind] = meta[m].address();
         }
         return true;
       }

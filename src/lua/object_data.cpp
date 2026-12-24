@@ -68,7 +68,8 @@ namespace objects {
       Database& db;
       const Source& source;
       bool session = false, writable = true;
-      unsigned cursor[3]{};
+      ByKind<unsigned> cursors;
+      unsigned heroCursor = 0;
       // One before-image per touched row. A missing value marks an insertion.
       std::map<Key, std::optional<Definition>> before;
 
@@ -88,16 +89,20 @@ namespace objects {
         }
       }
 
+      void requireWrite() const {
+        if (!writable) throw Error("read-only object view");
+      }
+
       std::string allocate(const Key& parent) {
         // War3 distinguishes heroes by an uppercase first letter. Separate
         // prefixes also avoid aliasing ability names in the unit Profile cache.
-        const int slot = parent.kind == Kind::Ability ? 2 :
-                         parent.id[0] >= 'A' && parent.id[0] <= 'Z' ? 1 : 0;
+        const bool hero = parent.kind == Kind::Unit && parent.id[0] >= 'A' && parent.id[0] <= 'Z';
+        auto& cursor = hero ? heroCursor : cursors[parent.kind];
         constexpr char digits[] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
         std::string id(4, '0');
-        id[0] = "zXQ"[slot];
-        while (cursor[slot] < 36 * 36 * 36) {
-          auto n = cursor[slot]++;
+        id[0] = hero ? 'X' : family(parent.kind).prefix;
+        while (cursor < 36 * 36 * 36) {
+          auto n = cursor++;
           for (int i = 3; i > 0; --i, n /= 36)
             id[i] = digits[n % 36];
           if (!source.occupied(db, id)) return id;
@@ -109,12 +114,13 @@ namespace objects {
       auto& db = eval.db;
       auto op = text(L, 1);
       if (op == "schema") {
-        auto family = text(L, 2);
-        auto t = eval.source.tables.find(family + "MetaData");
+        const Family* spec = lua_isinteger(L, 2) ? &family(objectKind(L, 2)) : nullptr;
+        auto t = eval.source.tables.find(spec ? spec->metadata : text(L, 2) + "MetaData");
         if (t == eval.source.tables.end())
           return 0;
         lua_createtable(L, 0, int(t->second.size()));
         for (auto& [id, row] : t->second) {
+          if (spec && !Source::applicable(spec->kind, row)) continue;
           lua_createtable(L, 0, int(row.size()));
           for (auto& [col, cell] : row) {
             lua_pushlstring(L, cell.data(), cell.size());
@@ -180,7 +186,7 @@ namespace objects {
         return 1;
       }
       if (op == "derive" || op == "clone") {
-        if (!eval.writable) throw Error("read-only object view");
+        eval.requireWrite();
         Key target{k.kind, eval.session && lua_isnoneornil(L, 4) ? eval.allocate(k) : code(L, 4)};
         if (eval.session && eval.source.occupied(db, target.id))
           throw Error("occupied rawcode " + target.id);
@@ -200,7 +206,7 @@ namespace objects {
       } else {
         Field f{code(L, 4), indexOf(L, 5), indexOf(L, 6)};
         if (family(k.kind).encoding == FieldEncoding::Plain && (f.level || f.column))
-          throw Error("unit fields are not indexed");
+          throw Error("this family has no indexed fields");
         if (op == "get") {
           auto found = eval.source.get(db, k, f);
           if (!found)
@@ -216,7 +222,7 @@ namespace objects {
         }
         if (op != "set")
           throw Error("unknown data command");
-        if (!eval.writable) throw Error("read-only object view");
+        eval.requireWrite();
         auto v = value(L);
         auto& fields = eval.edit(k).fields;
         if (fields.contains(f) && fields.at(f).type != v.type)
@@ -264,6 +270,8 @@ local function ref(kind,id) return setmetatable({kind=kind,id=id},{__index=metho
 objects = {unit=function(id) return ref(0,id) end, ability=function(id) return ref(1,id) end}
 objects.unit_ids=function() return call("ids",0) end
 objects.ability_ids=function() return call("ids",1) end
+objects.item=function(id) return ref(2,id) end
+objects.item_ids=function() return call("ids",2) end
 function methods:derive(id)
   call("derive",self.kind,self.id,id)
   return ref(self.kind,id)

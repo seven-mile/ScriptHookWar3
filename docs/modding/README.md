@@ -1,6 +1,6 @@
 # 用 Lua 写第一个 ScriptHookWar3 Mod
 
-[六客户端功能对照](clients.md) · [Lua 运行时 API 参考](../api/lua-runtime.md)
+[六客户端功能对照](clients.md) · [Lua 运行时 API 参考](../api/lua-runtime.md) · [物编 API](../api/lua-runtime.md#物编-api)
 
 使用[矩阵](clients.md)中列出的任一客户端和普通单机 JASS 地图。只运行可信包，准备独立的测试存档。构建及 ASI 安装见[项目首页](../../readme.md)。
 
@@ -41,7 +41,7 @@ assert(knight.hp == 2 * hp + 1)
 
 | 你的需求 | 建议入口 |
 | --- | --- |
-| 新单位、技能、初始属性 | data.lua |
+| 新单位、技能、物品、初始属性 | data.lua |
 | 修改别的包创建的内容 | updates.lua |
 | 对最终候选集合做统一调整 | final.lua |
 | 响应游戏事件、使用玩家、管理存档状态 | main.lua |
@@ -56,4 +56,4 @@ assert(knight.hp == 2 * hp + 1)
 
 想在对局中创建新兵种，试试[融合示例](../../examples/fusion)。
 
-接下来按顺序阅读 [包与依赖](packages.md)、[物编对象](objects.md)、[Session 与存档](session.md)。再看 [本地选择与 Tab 焦点](selection.md) 和 [JASS 与实例 API](native.md)。固定命名的 session/runtime 全局（`game`、`jass`、`selection`、`war3`……）的签名与一句话说明集中在 [Lua 运行时 API 参考](../api/lua-runtime.md)，随源码机械生成，不会手工漂移。底层实现的约束另见[设计手册](../design/README.md)。
+接下来按顺序阅读 [包与依赖](packages.md)、[物编对象](objects.md)、[Session 与存档](session.md)。再看 [本地选择与 Tab 焦点](selection.md) 和 [JASS 与实例 API](native.md)。固定接口的签名和说明见 [API 参考](../api/README.md)。底层实现的约束另见[设计手册](../design/README.md)。

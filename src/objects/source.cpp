@@ -144,16 +144,26 @@ namespace objects {
       return it == row.end() ? Text{} : Text(it->second);
     }
   } // namespace
+  bool Source::applicable(Kind kind, const Row& row) {
+    if (kind == Kind::Item) return col(row, "useitem") == "1";
+    if (kind != Kind::Unit || col(row, "useitem") != "1") return true;
+    return col(row, "useunit") == "1" || col(row, "usehero") == "1" ||
+           col(row, "usebuilding") == "1";
+  }
+
   bool Source::load(const Read& read, const Backend* backend) {
     auto loadTable = [&](const std::string& path, Sheet& out, bool metadata) {
       return backend ? backend->sheet(path, out, metadata) : sheet(read(path + ".slk"), out, metadata);
     };
-    for (auto name : {"UnitMetaData", "AbilityMetaData", "UnitData", "UnitUI", "UnitBalance",
-                      "UnitWeapons", "UnitAbilities", "AbilityData"}) {
-      if (!loadTable(std::string("Units\\") + name, tables[name],
-                 std::string_view(name).ends_with("MetaData")))
-        return false;
-    }
+    std::set<std::string> loaded;
+    auto required = [&](const std::string& name, bool metadata) {
+      return !loaded.insert(name).second ||
+             loadTable("Units\\" + name, tables[name], metadata);
+    };
+    for (const auto& spec : families)
+      if (!required(spec.metadata, true) || !required(spec.data, false)) return false;
+    for (auto name : {"UnitUI", "UnitBalance", "UnitWeapons", "UnitAbilities"})
+      if (!required(name, false)) return false;
     // Additional catalogs are discoverable even without an editing adapter.
     for (auto family : {"AbilityBuff", "Upgrade", "Destructable", "Doodad"}) {
       std::string name = std::string(family) + "MetaData";
@@ -169,6 +179,11 @@ namespace objects {
         ids[kind].insert(id);
       if (backend) continue;
       auto& p = tables[spec.profile];
+      if (kind == Kind::Item) {
+        for (auto suffix : {"Func.txt", "Strings.txt"})
+          profile(read(std::string("Units\\Item") + suffix), p);
+        continue;
+      }
       for (auto prefix :
            {"Common", "Human", "Orc", "Undead", "NightElf", "Neutral", "Campaign", "Item"})
         for (auto suffix : {"Func.txt", "Strings.txt"})
@@ -194,6 +209,7 @@ namespace objects {
     if (meta == tables.end() || !meta->second.contains(f.id))
       return {};
     auto& m = meta->second.at(f.id);
+    if (!applicable(k.kind, m)) return {};
     std::string table(col(m, "slk"));
     bool prof = table == "Profile";
     if (prof)
@@ -318,6 +334,7 @@ namespace objects {
       auto meta = source.tables.find(spec.metadata);
       if (meta == source.tables.end()) continue;
       for (const auto& [id, row] : meta->second) {
+        if (!Source::applicable(spec.kind, row)) continue;
         auto type = describe(col(row, "type"));
         if (!type.target) continue;
         for (const auto& target : families) {

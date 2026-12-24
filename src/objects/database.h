@@ -8,20 +8,23 @@
 #include <variant>
 
 namespace objects {
-  enum class Kind { Unit, Ability, Count };
+  enum class Kind { Unit, Ability, Item, Count };
   enum class FieldEncoding { Plain, LevelColumn };
-  // Editable families only. A discoverable metadata sheet alone does not
-  // provide a file codec, a stock source or an engine reader.
+  // Membership requires a stock Source and a Data Stage file codec.
+  // Catalog-only sheets need neither.
   struct Family {
     Kind kind;
     const char *name, *extension, *data, *metadata, *profile, *txtPrefix;
     FieldEncoding encoding;
+    char prefix;
   };
   inline constexpr std::array families{
       Family{Kind::Unit, "units", ".w3u", "UnitData", "UnitMetaData", "UnitProfile", "Unit",
-             FieldEncoding::Plain},
+             FieldEncoding::Plain, 'z'},
       Family{Kind::Ability, "abilities", ".w3a", "AbilityData", "AbilityMetaData", "AbilityProfile",
-             "Ability", FieldEncoding::LevelColumn},
+             "Ability", FieldEncoding::LevelColumn, 'Q'},
+      Family{Kind::Item, "items", ".w3t", "ItemData", "UnitMetaData", "ItemProfile", "Item",
+             FieldEncoding::Plain, 'I'},
   };
   static_assert([] {
     if (families.size() != static_cast<size_t>(Kind::Count)) return false;

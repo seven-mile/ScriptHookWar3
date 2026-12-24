@@ -74,7 +74,7 @@
       .units = {},
       .selection = { PlayerApi::Stack, 0x1b, 0x7b9880, 0x90, 0x27, 0xa03b70 },
       .assembly = {0xd4a4c0, 0xd4a2a0, 0x40, 0x52},
-      .objects = {0xd4a40f, 0xe406d0, 0xe444a0, 0xe0b8c0, 0x19d85d0, {0x1c1caa8, 0x1c1cb50}, ReaderAbi::StackBool,
+      .objects = {0xd4a40f, 0xe406d0, 0xe444a0, 0xe0b8c0, 0x19d85d0, {0x1c1caa8, 0x1c1cb50, 0x1c1caf8}, ReaderAbi::StackBool,
                   CascFiles{0x331aa0, 0x332330, 0x2d8030,
                             0xe0ba3c, 0xe0bad7, 0x3323a7, 0xe0bb06}},
       .framePrefix = "\x48\x8b\xc4\x55\x56\x57\x41\x56\x41\x57"sv,
@@ -87,10 +87,11 @@
                .symbols = IndexedSymbols{.table = 0x10, .count = 0, .nodes = 8, .key = 0x28}},
       .weapon = WeaponAccess::Blz, .weaponIndex = 0,
       .source = &source131,
-      .view = SourceViewLayout{40, {0x230, 0x338},
-          {0x215a240, 0x215a288}, {0x215a2b0, 0x215a2c8},
-          {0xe982c0, 0xe8beb0}, {0xe170e0, 0xe16d40}, 0xe3a7f0, 0xe3a770},
-      .definitions = DefinitionLayout{{0x20bd9e0, 0x20b9b50}, 0x10d8e70, 0xdda160, 0xdddd50, 0xd26a20, 0x348970, 6, 0},
+      .view = SourceViewLayout{40, {0x230, 0x338, 0x238},
+          {0x215a240, 0x215a288, 0x215a258}, {0x215a2b0, 0x215a2c8},
+          {0xe982c0, 0xe8beb0, 0xe906a0}, {0xe170e0, 0xe16d40}, 0xe3a7f0, 0xe3a770},
+      .definitions = DefinitionLayout{{0x20bd9e0, 0x20b9b50, 0x20bd5b0}, 0x10d8e70, 0xdda160, 0xdddd50, 0xd26a20, 0x348970, 6, 0,
+          {0xde4c20, 0xde57d0, 0xde52a0, 0xd15960, 0x2157540, ItemCall::Cdecl, 3}},
       .publication = PublicationLayout{
           PublicationCall::Cdecl, PathAbi::Cdecl5,
           InlineProfiles{{0x20bc640, 0x20bc660}, {0xc03940, 0xc02f20}, 0xc05770},
@@ -112,7 +113,7 @@
       .units = { 0x2c00a0, 0x27, 0x327540, 0x1e4, 0x78e6c0, 0x8722bc, 0x29b2e0 },
       .selection = { PlayerApi::Manager, 0xce, 0x327540, 0x34, 0xcb, 0x327a10, 0xc1, 0x29b2e0, 0x8722bc },
       .assembly = {0x18d0c0, 0x18cb50, 0x11, 0x1f},
-      .objects = {0x18ccbe, 0x3c2800, 0x3c2820, 0x3e1d50, 0x709298, {0x712dfc, 0x712d6c} },
+      .objects = {0x18ccbe, 0x3c2800, 0x3c2820, 0x3e1d50, 0x709298, {0x712dfc, 0x712d6c, 0x712dd8} },
       .framePrefix = "\x55\x8b\xec\x81\xec\xfc\x00\x00\x00"sv,
       .lookupPrefix = "\x55\x8b\xec\x51\x53\x56\x8b\xf1\x57\xb9\x05\x00\x00\x00\x89\x75\xfc"sv,
       .internPrefix = "\x55\x8b\xec\x51\x53\x8b\x5d\x08\x56\x8b"sv,
@@ -123,10 +124,11 @@
                .symbols = ReverseSymbols{.table = 8, .count = 4, .nodes = 8, .key = 0x14, .value = 0x18}},
       .weapon = WeaponAccess::Component, .weaponIndex = 0,
       .source = &source120,
-      .view = SourceViewLayout{16, {0x30, 0x40},
-          {0x875728, 0x87574c}, {0x875760, 0x87576c},
-          {0x3bd3d0, 0x3b61d0}, {0x3c9110, 0x3c9310}, 0x3c0160, 0x3ce0c0},
-      .definitions = DefinitionLayout{{0x870ac0, 0x86fd80}, 0x414d0, 0x18e3f0, 0x18fa20, 0x1a55d0, 0x18c6c0, 7, 3},
+      .view = SourceViewLayout{16, {0x30, 0x40, 0x34},
+          {0x875728, 0x87574c, 0x875734}, {0x875760, 0x87576c},
+          {0x3bd3d0, 0x3b61d0, 0x3b9030}, {0x3c9110, 0x3c9310}, 0x3c0160, 0x3ce0c0},
+      .definitions = DefinitionLayout{{0x870ac0, 0x86fd80, 0x870cc0}, 0x414d0, 0x18e3f0, 0x18fa20, 0x1a55d0, 0x18c6c0, 7, 3,
+          {0x1950c0, 0x195960, 0x195a50, 0x1d7ff0, 0x870d14, ItemCall::Fastcall, 2}},
       .publication = PublicationLayout{
           PublicationCall::Fastcall, PathAbi::Fastcall4,
           ProfilePools{{0x86e7a8, 0x86e524}},
@@ -146,7 +148,7 @@
       .units = { 0x3c6450, 4, 0x3be7f0, 0x1e8, 0x8c468c },
       .selection = { PlayerApi::Fastcall, 0x18, 0x3be010, 0x34, 0x2e, 0x4317c0, 0x24, 0x3a8ba0, 0xacd44c },
       .assembly = {0x256f70, 0x256cd0, 0x11, 0x1f},
-      .objects = {0x256ea1, 0x70d0a0, 0x70d080, 0x728c80, 0x944d68, {0x93e69c, 0x93e6fc} },
+      .objects = {0x256ea1, 0x70d0a0, 0x70d080, 0x728c80, 0x944d68, {0x93e69c, 0x93e6fc, 0x93e6cc} },
       .framePrefix = "\x6a\xff\x68"sv, .frameHandler = 0x835f6b,
       .lookupPrefix = "\x56\x8b\xf1\xb9\x05\x00\x00\x00"sv,
       .internPrefix = "\x56\x57\x8b\x7c\x24\x0c\x85\xff\x8b\xf1"sv,
@@ -156,10 +158,11 @@
       .jass = {.symbols = ReverseSymbols{.table = 8, .count = 4, .nodes = 8, .key = 0x14, .value = 0x18}},
       .weapon = WeaponAccess::Component, .weaponIndex = 0,
       .source = &source124,
-      .view = SourceViewLayout{16, {0x30, 0x40},
-          {0xaf1f28, 0xaf1f4c}, {0xaf1f60, 0xaf1f6c},
-          {0x710430, 0x710c30}, {0x70ed10, 0x70ede0}, 0x70c890, 0x6f52f0},
-      .definitions = DefinitionLayout{{0xacb2b4, 0xacaca0}, 0x4c9020, 0x257120, 0x264360, 0x2a7270, 0x2669e0, 7, 3},
+      .view = SourceViewLayout{16, {0x30, 0x40, 0x34},
+          {0xaf1f28, 0xaf1f4c, 0xaf1f34}, {0xaf1f60, 0xaf1f6c},
+          {0x710430, 0x710c30, 0x7102c0}, {0x70ed10, 0x70ede0}, 0x70c890, 0x6f52f0},
+      .definitions = DefinitionLayout{{0xacb2b4, 0xacaca0, 0xacba24}, 0x4c9020, 0x257120, 0x264360, 0x2a7270, 0x2669e0, 7, 3,
+          {0x257e80, 0x25d170, 0x253750, 0x2bb450, 0xacb9fc, ItemCall::EaxEsi, 2}},
       .publication = PublicationLayout{
           PublicationCall::Fastcall, PathAbi::Fastcall4,
           ProfilePools{{0xacc72c, 0xacc754}},
@@ -179,7 +182,7 @@
       .units = { 0x1e6670, 6, 0x1d1550, 0x1e8, 0x9addbc },
       .selection = { PlayerApi::Fastcall, 0x1a, 0x1d03d0, 0x34, 0x30, 0x2651d0, 0x26, 0x1c3200, 0xbe4238 },
       .assembly = {0x6958a0, 0x6955f0, 0x11, 0x1f},
-      .objects = {0x6957e0, 0x6d7e50, 0x6e8520, 0x702d60, 0x95211c, {0xa4ddec, 0xa4de44} },
+      .objects = {0x6957e0, 0x6d7e50, 0x6e8520, 0x702d60, 0x95211c, {0xa4ddec, 0xa4de44, 0xa4de14} },
       .framePrefix = "\x55\x8b\xec\x6a\xff\x68"sv, .frameHandler = 0x8db7a8,
       .lookupPrefix = "\x56\x8b\xf1\xb9\x05\x00\x00\x00"sv,
       .internPrefix = "\x55\x8b\xec\x56\x8b\x75\x08\x57\x8b\xf9"sv,
@@ -189,10 +192,11 @@
       .jass = {.symbols = ReverseSymbols{.table = 8, .count = 4, .nodes = 8, .key = 0x14, .value = 0x18}},
       .weapon = WeaponAccess::Component, .weaponIndex = 0,
       .source = &source127,
-      .view = SourceViewLayout{16, {0x30, 0x40},
-          {0xbed470, 0xbed494}, {0xbed4a8, 0xbed4b4},
-          {0x6c0380, 0x6bf400}, {0x6c0460, 0x6bf480}, 0x6bf790, 0x6e4420},
-      .definitions = DefinitionLayout{{0xbec470, 0xbecd28}, 0x17a710, 0x682b00, 0x693130, 0x64e810, 0x68edf0, 7, 3},
+      .view = SourceViewLayout{16, {0x30, 0x40, 0x34},
+          {0xbed470, 0xbed494, 0xbed47c}, {0xbed4a8, 0xbed4b4},
+          {0x6c0380, 0x6bf400, 0x6bfae0}, {0x6c0460, 0x6bf480}, 0x6bf790, 0x6e4420},
+      .definitions = DefinitionLayout{{0xbec470, 0xbecd28, 0xbec238}, 0x17a710, 0x682b00, 0x693130, 0x64e810, 0x68edf0, 7, 3,
+          {0x682610, 0x690550, 0x68b4a0, 0x638e20, 0xbec260, ItemCall::Fastcall, 2}},
       .publication = PublicationLayout{
           PublicationCall::Fastcall, PathAbi::Fastcall4,
           ProfilePools{{0xbe6114, 0xbe613c}},
@@ -212,7 +216,7 @@
       .units = {},
       .selection = { PlayerApi::Stack, 0x1d, 0x82770, 0x34, 0x46, 0xe72c0, 0x29, 0x77710, 0xd3b6f4 },
       .assembly = {0x2b7310, 0x2b7060, 0x27, 0x35},
-      .objects = {0x2b7250, 0x32eb80, 0x331af0, 0x30e320, 0xa6c818, {0xaa0450, 0xaa04a8}, ReaderAbi::Stack,
+      .objects = {0x2b7250, 0x32eb80, 0x331af0, 0x30e320, 0xa6c818, {0xaa0450, 0xaa04a8, 0xaa0478}, ReaderAbi::Stack,
                   StormArchive{0x39740, 0x37ef0, 0x28980, 0x28e48, 0x2898a,
                                {0x28fe7, 0x28a17}, 0x32eb99, 0x30e438}},
       .framePrefix = "\x53\x8b\xdc\x83\xec\x08\x83\xe4\xf8"sv,
@@ -226,10 +230,11 @@
                .symbols = IndexedSymbols{.table = 8, .count = 0, .nodes = 4, .key = 0x14}},
       .weapon = WeaponAccess::Blz, .weaponIndex = 1,
       .source = &source129,
-      .view = SourceViewLayout{12, {0x30, 0x40},
-          {0xd3ffcc, 0xd3fff0}, {0xd40004, 0xd40010},
-          {0x366ba0, 0x36f700}, {0x323bf0, 0x323960}, 0x32aed0, 0x323780},
-      .definitions = DefinitionLayout{{0xd3e8d8, 0xd3f048}, 0x55c860, 0x2a71e0, 0x2b3bf0, 0x27c4c0, 0x2aefb0, 6, 3},
+      .view = SourceViewLayout{12, {0x30, 0x40, 0x34},
+          {0xd3ffcc, 0xd3fff0, 0xd3ffd8}, {0xd40004, 0xd40010},
+          {0x366ba0, 0x36f700, 0x369d20}, {0x323bf0, 0x323960}, 0x32aed0, 0x323780},
+      .definitions = DefinitionLayout{{0xd3e8d8, 0xd3f048, 0xd3f270}, 0x55c860, 0x2a71e0, 0x2b3bf0, 0x27c4c0, 0x2aefb0, 6, 3,
+          {0x2a6ce0, 0x2b0ee0, 0x2ade90, 0x2c3db0, 0xd3f2a0, ItemCall::Cdecl, 2}},
       .publication = PublicationLayout{
           PublicationCall::Cdecl, PathAbi::Cdecl4,
           ProfilePools{{0xd3d410, 0xd3d2a8}},
@@ -250,7 +255,7 @@
       .units = {},
       .selection = { PlayerApi::Stack, 0x19, 0x700380, 0x48, 0x23, 0x8eee90 },
       .assembly = {0xbe1f60, 0xbe1db0, 0x27, 0x35},
-      .objects = {0xbe1ed3, 0xcb6a00, 0xcb9ca0, 0xc8ccc0, 0x172f55c, {0x1830d30, 0x1830d88}, ReaderAbi::StackBool,
+      .objects = {0xbe1ed3, 0xcb6a00, 0xcb9ca0, 0xc8ccc0, 0x172f55c, {0x1830d30, 0x1830d88, 0x1830d58}, ReaderAbi::StackBool,
                   CascFiles{0x2d77d0, 0x2d7db0, 0x28c130,
                             0xc8cdb0, 0xc8ce52, 0x2d7e09, 0xc8ce8b}},
       .framePrefix = "\x53\x8b\xdc\x83\xec\x08\x83\xe4\xf8"sv,
@@ -264,10 +269,11 @@
                .symbols = IndexedSymbols{.table = 8, .count = 0, .nodes = 4, .key = 0x14}},
       .weapon = WeaponAccess::Blz, .weaponIndex = 0,
       .source = &source131,
-      .view = SourceViewLayout{20, {0x118, 0x19c},
-          {0x1b2ef78, 0x1b2ef9c}, {0x1b2efb0, 0x1b2efbc},
-          {0xd02a10, 0xcf83d0}, {0xc95e80, 0xc95a70}, 0xcb2960, 0xcb28f0},
-      .definitions = DefinitionLayout{{0x1ab21f8, 0x1aaf8d4}, 0xefc930, 0xc61830, 0xc66b40, 0xbc39b0, 0x2f1a00, 6, 0},
+      .view = SourceViewLayout{20, {0x118, 0x19c, 0x11c},
+          {0x1b2ef78, 0x1b2ef9c, 0x1b2ef84}, {0x1b2efb0, 0x1b2efbc},
+          {0xd02a10, 0xcf83d0, 0xcfc6f0}, {0xc95e80, 0xc95a70}, 0xcb2960, 0xcb28f0},
+      .definitions = DefinitionLayout{{0x1ab21f8, 0x1aaf8d4, 0x1ab1fe0}, 0xefc930, 0xc61830, 0xc66b40, 0xbc39b0, 0x2f1a00, 6, 0,
+          {0xc6d870, 0xc6e740, 0xc6e2b0, 0xbb58e0, 0x1b2d3c4, ItemCall::Cdecl, 3}},
       .publication = PublicationLayout{
           PublicationCall::Cdecl, PathAbi::Cdecl5,
           InlineProfiles{{0x1ab17a0, 0x1ab17b0}, {0xac3900, 0xac2cd0}, 0xac5640},
@@ -279,16 +285,24 @@
   };
   // A new editable family must not silently inherit null native routes.
   static_assert([] {
-    for (const auto& build : builds)
+    for (const auto& build : builds) {
+      if (build.definitions) {
+        const auto& item = build.definitions->item;
+        if (!item.init || !item.row || !item.drop || !item.build || !item.count || !item.bindSlot)
+          return false;
+      }
       for (const auto& spec : objects::families) {
         const auto k = spec.kind;
         if (!build.objects.files[k] || !build.assembly.entry || !build.assembly.layer) return false;
         for (const auto& other : objects::families)
           if (other.kind != k && build.assembly.category[k] == build.assembly.category[other.kind])
             return false;
-        if (auto& v = build.view; v && (!v->owner[k] || !v->readers[k] || !v->metadata[k] ||
-                                        !v->readerCtor[k] || !v->metadataCtor[k]))
+        auto m = metadataKind(k);
+        if (const auto& v = build.view; v && (!v->owner[k] || !v->readers[k] || !v->metadata[m] ||
+                                              !v->readerCtor[k] || !v->metadataCtor[m]))
           return false;
+        if (build.definitions && !build.definitions->tables[k]) return false;
       }
+    }
     return true;
   }());

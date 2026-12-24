@@ -9,6 +9,7 @@ int main() {
   static_assert(rawcode::toEngine("hfoo") == 0x68666f6f);
   static_assert(rawcode::toEngine("foo") == 0 && rawcode::toEngine("hfooo") == 0);
   static_assert(rawcode::toEngine("\x80\x01\xfe\xff") == static_cast<int>(0x8001feffu));
+  static_assert(std::string_view(rawcode::fromEngine(0x72617436).data()) == "rat6");
   assert(rawcode::toWire("hfoo") == 0x6f6f6668);
   assert(rawcode::fromWire(rawcode::toWire("AHhb")) == "AHhb");
   assert(rawcode::toWire("") == 0);
@@ -20,6 +21,8 @@ C;X2;K"field"
 C;X3;K"slk"
 C;X4;K"type"
 C;X5;K"index"
+C;X6;K"useItem"
+C;X7;K"useUnit"
 C;X1;Y2;K"ua1b"
 C;X2;K"dmgplus1"
 C;X3;K"UnitWeapons"
@@ -29,10 +32,25 @@ C;X2;K"Name"
 C;X3;K"Profile"
 C;X4;K"string"
 C;X5;K0
+C;X6;K1
+C;X7;K1
 C;X1;Y4;K"umdl"
 C;X2;K"file"
 C;X3;K"UnitUI"
 C;X4;K"model"
+C;X1;Y5;K"igol"
+C;X2;K"goldcost"
+C;X3;K"ItemData"
+C;X4;K"int"
+C;X6;K1
+)";
+    if (path == "Units\\ItemStrings.txt")
+      return "[rat6]\r\nName=Claws\r\n";
+    if (path == "Units\\ItemData.slk")
+      return R"(C;X1;Y1;K"ID"
+C;X2;K"goldcost"
+C;X1;Y2;K"rat6"
+C;X2;K125
 )";
     if (path == "Units\\HumanUnitStrings.txt")
       return "[hfoo]\r\nName=\"Footman, Elite\",Other\r\n[hfoo]\r\nName=Later\r\n[hpea]\r\nName=Peasant \r\n";
@@ -58,6 +76,10 @@ C;K0
   Database d;
   d[mod].base = parent.id;
   auto get = [&](Key key, Field f) { return s.get(d, key, f).value().data; };
+  Key item{Kind::Item, "I001"};
+  s.map[item].base = "rat6";
+  assert(std::get<int>(get(item, {"igol"})) == 125);
+  assert(std::get<std::string>(get(item, {"unam"})) == "Claws");
   assert(std::get<int>(get(parent, attack)) == 37);
   assert(std::get<int>(get(child, attack)) == 11);
   assert(std::get<int>(get(mod, attack)) == 11);
@@ -86,11 +108,15 @@ C;K0
       {{"field", "abilList"}, {"slk", "UnitAbilities"}, {"type", "abilityList"}};
   s.tables["UnitAbilities"]["hfoo"]["abillist"] = "Abcd, Argl";
   old[mod].base = next[mod].base = parent.id;
+  s.tables["UnitMetaData"]["iabi"] = {{"field", "abilList"}, {"slk", "ItemData"},
+                                      {"type", "abilityList"}, {"useitem", "1"}};
+  s.tables["ItemData"]["rat6"]["abillist"] = "Argl";
   old[mod].fields[{"uabi"}] = {Value::String, std::string("Argl")};
   next[mod].fields[{"uabi"}] = {Value::String, std::string("Abcd")};
   next[ability].fields[{"Rtn1", 1, 1}] = {Value::Integer, 0};
   auto plan = planFrom(old, next).changes;
   assert(plan.added.empty() && plan.removed.empty() && plan.rebased.empty() && plan.modified.contains(ability));
+  assert(plan.consumers.contains(item) && plan.consumers.contains({Kind::Item, "rat6"}));
   assert(plan.consumers.contains(parent) && plan.consumers.contains(child));
   assert(plan.consumers.contains(mod) && planFrom(next, old).changes.consumers.contains(mod));
   next[mod].base = "hpea";
@@ -134,8 +160,11 @@ C;K0
   Database edits, decoded;
   edits[{Kind::Unit, "same"}].fields[{"ua1b"}] = {Value::Integer, 17};
   edits[{Kind::Ability, "same"}].fields[{"Rtn1", 3, 1}] = {Value::Integer, 42};
+  Key sameItem{Kind::Item, "same"};
+  edits[sameItem].fields[{"igol"}] = {Value::Integer, 317};
   ByKind<std::string> files;
-  for (auto kind : {Kind::Unit, Kind::Ability}) {
+  for (auto& spec : families) {
+    auto kind = spec.kind;
     auto& bytes = files[kind];
     for (auto word : {2, 0, 0}) wire::Word(bytes, word);
     auto records = wire::encode(s, edits, kind);
@@ -143,7 +172,9 @@ C;K0
     assert(wire::Merge(bytes, {}, kind, nullptr, &decoded));
   }
   assert(files[Kind::Ability].size() == files[Kind::Unit].size() + 8);
+  assert(files[Kind::Item].size() == files[Kind::Unit].size());
   assert(decoded == edits);
+  edits.erase(sameItem);
   packages::Plan packagesInOrder(2);
   packagesInOrder[0].id = "forge";
   packagesInOrder[0].version = "1.0.0";
@@ -155,7 +186,26 @@ C;K0
   edits[{Kind::Unit, "z000"}].base = "hrif";
   edits[{Kind::Unit, "z000"}].fields[{"unam"}] = {Value::String, "Iron Ranger"};
   auto liveEdits = planFrom({}, initial, edits).edits;
+  // Each v2 section has a length prefix and at least the 12-byte File header.
+  auto empty = snapshot::encode(packagesInOrder, {}, {});
+  assert(empty.size() == snapshot::header(packagesInOrder).size() + 3 * (4 + 12));
   auto saved = snapshot::encode(packagesInOrder, initial, liveEdits);
+  initial[sameItem] = decoded.at(sameItem);
+  assert(snapshot::encode(packagesInOrder, initial, initial) == empty);
+  liveEdits[sameItem] = initial.at(sameItem);
+  assert(snapshot::encode(packagesInOrder, initial, liveEdits) == saved);
+  liveEdits[sameItem].fields[{"igol"}] = {Value::Integer, 42};
+  // A v1 save ends after W3A. Missing W3T must still fail for v2.
+  auto legacy = saved.substr(0, saved.size() - (4 + 12));
+  assert(!snapshot::decode(packagesInOrder, legacy));
+  legacy.replace(0, 7, "SHW3/1/");
+  assert(snapshot::decode(packagesInOrder, legacy) == edits);
+  assert(!snapshot::decode(packagesInOrder, legacy + "x"));
+  edits[sameItem] = liveEdits.at(sameItem);
+  edits[{Kind::Item, "I000"}].base = "rat6";
+  liveEdits[{Kind::Item, "I000"}].base = "rat6";
+  saved = snapshot::encode(packagesInOrder, initial, liveEdits);
+  assert(saved.starts_with("SHW3/2/"));
   auto packed = snapshot::pack(saved);
   assert(snapshot::unpack(packed) == saved);
   for (size_t i = 0; i < packed.size(); ++i)

@@ -11,28 +11,29 @@
 | image、timestamp、imageSize、update、clockSetter、reset | [inspect-port](../../tools/inspect-port.py) 查看映像与类型，[abi-evidence](../../tools/abi-evidence.py) 查看 frame，[abi-graphs](../../tools/abi-graphs.py) 对照时钟写入 | 核对调用点目标和函数前缀，验证连续开局、退出和读档 |
 | getInstance、lookupNative、jass、vmCount、vmCode、internCode、resolveCode | abi-evidence 的基础候选和 abi-graphs 的 VM 写入、双向字典证据 | 核对字符串池索引、脚本上下文及 code 存读两端。区分内联和独立入口 |
 | objects、source | abi-graphs 的 source.* 和 SLK 所有者析构。共享 TXT 另看 [abi-runtime](../../tools/abi-runtime.py) 调用的 [abi-txt](../../tools/abi-txt.py) | 用调用者确认参数、返回值与释放责任。复制构造和内联 retain 分别记录。核对地图规则层、已有自定义物编和资源读取 |
-| view | 从 W3U/W3A 文件加载、Reader 绑定和 Metadata 使用处交叉确认 | 同一 World 对比原生根、替换根和还原根，验证两次换源之间延迟重建仍读到当前值 |
+| view | 从各家族文件加载、Reader 绑定和 Metadata 使用处交叉确认 | 同一 World 对比原生根、替换根和还原根，验证两次换源之间延迟重建仍读到当前值 |
 | definitions | Win32 的 unitTypes.table、unitTypes.hash 可作为单位表线索。其余从原生构造、查询和析构配对 | 核对池链表、析构槽和五张 SLK 的绑定顺序。用独立客户端测试，禁止将单位表候选直接套到技能表 |
-| publication | 沿显示遍历、行查询和路径注册核对直接调用。沿 Profile 查询和清表析构确认存储方式 | 记录三处调用**返回地址**及目标。独立确认单位和技能的查询入口、Profile 析构、技能到 Profile 的指针 |
+| publication | 沿显示遍历、行查询和路径注册核对直接调用。沿 Profile 查询和清表析构确认存储方式 | 记录三处调用**返回地址**及目标。独立确认各家族的查询入口、Profile 析构、技能到 Profile 的指针 |
 
 工具不生成可直接安装的描述符。图规则主要扩展 Win32，运行时观察只能补充可见性。空候选、多候选或同一调用的重复证据都不足以启用能力。尤其是 view、definitions 和 publication 仍需要人工确认。新布局如果只是偏移变化，修改版本数据。遇到新的所有权或调用约定，再为对应操作增加实现。
 
 ## 能力与所有权
 
 - 开局物编使用必需的 objects 和 source。保持这两者的校验，即使尚未接入运行期换源。
-- `GameBuild::view` 缺省时，[发布入口](../../src/engine/classic/objects/loader.cpp)直接拒绝。每对值按单位、技能排列。两个 Owner 来自管理器表，Reader 和 Metadata 分别有两个全局槽，合计六个根。[视图实现](../../src/engine/classic/objects/source_view.cpp)检查原生文件虚表及 Metadata 归属。Owner 的前两个字保留原值，后两个字指向文件和 Metadata。
+- `GameBuild::view` 缺省时，[发布入口](../../src/engine/classic/objects/loader.cpp)直接拒绝。Owner 来自管理器表，Reader 和 Metadata 由全局槽持有。六端均有三个 Owner、三个 Reader 和两个 Metadata。[视图实现](../../src/engine/classic/objects/source_view.cpp)检查原生文件虚表及 Metadata 归属。Owner 的前两个字保留原值，后两个字指向文件和 Metadata。
 - [运行期发布](publication.md)要求 view、definitions、publication 齐备。缺任一项时在准备候选和安装过滤器之前拒绝。Profile 使用池的客户端填 `ProfilePools`，载荷内嵌在映射节点的客户端填 `InlineProfiles` 并提供构造、析构信息。存储方式独立于 TXT 的所有权，不能根据位宽推断。
 - 共用的原生对象存储容量写在布局类型中。新增版本须检查构造写入范围和对齐，检查非释放析构的参数。当前容量只覆盖已验证样本。
 
 ### 发布调用约定
 
-在 [builds.inc](../../src/engine/classic/builds.inc) 分开填写三项。核对调用点的寄存器、栈参数和清栈方。x64 使用统一调用约定，仍要核对参数个数。
+在 [builds.inc](../../src/engine/classic/builds.inc) 分开填写各项。核对调用点的寄存器、栈参数和清栈方。x64 使用统一调用约定，仍要核对参数个数。
 
 | 绑定 | 1.20e、1.24e、1.27a | 1.29.2 | 1.31 两端 |
 |---|---|---|---|
 | `SourceBindings::sheets` | Fastcall | Cdecl | CdeclPathOnly |
 | `PublicationLayout::globals` | Fastcall | Cdecl | Cdecl |
 | `PublicationLayout::pathAbi` | Fastcall4 | Cdecl4 | Cdecl5 |
+| `ItemLayout::call` | Fastcall，1.24e 为 EaxEsi | Cdecl | Cdecl |
 
 [SLK 打开入口](../../src/engine/classic/objects/map_host.cpp)由初次读取和重建共用。检查是否还要传路径以外的第二个参数。`globals` 只管显示阶段、按 ID 取记录和单位构造，六端这几处调用约定一致地分组。移植时逐项核对，出现分歧再拆分。[寻路纹理入口](../../src/engine/classic/objects/publication_native.cpp)单独检查是否有第五个参数，不能从 TXT 共享所有权或 Profile 存储方式推断签名。
 
@@ -42,10 +43,16 @@
 
 [对象种类表](../../src/objects/database.h)只列出可以实际读写的种类。科技和可破坏物目前能发现元数据，尚未接入读写。添加一种对象时依次检查以下边界。
 
-1. 在 Kind 末尾、Count 前追加枚举，再按相同顺序填写 families。已有编号用于 Lua 桥接，保留原顺序。声明文件后缀、主表、元数据、Profile 来源和字段编码。[地图文件](../../src/objects/map_wire.h)按编码决定是否读写等级与列，不能从“是不是技能”推断。不同文件格式需要独立验证。
+1. 在 Kind 末尾、Count 前追加枚举，再按相同顺序填写 families。已有编号用于 Lua 桥接，保留原顺序。声明文件后缀、主表、元数据、Profile 来源、字段编码和动态 ID 前缀。[地图文件](../../src/objects/map_wire.h)按编码决定是否读写等级与列，不能从“是不是技能”推断。不同文件格式需要独立验证。
 2. 在 [Source](../../src/objects/source.cpp) 接入实际表、默认值和引用语义，检查专属字段规则和 [Lua 模型](../../src/lua/object_model.inc)。能解析元数据不代表可以沿用技能的等级或单位的 Profile 查询。
-3. 核对 assembly.category 的原生编号（单位 0、技能 4），在每个构建填入 objects.files 和已启用 view 的各列。列按 families 排列，缺少非零入口会在编译时失败。当前开局与换源要求整组齐备，加载器等待每种文件完成。若某客户端没有这种原生加载过程，先处理该客户端的支持范围，不能填假地址或沿用其他种类的入口。
-4. 先用同 rawcode 跨文件往返测试检查隔离，再在普通地图验证首次加载、运行期换源、还原和读档。原生记录的重建另行验收。[发布阶段](../../src/engine/classic/objects/publication.cpp)只调度技能和单位。直接修改或一跳消费者涉及未实现的种类时，整批在换源前拒绝。
+3. 核对 `GameBuild::Assembly::category`。原生工厂读取 Owner 第二个指针字的低 32 位选择物编文件。单位 0、技能 4、物品 1 是六端共用的游戏编号，与框架 Kind 序号和加载顺序无关。私有装配用该编号请求文件，真实装配用它识别交付目标。在每个构建填入 objects.files 和已启用 view 的各列。列按 families 排列，缺少非零入口会在编译时失败。开局等待所有文件交付。用 inspect-port.py 的 CCustomItemData 和 .w3t 扩展名候选核对物品 File，再对照实际装配。六端核对中，1.20e 只命中扩展名，1.24e 至 1.29.2 两者都命中，1.31.1 双架构只命中 RTTI。核对每个家族的 Reader、Owner 和 Metadata 换源入口。若某客户端没有这种原生加载过程，先处理该客户端的支持范围，不能填假地址或沿用其他种类的入口。
+4. 先用同 rawcode 跨文件往返测试检查隔离，再在普通地图验证首次加载。同步验证换源、还原和读档。[发布阶段](../../src/engine/classic/objects/publication.cpp)和当前快照格式都在编译期核对家族集合。扩充快照时保留旧版段序和解码入口。
+
+### 物品重建的定位证据
+
+从 ItemData 路径区分两个使用点。Reader 构造函数用于持续换源，地图初始化循环则创建临时数据库，逐行取 ID 并调用 Definition Builder。沿同一个 Builder 的另一个调用点找到按字符串键查询行、构造、释放行的顺序。将数据库构造、绑定虚槽、取行、释放行、Builder、计数地址和调用约定填入 `DefinitionLayout::item`。从 Builder 首次查表核对 `tables` 中的物品列，用物品等级查询交叉检查。
+
+1.20e 和 1.27a 使用 fastcall。1.24e 将 ID 和数据库放入 EAX、ESI，行指针由调用方压栈、被调方弹出。1.29.2 和 1.31.1 按平台 C 调用约定传参。绑定槽独立记录。验证时同时检查真实 Owner 指向的 Metadata、按键读回的记录地址，以及重建前后物品计数。用[装备实验](../../tests/README.md#物品与商店)验证名称、价格和实际技能。
 
 ## 验收顺序
 

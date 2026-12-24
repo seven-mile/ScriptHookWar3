@@ -1,6 +1,6 @@
 # ScriptHookWar3
 
-在单机 Warcraft III 的普通 JASS 地图上运行本地 Lua Mod。包可以在载图时和对局中修改单位与技能，进入游戏后用 JASS native 操作世界，并在读档时恢复具名动作和整数状态。无需改写原地图。
+在单机 Warcraft III 的普通 JASS 地图上运行本地 Lua Mod。包可以在载图时和对局中修改单位、技能和[自带技能的物品](examples/equipment)，进入游戏后用 JASS native 操作世界，并在读档时恢复具名动作和整数状态。无需改写原地图。
 
 [写第一个 Mod](docs/modding/README.md) · [六客户端能力](docs/modding/clients.md) · [框架设计](docs/design/README.md) · [验证方法](tests/README.md) · [离线 ABI 工具](tools/README.md)
 

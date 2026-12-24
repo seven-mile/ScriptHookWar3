@@ -18,6 +18,15 @@ int main() {
   m["uhpm"] = field("uhpm", "HP", "int");
   m["ubdg"] = field("ubdg", "isbldg", "bool");
   m["uabi"] = field("uabi", "abilList", "abilityList");
+  s.ids[Kind::Item] = {"rat6"};
+  m["usei"] = field("usei", "Sellitems", "itemList");
+  m["iabi"] = field("iabi", "abilList", "abilityList");
+  m["ihtp"] = field("ihtp", "HP", "int");
+  for (auto id : {"iabi", "ihtp"}) {
+    m[id]["useitem"] = "1";
+    m[id]["slk"] = "ItemData";
+  }
+  s.tables["ItemData"]["rat6"] = {{"hp", "75"}};
   s.tables["UnitBalance"]["hkni"] = {{"hp", "835"}, {"isbldg", "0"}};
   s.tables["AbilityData"]["AHhb"] = {{"code", "AHhb"}};
   s.tables["AbilityMetaData"]["Hhb1"] = field("Hhb1", "Data", "unreal");
@@ -59,6 +68,12 @@ int main() {
     assert(c.life.max==900 and child.life.max==1000)
     assert(k:derive("hC02").life.max==835)
     local a=data.abilities.AHhb
+    local item=data.items.rat6:clone("Ieq1")
+    assert(item.hp==75 and not data.schema.units:field("ihtp"))
+    assert(not data.schema.items:field("uhpm"))
+    item.abilities={a}
+    k.sells:append(item)
+    assert(k.sells[1]==item and item.abilities[1]==a)
     k.abilities:append(a)
     assert(k.abilities[1]==a)
     child.abilities:append(a)
@@ -78,7 +93,8 @@ int main() {
   auto first = d;
   assert(run(script) && d == first);
   for (auto bad :
-       {"data.units.hkni.hp=0.5", "data.units.hkni.isbldg=1",
+       {"data.units.hkni.sells:append(data.abilities.AHhb)", "data.items.rat6.uhpm=42",
+        "data.units.hkni.hp=0.5", "data.units.hkni.isbldg=1",
         "data.units.hkni.abilities:append(data.units.hkni)", "data.abilities.AHhb.Hhb1=10",
         "data.units.hkni.unknown=2", "data.units.hkni:clone('hM01')"})
     assert(!run(bad) && first == d);
@@ -129,8 +145,19 @@ int main() {
     assert(data.units.z003.life.max==1201)
     assert(data.schema.units:field("uhpm").field=="HP")
   )"));
+  assert(access(false, "assert(data.units.hkni.sells[1]==data.items.Ieq1)"));
+  assert(access(true, R"(
+    local blade=data.items.Ieq1:clone()
+    assert(blade.id=="I000" and blade.abilities[1]==data.abilities.AHhb)
+    blade.hp=42
+    assert(blade.hp==42 and data.items.rat6:derive("Ieq2").hp==75)
+    data.units.hkni.sells:append(blade)
+  )"));
+  assert(access(false, "assert(data.units.hkni.sells[2]==data.items.I000 and data.items.I000.hp==42)"));
   auto accepted = d;
+  assert(!access(false, "data.items.Ieq1.hp=42"));
   assert(!access(true, R"(
+    data.items.I000.hp=1
     data.units.z003.life.max=42
     data.units.z003.life.max=17
     data.units.Hpal:clone("HT99")

@@ -33,13 +33,13 @@ if args.chapters:
     expected.append("chapter complete")
     events = [s for s in lines if s.startswith(("chapter ", "published", "start"))]
     check(events == expected, f"unexpected chapter events {events}")
-    for suffix in ("w3a", "w3u"):
+    for suffix in ("w3a", "w3u", "w3t"):
         check(lines.count(f"war3map.{suffix}") == len(sessions), suffix)
     print(args.receipt, "OK")
     raise SystemExit(0)
 
 for marker, count in [("published", 2), ("campaign complete", 1),
-                      ("war3map.w3u", 1), ("war3map.w3a", 1)]:
+                      ("war3map.w3u", 1), ("war3map.w3a", 1), ("war3map.w3t", 1)]:
     check(lines.count(marker) == count, f"expected {count} occurrences of {marker}")
 
 probes = [line for line in lines if line.startswith("probe ")]

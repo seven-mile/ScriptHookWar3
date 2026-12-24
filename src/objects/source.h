@@ -29,6 +29,7 @@ namespace objects {
       ReadSheet sheet;
       bool (*profiles)(Profile&);
     };
+    static bool applicable(Kind, const Row&);
     bool load(const Read& read, const Backend* backend = nullptr);
     bool occupied(const Database&, const std::string& id) const;
     Definition effective(const Database& edits, const Key& key) const;

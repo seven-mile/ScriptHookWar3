@@ -198,31 +198,32 @@ namespace classic::publication {
         return only.hits == 1;
       }
     };
-    Ptr pool(int k) {
-      return k < 2 ? definitions().tables[k] : std::get<ProfilePools>(layout->profiles).tables[k - 2];
-    }
+    int profileColumn(Kind kind) { return profileKind(kind) == Kind::Ability ? 1 : 0; }
   } // namespace
 
-  Ptr find(int k, int id) {
-    auto t = g_engineBase + pool(k);
+  static Ptr lookup(Ptr table, Ptr offset, int id) {
+    auto t = g_engineBase + table;
     auto hash = native<unsigned(__thiscall*)(int*)>(definitions().hash)(&id);
     auto mask = MemRead<unsigned>(t + definitions().maskWord * w);
     auto lists = MemRead(t + definitions().listsWord * w);
     if (!lists || mask > 65535)
       return 0;
     auto p = MemRead(lists + (definitions().bucketWords * (hash & mask) + definitions().headWord) * w);
-    auto offset = k < 2 ? layout->definitionLinkWord : layout->profileLinkWord;
     for (int i = 0; i < 65536 && intptr_t(p) > 0 && !(p & 1); ++i, p = MemRead(p + (offset + 1) * w))
       if (MemRead<int>(p + (offset + 4) * w) == id)
         return p;
     return 0;
   }
+  Ptr find(Kind kind, int id) {
+    return lookup(definitions().tables[kind], layout->definitionLinkWord, id);
+  }
   // 1.31 embeds the Profile after {next, key} in a chained map. Looking up
   // by scan here avoids a get-or-create miss for a secondary name cache.
-  Ptr peekProfile(int k, int id) {
+  Ptr peekProfile(Kind kind, int id) {
+    auto k = profileColumn(kind);
     auto profiles = std::get_if<InlineProfiles>(&layout->profiles);
     if (!profiles)
-      return find(k + 2, id);
+      return lookup(std::get<ProfilePools>(layout->profiles).tables[k], layout->profileLinkWord, id);
     auto map = g_engineBase + profiles->maps[k];
     auto heads = MemRead(map + profiles->headsWord * w);
     auto count = MemRead<unsigned>(map);
@@ -236,8 +237,8 @@ namespace classic::publication {
   }
 
   namespace {
-    void release(int k, Ptr p) {
-      auto t = g_engineBase + pool(k);
+    void release(Ptr table, Ptr p) {
+      auto t = g_engineBase + table;
       reinterpret_cast<void(__thiscall*)(Ptr, Ptr)>(MemRead(MemRead(t)))(t, p);
     }
     Ptr buildUnit(Ptr db, int id) {
@@ -253,7 +254,7 @@ namespace classic::publication {
     }
   } // namespace
 
-  Ptr loadProfile(int kind, int id) { return get(layout->ui[kind], id); }
+  Ptr loadProfile(Kind kind, int id) { return get(layout->ui[profileColumn(kind)], id); }
 
   static bool refreshProfile(Record& record) {
     auto& [kind, id, body, ui] = record;
@@ -265,26 +266,89 @@ namespace classic::publication {
     if (auto profiles = std::get_if<InlineProfiles>(&layout->profiles)) {
       // Preserve the map node and links. Unit has a non-freeing virtual
       // destructor. Ability uses the destructor from the native map sweep.
-      if (kind)
+      if (kind == Kind::Ability)
         native<Init>(profiles->destroyAbility)(ui);
       else
         reinterpret_cast<void(__thiscall*)(Ptr, int)>(
             MemRead(MemRead(ui) + profiles->unitDestructorSlot * w))(ui, 0);
-      native<Init>(profiles->ctor[kind])(ui);
+      native<Init>(profiles->ctor[profileColumn(kind)])(ui);
       reinterpret_cast<void(__thiscall*)(Ptr, int)>(
           MemRead(MemRead(ui) + profiles->initializeSlot * w))(ui, id);
     } else
-      release(kind + 2, ui);
+      release(std::get<ProfilePools>(layout->profiles).tables[profileColumn(kind)], ui);
     return loadProfile(kind, id) == ui;
   }
 
-  static bool rebuildDefinition(Ptr db, Record& record) {
+  // 1.24e optimized this internal call to use EAX/ESI and one callee-popped argument.
+#ifndef _M_X64
+  static __declspec(noinline) Ptr callItemEaxEsi(Ptr fn, int id, Ptr context, Ptr row) {
+    Ptr result;
+    __asm {
+      mov esi, context
+      mov eax, id
+      push row
+      call fn
+      mov result, eax
+    }
+    return result;
+  }
+#endif
+
+  struct ItemContext {
+    alignas(16) unsigned char storage[ItemLayout::storage]{};
+    Ptr db = 0;
+    bool init() {
+      auto sheet = openSheet("units\\ItemData");
+      if (!sheet) return false;
+      db = reinterpret_cast<Ptr>(storage);
+      native<Init>(definitions().item.init)(db);
+      const auto slot = definitions().item.bindSlot;
+      reinterpret_cast<void(__thiscall*)(Ptr, Ptr)>(MemRead(MemRead(db) + slot * w))(db, sheet);
+      return true;
+    }
+    ~ItemContext() {
+      if (db)
+        reinterpret_cast<void(__thiscall*)(Ptr, int)>(
+            MemRead(MemRead(db) + definitions().destructorSlot * w))(db, 0);
+    }
+    Ptr build(int id, bool replacing) {
+      const auto& a = definitions().item;
+      auto key = objects::rawcode::fromEngine(id);
+      Ptr storageRow[ItemLayout::rowWords]{};
+      auto row = reinterpret_cast<Ptr>(storageRow);
+      native<Ptr(__thiscall*)(Ptr, Ptr, const char*)>(a.row)(db, row, key.data());
+      auto& count = *native<uint32_t*>(a.count);
+      const auto before = count;
+      Ptr result = 0;
+      switch (a.call) {
+#ifndef _M_X64
+      case ItemCall::EaxEsi: result = callItemEaxEsi(g_engineBase + a.build, id, db, row); break;
+#endif
+      case ItemCall::Fastcall: result = native<Ptr(__fastcall*)(int, Ptr, Ptr)>(a.build)(id, db, row); break;
+      case ItemCall::Cdecl: result = native<Ptr(__cdecl*)(int, Ptr, Ptr)>(a.build)(id, db, row); break;
+      default: break;
+      }
+      native<void(__thiscall*)(Ptr, Ptr)>(a.drop)(db, row);
+      if (!result || count != before + 1) return 0;
+      // The pool's release operation does not update the random item enumeration count.
+      if (replacing) count = before;
+      return result;
+    }
+  };
+
+  static bool rebuildDefinition(Ptr db, ItemContext& items, Record& record) {
     auto& [kind, id, body, ui] = record;
     // Native pools reuse the most recently returned slot on the six tested
     // builds. Check this after every rebuild, including keyed membership.
     if (body)
-      release(kind, body);
-    auto next = kind ? get(definitions().ability, id) : buildUnit(db, id);
+      release(definitions().tables[kind], body);
+    Ptr next = 0;
+    switch (kind) {
+    case Kind::Unit: next = buildUnit(db, id); break;
+    case Kind::Ability: next = get(definitions().ability, id); break;
+    case Kind::Item: next = items.build(id, body != 0); break;
+    default: return false;
+    }
     if (!body)
       body = next;
     return body && next == body && find(kind, id) == body;
@@ -304,15 +368,18 @@ namespace classic::publication {
         if (!context.display(index))
           return false;
     }
+    ItemContext items;
+    if (std::ranges::find(batch, Kind::Item, &Record::kind) != batch.end() && !items.init())
+      return false;
     for (auto& r : batch)
-      if (!rebuildDefinition(context.db, r))
+      if (!rebuildDefinition(context.db, items, r))
         return false;
     for (auto& r : batch) {
       if (find(r.kind, r.id) != r.body)
         return false;
       if (!r.ui)
         r.ui = peekProfile(r.kind, r.id);
-      if (!r.ui || (r.kind && MemRead(r.body + layout->abilityProfileWord * w) != r.ui))
+      if (!r.ui || (r.kind == Kind::Ability && MemRead(r.body + layout->abilityProfileWord * w) != r.ui))
         return false;
     }
     for (auto& r : refresh)

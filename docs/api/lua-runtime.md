@@ -5,7 +5,7 @@
 
 [API 索引](README.md) · [Mod 作者指南](../modding/README.md)
 
-本文件由 tools/gen-api-reference.py 从 src/lua/lua_mods.cpp 中 `Vm::Load` 的注册语句机械提取生成，人工只维护下面每条的签名与说明文字（见 docs/api/lua-runtime.json），不要直接改 lua-runtime.md。范围只覆盖固定命名的 session/runtime 全局（game、jass、selection、war3、玩家对象、工厂阶段的 ctx 参数）；data.* 与 objects.* 是按物编 schema 反射出的动态字段，不是一组固定函数名，继续以叙述方式写在 docs/modding/objects.md。调用前的阶段、玩家、单位有效性等约束见 Mod 作者指南，这里只记录名称、签名与一句话说明。
+本页由 `tools/gen-api-reference.py` 生成。运行时全局和 ctx 用于 Session。[物编 API](#物编-api) 标明载图与对局的可用范围。
 
 ## game — 日志与游戏计时
 
@@ -73,4 +73,48 @@ main.lua 返回的 factory 函数在 Session 建立时收到的唯一参数，�
 | `session.every` | `ctx.session.every(seconds: number, fn: function)` | 注册跟随当前 Session 的计时闭包，使用模拟时间；Session 丢弃后失效，读档后重新计时。 | `SessionEvery` |
 | `session.time` | `ctx.session.time() -> number` | 返回当前 Session 的模拟时间（秒）；在时间可用之前调用会报错。 | `SessionTime` |
 
-来源：对 `src/lua/lua_mods.cpp` 中 `Vm::Load` 里的函数/闭包注册语句做结构匹配后生成，说明文字取自 `docs/api/lua-runtime.json`。校验见 `tools/gen-api-reference.py --check`。
+## 物编 API
+
+[物编指南](../modding/objects.md) · [装备示例](../../examples/equipment/data.lua)
+
+Data Stage 直接使用 `data`。Session 在 `ctx.objects.read` 或 `ctx.objects.edit` 的闭包内使用参数 `data`，后者只允许写入运行期支持的家族。集合用四字符 ID 查询，找不到返回 nil，`pairs` 按 ID 遍历。对象以 `.id` 取 ID。下表的 schema 指 `data.schema.<目录>`，list 指引用列表。低层 `objects` 和其返回的 ref 仅在 Data Stage 可用。
+
+| 签名 | 说明 |
+| --- | --- |
+| `data.units[id] -> unit definition?` | 单位定义。支持载图和对局编辑，sells 是物品列表。 |
+| `data.abilities[id] -> ability definition?` | 技能定义。支持载图和对局编辑。levels 从 1 开始。 |
+| `data.items[id] -> item definition?` | 物品定义。支持载图和对局编辑。abilities 是技能列表。 |
+| `schema:field(id) -> descriptor?` | 按字段 ID 查询描述副本。 |
+| `schema:fields() -> descriptor[]` | 枚举该目录的字段描述副本。 |
+| `object:derive([id]) -> object` | 从游戏基础原型派生。载图时必须提供 ID。 |
+| `object:clone([id]) -> object` | 复制当前有效覆盖。载图时必须提供 ID。 |
+| `list:append(object)` | 追加同目标家族的引用，可重复。 |
+| `list:remove(object)` | 移除全部匹配引用。 |
+| `objects.unit(id) -> ref` | 构造单位的低层引用，不检查是否存在。 |
+| `objects.unit_ids() -> string[]` | 列出当前单位 ID。 |
+| `objects.ability(id) -> ref` | 构造技能的低层引用，不检查是否存在。 |
+| `objects.ability_ids() -> string[]` | 列出当前技能 ID。 |
+| `objects.item(id) -> ref` | 构造物品的低层引用，不检查是否存在。 |
+| `objects.item_ids() -> string[]` | 列出当前物品 ID。 |
+| `ref:derive(id) -> ref` | 派生同家族类型并返回低层引用。 |
+| `ref:get(field[, level, column]) -> value` | 按字段 ID 读取原始值，等级和列默认 0。 |
+| `ref:set(field, value[, kind, level, column]) -> ref` | 写入原始值。kind 取 int、real、unreal 或 string。 |
+
+### 固定字段别名
+
+下列映射取自内嵌 Lua。unitAliases、spellAliases、itemAliases 分别用于单位、技能和物品。右侧是字段 ID。等级字段通过 `ability.levels[n]` 读写。实际可用字段以当前客户端的 schema 为准。
+
+```lua
+local unitAliases={
+    life={max="uhpm"}, abilities="uabi", hero_abilities="uhab", sells="usei",
+    strength={base="ustr",growth="ustp"}, agility={base="uagi",growth="uagp"},
+    intelligence={base="uint",growth="uinp"}, model="umdl",
+    attacks={{base_damage="ua1b",dice="ua1d",sides="ua1s",cooldown="ua1c"},
+             {base_damage="ua2b",dice="ua2d",sides="ua2s",cooldown="ua2c"}}
+}
+local spellAliases={cast_range="aran",cooldown="acdn",mana_cost="amcs",level_count="alev"}
+local itemAliases={abilities="iabi", gold_cost="igol", lumber_cost="ilum", model="ifil",
+                   stock={max="isto",start="isst",regen="istr"}}
+```
+
+固定名称取自 `src/lua/` 的运行时注册及内嵌 Lua，说明文字取自 `docs/api/lua-runtime.json`。校验见 `tools/gen-api-reference.py --check`。
