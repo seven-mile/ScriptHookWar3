@@ -40,7 +40,7 @@ base.attacks[1].base_damage = 200
 assert(copied.attacks[1].base_damage == 100)
 ```
 
-在三个测试版本里，inherited 的基础攻击是 16。derive 使用游戏基础行，不继承对同一父 ID 的地图和 Mod 补丁。clone 复制此刻的有效覆盖，也适用于地图自定义类型。以后更改原对象不影响快照。选用未被其他包和地图占用的四字符 ID。载图时要显式提供 ID。Session 中编辑单位和技能可以省略 ID，由框架按本局已有定义分配。
+在三个测试版本里，inherited 的基础攻击是 16。derive 使用游戏基础行，不继承对同一父 ID 的地图和 Mod 补丁。clone 复制此刻的有效覆盖，也适用于地图自定义类型。以后更改原对象不影响快照。选用未被其他包和地图占用的四字符 ID。载图时要显式提供 ID。Session 中可以省略 ID，由框架按本局已有定义分配。
 
 ## 自定义装备
 
@@ -57,7 +57,27 @@ blade.abilities = {damage}
 data.units.hvlt.sells:append(blade)
 ```
 
-物品技能列表接收技能，商店货架接收物品。用 `data.schema.items:field("isit")` 判断当前版本是否提供初始库存字段。HP、file 等同名列会按对象家族解析。对局中可以通过 `ctx.objects.read` 查询物品定义。物品的写入、复制和派生只在载图时开放。若运行期修改的技能被物品直接引用，发布也会因需要重建物品而整批拒绝。
+物品技能列表接收技能，商店货架接收物品。用 `data.schema.items:field("isit")` 判断当前版本是否提供初始库存字段。HP、file 等同名列会按对象家族解析。对局中用相同的对象模型编辑。下面的锻造配方在一次事务里创建新装备和独立的力量技能，把成品加入商店。
+
+```lua
+-- 在活动的 Session 回调里执行，需要完整的 equipment 示例包。
+ctx.objects.edit(function(data)
+    local blade = data.items.Ieq1:clone()
+    local strength = data.abilities.Aeq2:clone()
+    strength.levels[1].Istr = 33
+    blade.name = "Dragon Fang II"
+    blade.gold_cost = 619
+    blade.abilities = {data.abilities.Aeq1, strength}
+    data.units.hvlt.sells:append(blade)
+    return blade.id
+end, function(status, id)
+    if status == "applied" then
+        game.log("Forged " .. id)
+    end
+end)
+```
+
+要再次修改同一类型，在后续事务里用 `data.items[id]` 查询。若要随存档保留 ID，可用 `string.unpack(">I4", id)` 的首个返回值写入声明过的整数状态，读回时用 `string.pack(">I4", value)`。已经持有的装备、现有商店的库存和 UI 不保证即时刷新。完整的购买和读档流程见[装备存档测试](../../tests/clients/equipment-save.lua)。
 
 ## 编辑列表和多级技能
 
@@ -85,7 +105,7 @@ for _, field in ipairs(data.schema.abilities:fields()) do
 end
 ```
 
-七个目录为 units、abilities、items、buffs、upgrades、destructables、doodads。前三个支持载图编辑。单位和物品共用元数据表，目录按适用对象分开。目录返回独立副本。wire 表示底层编码规则，不能据此判断某值在当前地图是否合理。
+七个目录为 units、abilities、items、buffs、upgrades、destructables、doodads。前三个支持载图和对局编辑。单位和物品共用元数据表，目录按适用对象分开。目录返回独立副本。wire 表示底层编码规则，不能据此判断某值在当前地图是否合理。
 
 仅在 Data Stage 中，更底层的 `objects.unit("hfoo"):get("uhpm")` 和 `objects.ability("AHhb"):get("Hhb1", 2, 1)` 仍可用。需要显式选择编码时，使用 `:set(field, value, type, level, column)`。这个入口由作者自己负责物编类型和取值正确性。
 
@@ -127,7 +147,7 @@ end)
 
 ### 动态类型
 
-`unit:clone()` 复制当前有效定义，`unit:derive()` 使用游戏基础原型。技能也支持这两种操作。省略参数时自动分配四字符 ID，按普通单位、英雄和技能区分，避开已知单位、技能、物品、地图、Profile 和待提交的 ID。显式 ID 仍然可用。分配结果取决于地图和执行顺序，不要硬编码自动生成的值。
+`unit:clone()` 复制当前有效定义，`unit:derive()` 使用游戏基础原型。技能和物品也支持这两种操作。省略参数时自动分配四字符 ID，使用家族前缀，英雄有独立前缀，避开已知单位、技能、物品、地图、Profile 和待提交的 ID。显式 ID 仍然可用。分配结果取决于地图和执行顺序，不要硬编码自动生成的值。
 
 类型成功发布后，本局内不能注销、复用或换父。发布会阻塞游戏线程，[单字段修改也可能有明显停顿](../../tests/benchmarks/publication/README.md)，旧源保留到本局结束。把已知内容放在 Data Stage，运行期尽量合批，避免按帧改写。
 

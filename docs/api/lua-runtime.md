@@ -82,8 +82,8 @@ Data Stage 直接使用 `data`。Session 在 `ctx.objects.read` 或 `ctx.objects
 | 签名 | 说明 |
 | --- | --- |
 | `data.units[id] -> unit definition?` | 单位定义。支持载图和对局编辑，sells 是物品列表。 |
-| `data.abilities[id] -> ability definition?` | 技能定义。支持载图和对局编辑。涉及未支持的直接消费者时整批拒绝。 |
-| `data.items[id] -> item definition?` | 物品定义。载图可写，对局只读。abilities 是技能列表。 |
+| `data.abilities[id] -> ability definition?` | 技能定义。支持载图和对局编辑。levels 从 1 开始。 |
+| `data.items[id] -> item definition?` | 物品定义。支持载图和对局编辑。abilities 是技能列表。 |
 | `schema:field(id) -> descriptor?` | 按字段 ID 查询描述副本。 |
 | `schema:fields() -> descriptor[]` | 枚举该目录的字段描述副本。 |
 | `object:derive([id]) -> object` | 从游戏基础原型派生。载图时必须提供 ID。 |

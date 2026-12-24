@@ -143,11 +143,11 @@
       },
       "data.abilities": {
         "signature": "data.abilities[id] -> ability definition?",
-        "summary": "技能定义。支持载图和对局编辑。涉及未支持的直接消费者时整批拒绝。"
+        "summary": "技能定义。支持载图和对局编辑。levels 从 1 开始。"
       },
       "data.items": {
         "signature": "data.items[id] -> item definition?",
-        "summary": "物品定义。载图可写，对局只读。abilities 是技能列表。"
+        "summary": "物品定义。支持载图和对局编辑。abilities 是技能列表。"
       },
       "schema:field": {
         "signature": "schema:field(id) -> descriptor?",

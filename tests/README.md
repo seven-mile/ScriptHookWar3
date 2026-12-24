@@ -94,4 +94,14 @@ msbuild ScriptHookWar3.sln /p:Configuration=Release /p:Platform=$arch "/p:ForceI
 
 ## 物品与商店
 
-使用普通 Release 插件，把 [equipment](../examples/equipment) 复制到 mods/equipment，并把 [equipment.lua](clients/equipment.lua) 复制为该包的 main.lua。在上述六端的普通地图开新局，每端只安装此包。日志依次出现 war3map.w3a、war3map.w3u、war3map.w3t。检查购买 Dragon Fang 扣除 317 金，力量 22 → 39 → 22 → 39，最后出现 equipment complete。无买家时脚本会拾取商店掉落的物品。检查攻击加成的定义值 37 和技能随装备增减，未测实际攻击结算。此例不覆盖物品存读档或战役换章。
+使用普通 Release 插件，把 [equipment](../examples/equipment) 复制到 mods/equipment，并把 [equipment.lua](clients/equipment.lua) 复制为该包的 main.lua。在上述六端的普通地图开新局，每端只安装此包。日志依次出现 war3map.w3a、war3map.w3u、war3map.w3t。检查购买 Dragon Fang 扣除 317 金，力量 22 → 39 → 22 → 39，最后出现 equipment complete。无买家时脚本会拾取商店掉落的物品。检查攻击加成的定义值 37 和技能随装备增减，未测实际攻击结算。此例仅检查载图路径。
+
+### 运行期装备与存档
+
+保留同一份 equipment 包，把 [equipment-save.lua](clients/equipment-save.lua) 复制为测试副本的 main.lua。使用独立测试 Profile，确保 `Save\shw3-forge.w3z` 未被占用。与融合测试共用该文件名。两次启动使用不同的 SHW3_SESSION_LOG 路径。
+
+1. 新局先查询尚不存在的 I000，再动态复制物品和技能，加入商店。第一次购买输出 `forge bought Dragon Fang I 317 17`，让圣骑士带着装备存档。修改同一 ID 的名称、价格和技能，再次购买应输出 `forge bought Dragon Fang II 619 33`，随后自动读档。
+2. 保留该存档，退出进程并重新启动同一地图。应出现 `forge cold` 并自动读档。
+3. 两份日志中均须先有 `object restore`，然后 `forge early`、`forge item I000 Dragon Fang I`，再进入恢复局的 `start`。检查 `forge retained 17` 和 `forge bought Dragon Fang I 317 17`，分别验证原背包和新购买。脚本最后只改技能，检查新装备提供 25 力量，成功才输出 `forge complete`。结束后移走测试存档。
+
+价格与力量是实际扣款和英雄属性差值。商店在发布后新建。此实验不要求已有库存、已装备实例或已打开的面板在发布瞬间更新。
