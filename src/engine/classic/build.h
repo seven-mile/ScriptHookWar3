@@ -117,12 +117,13 @@ struct ObjectLayout {
   bool byteResult() const { return reader == ReaderAbi::StackBool; }
 };
 
-enum class PlayerApi { Manager, Fastcall, Stack };
+enum class ResolverApi { Manager, Fastcall, Stack };
 struct SelectionLayout {
-  PlayerApi playerApi;
+  ResolverApi api;
   size_t playerCall, resolvePlayer, selection;
   size_t handleCall, toHandle;
   size_t managerCall{}, manager{}, game{};
+  size_t widgetCall, resolveWidget, tag;
 };
 
 struct GameBuild {

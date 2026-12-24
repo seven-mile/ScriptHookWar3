@@ -16,9 +16,9 @@ return function(ctx)
     local function fuse()
         if busy then return end
         if unlocked then return say("Train more Iron Rangers at the Barracks.") end
-        local a, b = table.unpack(selection.units())
+        local a, b, extra = table.unpack(selection.units())
         if a and valid(a, "hrif") then a, b = b, a end
-        if selection.count() ~= 2 or not a or not b or not valid(a, "hfoo") or not valid(b, "hrif") then
+        if extra or not a or not b or not valid(a, "hfoo") or not valid(b, "hrif") then
             return say("Select one Footman and one Rifleman.")
         end
 

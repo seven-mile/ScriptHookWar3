@@ -1,6 +1,7 @@
 #pragma once
 #include "engine/classic/jass/call.h"
 #include "engine/classic/jass/vm.h"
+#include "engine/classic/selection.h"
 #include <lua.hpp>
 #include <cfloat>
 #include <cmath>
@@ -14,21 +15,68 @@ namespace jass {
 
   struct Handle {
     size_t value;
+    uint64_t tag;
     std::string_view type;
   };
 
+  inline constexpr char handles[] = "shw3.handles";
+
+  // One weak value table per declared JASS type in this Lua VM. A strong
+  // Lua table key keeps its userdata alive, without retaining a game object.
   inline void PushHandle(lua_State* L, size_t value, std::string_view type) {
-    auto* h = static_cast<Handle*>(lua_newuserdatauv(L, sizeof(Handle) + type.size(), 0));
-    char* tag = reinterpret_cast<char*>(h + 1);
-    std::memcpy(tag, type.data(), type.size());
-    new (h) Handle{value, {tag, type.size()}};
-    luaL_setmetatable(L, handleMeta);
+    const bool widget = type == "unit" || type == "item" || type == "destructable" || type == "widget";
+    const auto tag = widget ? classic::WidgetTag(value) : 0;
+    if (widget && !tag) {
+      lua_pushnil(L);
+      return;
+    }
+    lua_getfield(L, LUA_REGISTRYINDEX, handles);
+    lua_pushlstring(L, type.data(), type.size());
+    if (lua_rawget(L, -2) == LUA_TNIL) {
+      lua_pop(L, 1);
+      lua_newtable(L);
+      lua_newtable(L);
+      lua_pushliteral(L, "v");
+      lua_setfield(L, -2, "__mode");
+      lua_setmetatable(L, -2);
+      lua_pushlstring(L, type.data(), type.size());
+      lua_pushvalue(L, -2);
+      lua_rawset(L, -4);
+    }
+    lua_remove(L, -2);
+    lua_rawgeti(L, -1, value);
+    auto* old = static_cast<Handle*>(lua_touserdata(L, -1));
+    if (!old || old->tag != tag) {
+      lua_pop(L, 1);
+      auto* h = static_cast<Handle*>(lua_newuserdatauv(L, sizeof(Handle) + type.size(), 0));
+      char* name = reinterpret_cast<char*>(h + 1);
+      std::memcpy(name, type.data(), type.size());
+      new (h) Handle{value, tag, {name, type.size()}};
+      luaL_setmetatable(L, handleMeta);
+      lua_pushvalue(L, -1);
+      lua_rawseti(L, -3, value);
+    }
+    lua_remove(L, -2);
   }
 
-  inline int Equal(lua_State* L) {
-    auto* a = static_cast<Handle*>(luaL_testudata(L, 1, handleMeta));
-    auto* b = static_cast<Handle*>(luaL_testudata(L, 2, handleMeta));
-    lua_pushboolean(L, a && b && a->value == b->value && a->type == b->type);
+  inline Handle& CheckHandle(lua_State* L, int i) {
+    auto* h = static_cast<Handle*>(luaL_checkudata(L, i, handleMeta));
+    if (h->tag && classic::WidgetTag(h->value) != h->tag)
+      luaL_argerror(L, i, "stale widget handle");
+    return *h;
+  }
+
+  inline int Index(lua_State* L) {
+    auto* h = static_cast<Handle*>(luaL_checkudata(L, 1, handleMeta));
+    if (lua_type(L, 2) == LUA_TSTRING && std::string_view(lua_tostring(L, 2)) == "kind") {
+      lua_pushlstring(L, h->type.data(), h->type.size());
+    } else if (h->type == "player") {
+      luaL_getmetatable(L, "shw3.player");
+      lua_pushvalue(L, 2);
+      lua_rawget(L, -2);
+    } else {
+      lua_pushnil(L);
+    }
     return 1;
   }
 
@@ -116,9 +164,9 @@ namespace jass {
     }
     case 'H': {
       if (kind == LUA_TNIL) return 0;
-      auto* h = static_cast<Handle*>(luaL_checkudata(L, i, handleMeta));
-      if (!Accepts(t.tag, h->type)) return luaL_argerror(L, i, "incompatible handle type");
-      return h->value;
+      const auto& h = CheckHandle(L, i);
+      if (!Accepts(t.tag, h.type)) return luaL_argerror(L, i, "incompatible handle type");
+      return h.value;
     }
     case 'C':
       if (kind == LUA_TNIL) return 0;

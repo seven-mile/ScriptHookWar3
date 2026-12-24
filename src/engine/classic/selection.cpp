@@ -10,6 +10,7 @@ namespace classic {
     // subgroup focus and its selected list are distinct from the synchronized
     // selection. The focus can survive ClearSelection.
     constexpr size_t focusSlot = 118; // +0x1d8 on Win32
+    constexpr size_t itemSlot = 121;
     constexpr size_t firstSlot = 125;
     constexpr size_t countSlot = 126;
 
@@ -38,46 +39,60 @@ namespace classic {
       return RefersTo(site, b.manager) && MemRead<size_t>(site - 4) == g_engineBase + b.game;
     }
 
-    size_t LocalPlayer(const SelectionLayout& b, size_t manager) {
-      const auto h = CallFn<HPlayer>("GetLocalPlayer");
-      if (!h) return 0;
-      const auto fn = g_engineBase + b.resolvePlayer;
-      if (b.playerApi == PlayerApi::Manager)
-        return reinterpret_cast<size_t(__thiscall*)(size_t, HPlayer)>(fn)(manager, h);
-      if (b.playerApi == PlayerApi::Stack)
-        return reinterpret_cast<size_t(__cdecl*)(HPlayer)>(fn)(h);
-      return reinterpret_cast<size_t(__fastcall*)(HPlayer)>(fn)(h);
+    size_t Manager(const SelectionLayout& b) {
+      const auto game = MemRead(g_engineBase + b.game);
+      return game ? reinterpret_cast<size_t(__thiscall*)(size_t)>(g_engineBase + b.manager)(game) : 0;
     }
 
-    HUnit Handle(const SelectionLayout& b, size_t manager, size_t unit) {
+    size_t Resolve(const SelectionLayout& b, size_t manager, size_t resolver, size_t handle) {
+      const auto fn = g_engineBase + resolver;
+      if (b.api == ResolverApi::Manager)
+        return manager ? reinterpret_cast<size_t(__thiscall*)(size_t, size_t)>(fn)(manager, handle) : 0;
+      if (b.api == ResolverApi::Stack)
+        return reinterpret_cast<size_t(__cdecl*)(size_t)>(fn)(handle);
+      return reinterpret_cast<size_t(__fastcall*)(size_t)>(fn)(handle);
+    }
+
+    template<class T> T Handle(const SelectionLayout& b, size_t manager, size_t object) {
       const auto fn = g_engineBase + b.toHandle;
       const uint32_t handle = b.manager
-        ? reinterpret_cast<uint32_t(__thiscall*)(size_t, size_t, int)>(fn)(manager, unit, 0)
-        : reinterpret_cast<uint32_t(__cdecl*)(size_t, bool)>(fn)(unit, true);
-      return reinterpret_cast<HUnit>(static_cast<size_t>(handle));
+        ? reinterpret_cast<uint32_t(__thiscall*)(size_t, size_t, int)>(fn)(manager, object, 0)
+        : reinterpret_cast<uint32_t(__cdecl*)(size_t, bool)>(fn)(object, true);
+      return reinterpret_cast<T>(static_cast<size_t>(handle));
     }
+  }
+
+  uint64_t WidgetTag(size_t handle) {
+    const auto& b = g_build->selection;
+    const auto life = GetNativeFuncNode("GetWidgetLife");
+    if (!life || !RefersTo(reinterpret_cast<size_t>(life.address()) + b.widgetCall, b.resolveWidget)) return 0;
+    const auto manager = b.api == ResolverApi::Manager ? Manager(b) : 0;
+    const auto object = Resolve(b, manager, b.resolveWidget, handle);
+    // The agent table validates both a slot and a generation. A JASS
+    // handle alone can already refer to a different item on the next tick.
+    return object ? MemRead<uint64_t>(object + b.tag) : 0;
   }
 
   bool ReadSelection(Selection& out, SelectionQuery query) {
     out = {};
     const auto& b = g_build->selection;
     if (!BindingsMatch(b)) return false;
-    size_t manager = 0;
-    if (b.manager) {
-      const auto game = MemRead(g_engineBase + b.game);
-      if (!game) return false;
-      manager = reinterpret_cast<size_t(__thiscall*)(size_t)>(g_engineBase + b.manager)(game);
-      if (!manager) return false;
-    }
-    const auto player = LocalPlayer(b, manager);
+    const auto manager = b.manager ? Manager(b) : 0;
+    if (b.manager && !manager) return false;
+    const auto local = CallFn<HPlayer>("GetLocalPlayer");
+    const auto player = local ? Resolve(b, manager, b.resolvePlayer, reinterpret_cast<size_t>(local)) : 0;
     const auto selection = player ? MemRead(player + b.selection) : 0;
     if (!selection) return true;
     const auto count = MemRead<uint32_t>(selection + countSlot * sizeof(size_t));
-    if (!count) return true;
+    if (!count) {
+      if (query == SelectionQuery::Units) return true;
+      const auto item = MemRead(selection + itemSlot * sizeof(size_t));
+      if (item) out.item = Handle<HItem>(b, manager, item);
+      return !item || out.item;
+    }
     if (count > out.units.size()) return false;
 
     out.count = count;
-    if (query == SelectionQuery::Count) return true;
     const auto focus = MemRead(selection + focusSlot * sizeof(size_t));
     std::array<size_t, 12> members{};
     auto node = MemRead(selection + firstSlot * sizeof(size_t));
@@ -85,18 +100,17 @@ namespace classic {
       if (static_cast<intptr_t>(node) <= 0) return false;
       const auto unit = MemRead(node + 2 * sizeof(size_t));
       if (!unit) return false;
-      if (query == SelectionQuery::Subgroups) {
-        members[i] = unit;
-      } else if (query == SelectionQuery::Units || unit == focus) {
-        const auto h = Handle(b, manager, unit);
+      members[i] = unit;
+      if (query != SelectionQuery::Focus || unit == focus) {
+        const auto h = Handle<HUnit>(b, manager, unit);
         if (!h) return false;
         if (unit == focus) out.primary = h;
-        if (query == SelectionQuery::Primary) return true;
+        if (query == SelectionQuery::Focus) return true;
         out.units[i] = h;
       }
       node = MemRead(node + sizeof(size_t));
     }
-    if (query != SelectionQuery::Subgroups) return true;
+    if (query != SelectionQuery::Snapshot) return true;
 
     // The Tab cursor points at the embedded list, past the node links.
     // Match every borrowed pointer against the flat selection exactly once
@@ -119,9 +133,7 @@ namespace classic {
         const auto found = std::find(members.begin(), end, unit);
         if (!unit || found == end) return false;
         *found = 0;
-        const auto h = Handle(b, manager, unit);
-        if (!h) return false;
-        out.units[used++] = h;
+        out.grouped[used++] = out.units[found - members.begin()];
         node = MemRead(node + sizeof(size_t));
       }
       if (active == list) out.active = i + 1;
