@@ -1,0 +1,5 @@
+id = "forge"
+version = "1.0.0"
+
+[modules]
+recipe = "recipe.lua"
