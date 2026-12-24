@@ -66,11 +66,15 @@ C;K0
   assert(std::get<int>(get(mod, attack)) == 11);
   d.clear();
   assert(std::get<int>(get(parent, attack)) == 37);
+  // These are independent comparisons, each with its own live baseline.
+  auto planFrom = [&](const Database& before, const Database& after, const Database& overlay = {}) {
+    return ReferenceIndex{}.prepare(s, before, after, overlay);
+  };
   Database old, next;
   next[parent].fields[attack] = {Value::Integer, 37};
-  assert(s.changes(old, next).modified.empty()); // identical to the map patch
+  assert(planFrom(old, next).changes.modified.empty()); // identical to the map patch
   next[parent].fields[attack] = {Value::Integer, 11};
-  assert(s.changes(next, old).modified.contains(parent));
+  assert(planFrom(next, old).changes.modified.contains(parent));
   Key ability{Kind::Ability, "Argl"};
   s.tables["UnitMetaData"]["uabi"] =
       {{"field", "abilList"}, {"slk", "UnitAbilities"}, {"type", "abilityList"}};
@@ -79,44 +83,44 @@ C;K0
   old[mod].fields[{"uabi"}] = {Value::String, std::string("Argl")};
   next[mod].fields[{"uabi"}] = {Value::String, std::string("Abcd")};
   next[ability].fields[{"Rtn1", 1, 1}] = {Value::Integer, 0};
-  auto plan = s.changes(old, next);
+  auto plan = planFrom(old, next).changes;
   assert(plan.added.empty() && plan.removed.empty() && plan.rebased.empty() && plan.modified.contains(ability));
   assert(plan.consumers.contains(parent) && plan.consumers.contains(child));
-  assert(plan.consumers.contains(mod) && s.changes(next, old).consumers.contains(mod));
+  assert(plan.consumers.contains(mod) && planFrom(next, old).changes.consumers.contains(mod));
   next[mod].base = "hpea";
-  assert(s.changes(old, next).rebased.contains(mod));
+  assert(planFrom(old, next).changes.rebased.contains(mod));
   old.erase(mod);
-  assert(s.changes(old, next).added.contains(mod));
-  assert(s.changes(next, old).removed.contains(mod));
+  assert(planFrom(old, next).changes.added.contains(mod));
+  assert(planFrom(next, old).changes.removed.contains(mod));
   // A new pair is legal. A second claim, deletion or a new parent is not.
   Database pair;
   Key skill{Kind::Ability, "AX01"};
   pair[mod].base = parent.id;
   pair[skill].base = "hpea"; // fixture sheets share the same stock IDs
-  assert(prepare(s, {}, pair).preservesIdentities(s, {}));
-  assert(prepare(s, pair, pair).preservesIdentities(s, pair));
-  assert(!prepare(s, pair, {}).preservesIdentities(s, pair));
+  assert(planFrom({}, pair).preservesIdentities(s, {}));
+  assert(planFrom(pair, pair).preservesIdentities(s, pair));
+  assert(!planFrom(pair, {}).preservesIdentities(s, pair));
   auto conflict = pair;
   conflict[mod].base = "hpea";
-  assert(!prepare(s, pair, conflict).preservesIdentities(s, pair));
+  assert(!planFrom(pair, conflict).preservesIdentities(s, pair));
   conflict[mod].base = "XXXX";
-  assert(!prepare(s, {}, conflict).preservesIdentities(s, {}));
+  assert(!planFrom({}, conflict).preservesIdentities(s, {}));
   conflict = pair;
   conflict[{Kind::Ability, mod.id}].base = "hpea";
-  assert(!prepare(s, {}, conflict).preservesIdentities(s, {}));
+  assert(!planFrom({}, conflict).preservesIdentities(s, {}));
   conflict = pair;
   conflict[{Kind::Ability, child.id}].base = "hpea";
-  assert(!prepare(s, {}, conflict).preservesIdentities(s, {}));
+  assert(!planFrom({}, conflict).preservesIdentities(s, {}));
   s.profileValues["AX01"]["name"] = {"reserved"};
-  assert(!prepare(s, {}, pair).preservesIdentities(s, {}));
+  assert(!planFrom({}, pair).preservesIdentities(s, {}));
   s.profileValues.clear();
   Database stage, runtime;
   stage[parent].fields[attack] = {Value::Integer, 100};
   runtime[parent].fields[attack] = {Value::Integer, 170};
-  auto live = prepare(s, {}, stage, runtime).edits;
+  auto live = planFrom({}, stage, runtime).edits;
   stage[parent].fields[attack] = {Value::Integer, 120};
-  assert(prepare(s, live, stage, runtime).changes.modified.empty());
-  auto undo = prepare(s, live, stage);
+  assert(planFrom(live, stage, runtime).changes.modified.empty());
+  auto undo = planFrom(live, stage);
   assert(undo.changes.modified.contains(parent));
   assert(undo.edits == stage && live == runtime);
   // Identical rawcodes in different files must never collide. W3A carries
@@ -144,7 +148,7 @@ C;K0
   edits[{Kind::Ability, "Q000"}].base = "Adef";
   edits[{Kind::Unit, "z000"}].base = "hrif";
   edits[{Kind::Unit, "z000"}].fields[{"unam"}] = {Value::String, "Iron Ranger"};
-  auto liveEdits = prepare(s, {}, initial, edits).edits;
+  auto liveEdits = planFrom({}, initial, edits).edits;
   auto saved = snapshot::encode(packagesInOrder, initial, liveEdits);
   auto packed = snapshot::pack(saved);
   assert(snapshot::unpack(packed) == saved);

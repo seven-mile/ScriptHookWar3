@@ -24,6 +24,7 @@ namespace {
 
   struct DataWorld {
     objects::Database data, draft, initial;
+    objects::ReferenceIndex references;
     classic::Receipt receipt;
     bool switching = false;
     bool fault = false;
@@ -341,7 +342,7 @@ bool classic::buildFile(const objects::Source& source, const objects::Database& 
 
 namespace classic {
   static Publication commit(objects::Database stage, const objects::Database& runtime) {
-    auto next = objects::prepare(world.source, world.data, std::move(stage), runtime);
+    auto next = world.references.prepare(world.source, world.data, std::move(stage), runtime);
     if (!g_build->view || !g_build->definitions || !g_build->publication)
       return Publication::Rejected;
     if (!next.preservesIdentities(world.source, world.data))
@@ -362,7 +363,7 @@ namespace classic {
       world.fault = result == Publication::Fault;
       if (result != Publication::Applied) return result;
     }
-    world.data.swap(next.edits);
+    world.references.accept(world.data, std::move(next));
     return Publication::Applied;
   }
 
