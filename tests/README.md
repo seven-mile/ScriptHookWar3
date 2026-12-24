@@ -37,7 +37,13 @@ python tests/clients/check-six.py LOG120 LOG124 LOG127 LOG129 LOG131x86 LOG131x6
 4. 脚本随后验证三名圣骑士各占一组、移除步兵组代表后的幸存者和空选。
 5. 看到 `item ready` 后点击镜头中央的攻击之爪。脚本移动它，检查另一件同型号物品坐标不变，再让英雄拾取，核对背包句柄和焦点清空。等待 `selection complete`。开场另有 40 次创建删除测试，日志报告重复的数值 ID 数量（1.20e 无 GetHandleId），每个新实例必须得到独立的 Lua 表键。
 
-独立的反例测试请把 [selection-editor.lua](clients/selection-editor.lua) 作为 selection-check 的 main.lua，同时安装 [Selection Inspector](../examples/selection)。在 `item ready` 后点击中央物品，在 `chat ready` 后输入 `-move 350 -600`。确认实际位置变化和移除后焦点清空。1.20e 在 `deleted focus cleared` 结束。其他版本刻意在 ID 复用后用旧 userdata 读取位置，预期当前测试 Mod 报 `stale widget handle`。在一次性对局中运行。
+独立的反例测试请把 [selection-editor.lua](clients/selection-editor.lua) 作为 selection-check 的 main.lua，同时安装 [Selection Inspector](../examples/selection)。在 `item ready` 后点击中央物品，在 `chat ready` 后输入 `-move 350 -600`。确认实际位置变化和移除后焦点清空。1.20e 在 `deleted focus cleared` 结束。其他版本刻意在 ID 复用后用旧 userdata 读取位置，预期当前测试 Mod 报 `stale agent handle`。在一次性对局中运行。
+
+## Agent 身份
+
+在普通单机地图同时安装 [agent-driver](clients/agent-driver) 和 [agent-observer](clients/agent-observer)。前者创建三种目标，发出攻击、拾取和采木命令。后者使用独立 VM，在目标事件中先取 widget，再取具体类型，核对类型、rawequal 与表键。等待 `driver complete` 和 `observer complete`。支持哈希表时额外检查 SaveAgentHandle 和窄类型先到的顺序。
+
+可同时安装 [agent-stale](clients/agent-stale) 跑负例。它销毁单位组，再分配定时器。提供 GetHandleId 的客户端应打印 `group to timer` 和复用的数值 ID，1.20e 打印 `deleted group`。随后仅此测试 Mod 应报 `stale agent handle`。使用一次性对局。
 
 ## Session 融合
 

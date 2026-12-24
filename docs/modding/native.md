@@ -19,17 +19,24 @@ end
 
 ## 句柄和表键
 
-`h.kind` 是返回值的 JASS 类型标签。例如 `selection.focus()` 返回的对象带有 `unit` 或 `item` 标签。按签名返回的宽类型 `widget` 不会自动向下转换。不同标签使用不同的键。
+同一 Mod 的一次 Session 中，同一个 JASS Agent 只要还被 Lua 引用，通过不同入口取得它都能查到同一个表键。例如 `ctx.game.player(0)` 和 `jass.call("Player", 0)` 共享玩家对象及其方法。
 
-同一 Mod 的一次 Session 内，同类型同句柄的玩家和存活的单位、物品、可破坏物可以直接作 Lua 表键。通过 JASS、选择和 ctx 取得的同一玩家或实例共享 userdata。普通表会保留键，记得自行清理不用的条目。
+`h.kind` 是只读类型标签。返回值声明为 `widget` 时，框架会识别 `unit`、`item`、`destructable`。即使先调用宽类型接口，也可以立刻调用具体类型的 native。以下代码放在目标命令事件的回调中。
 
 ```lua
-local p = ctx.game.player(0)
-local labels = {[p] = "home"}
-assert(labels[jass.call("Player", 0)] == "home")
+local J = jass.call
+local w = J("GetOrderTarget")
+if w and w.kind == "unit" then
+    local labels = {[w] = J("GetUnitName", w)}
+    local u = J("GetOrderTargetUnit")
+    assert(rawequal(u, w))
+    game.log(labels[u])
+end
 ```
 
-War3 会复用句柄数值。框架对 widget 及其三种具体类型另核对原生对象代次。旧键仍可查表，但不能拿旧对象操作复用了其句柄的新实例。其他类型（例如 timer、group）只按类型和数值区分，销毁前请移除对应的键。不要把句柄或 GetHandleId 的结果持久化为对象身份。读档后重新查询。
+单位可以传给接受 widget 或 agent 的 native。例如支持哈希表的客户端可以用 `SaveAgentHandle` 保存单位，再用 `LoadWidgetHandle` 取回同一键。类型检查沿 JASS 的继承关系向上查找。
+
+War3 会复用句柄数值。对 JASS Agent（包括 timer、group 和 trigger），框架在调用前重新核对原生身份。删除后解析失败或句柄已指向新对象时，传入旧引用会报 `stale agent handle`。单位死亡不等同于移除。普通 Lua 表仍会保留旧键，记得清理不用的条目。枚举、texttag 等非 Agent 句柄按类型与数值区分，不提供代次保护。不要保存句柄或把 GetHandleId 当作持久身份，读档后重新查询。
 
 ## 改一个单位
 

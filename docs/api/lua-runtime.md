@@ -20,7 +20,7 @@
 
 ## jass — 原始 JASS native 调用
 
-按签名动态转发任意 JASS native，可用 native 取决于客户端版本。返回的游戏句柄通过只读 `h.kind` 提供声明类型，可用作 Lua 表键。详见[JASS 与实例 API](../modding/native.md)。
+按签名动态转发任意 JASS native，可用 native 取决于客户端版本。只读 `h.kind` 提供类型标签，widget 可识别具体类型。同一 Agent 可跨接口用作表键。详见[JASS 与实例 API](../modding/native.md)。
 
 | 名称 | 签名 | 说明 | C++ 实现 |
 | --- | --- | --- | --- |
