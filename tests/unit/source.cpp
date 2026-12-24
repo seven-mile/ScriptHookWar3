@@ -1,5 +1,5 @@
 #include "objects/source.h"
-#include "objects/map_wire.h"
+#include "objects/snapshot.h"
 #include <cassert>
 #include <iostream>
 using namespace objects;
@@ -133,5 +133,26 @@ C;K0
   }
   assert(files[Kind::Ability].size() == files[Kind::Unit].size() + 8);
   assert(decoded == edits);
+  packages::Plan packagesInOrder(2);
+  packagesInOrder[0].id = "forge";
+  packagesInOrder[0].version = "1.0.0";
+  packagesInOrder[1].id = "other";
+  packagesInOrder[1].version = "1.0.0";
+  Database initial;
+  initial[{Kind::Unit, "hfoo"}].fields[{"unam"}] = {Value::String, "Initial"};
+  edits[{Kind::Ability, "Q000"}].base = "Adef";
+  edits[{Kind::Unit, "z000"}].base = "hrif";
+  edits[{Kind::Unit, "z000"}].fields[{"unam"}] = {Value::String, "Iron Ranger"};
+  auto liveEdits = prepare(s, {}, initial, edits).edits;
+  auto saved = snapshot::encode(packagesInOrder, initial, liveEdits);
+  assert(!saved.empty() && snapshot::decode(packagesInOrder, saved) == edits);
+  for (size_t n = 0; n < saved.size(); ++n)
+    assert(!snapshot::decode(packagesInOrder, std::string_view(saved).substr(0, n)));
+  assert(!snapshot::decode(packagesInOrder, saved + "x"));
+  std::swap(packagesInOrder[0], packagesInOrder[1]);
+  assert(!snapshot::decode(packagesInOrder, saved));
+  std::swap(packagesInOrder[0], packagesInOrder[1]);
+  packagesInOrder[0].version = "2.0.0";
+  assert(!snapshot::decode(packagesInOrder, saved));
   std::cout << "source lookup OK\n";
 }
