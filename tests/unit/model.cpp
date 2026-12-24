@@ -146,11 +146,18 @@ int main() {
     assert(data.schema.units:field("uhpm").field=="HP")
   )"));
   assert(access(false, "assert(data.units.hkni.sells[1]==data.items.Ieq1)"));
+  assert(access(true, R"(
+    local blade=data.items.Ieq1:clone()
+    assert(blade.id=="I000" and blade.abilities[1]==data.abilities.AHhb)
+    blade.hp=42
+    assert(blade.hp==42 and data.items.rat6:derive("Ieq2").hp==75)
+    data.units.hkni.sells:append(blade)
+  )"));
+  assert(access(false, "assert(data.units.hkni.sells[2]==data.items.I000 and data.items.I000.hp==42)"));
   auto accepted = d;
-  assert(!access(true, "data.items.Ieq1.hp=42"));
-  assert(!access(true, "data.items.Ieq1:clone()"));
-  assert(!access(true, "data.items.Ieq1:derive('Ieq2')"));
+  assert(!access(false, "data.items.Ieq1.hp=42"));
   assert(!access(true, R"(
+    data.items.I000.hp=1
     data.units.z003.life.max=42
     data.units.z003.life.max=17
     data.units.Hpal:clone("HT99")

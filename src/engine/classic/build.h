@@ -57,6 +57,10 @@ struct SourceBindings {
   size_t copyDb{}, retainSite{};
 };
 // Family columns follow objects::families. Table and owner offsets are bytes.
+// The item File and Reader are independent, but its Owner borrows UnitMetaData.
+constexpr objects::Kind metadataKind(objects::Kind kind) {
+  return kind == objects::Kind::Item ? objects::Kind::Unit : kind;
+}
 struct SourceViewLayout {
   size_t table;
   objects::ByKind<size_t> owner, readers, metadata, readerCtor, metadataCtor;
@@ -67,9 +71,19 @@ struct SourceViewLayout {
     size_t prefix[2], file, metadata;
   };
 };
+enum class ItemCall { Fastcall, EaxEsi, Cdecl };
+struct ItemLayout {
+  size_t init, row, drop, build, count;
+  ItemCall call;
+  size_t bindSlot;
+  static constexpr size_t storage = 0x238; // largest ItemData database, Win64
+  static constexpr size_t rowWords = 3;
+};
 struct DefinitionLayout {
-  size_t tables[2], hash, init, bind, build, ability;
+  objects::ByKind<size_t> tables;
+  size_t hash, init, bind, build, ability;
   size_t listsWord, destructorSlot;
+  ItemLayout item;
   static constexpr size_t storage = 0xc28;
   static constexpr size_t maskWord = 9, bucketWords = 3, headWord = 2;
 };

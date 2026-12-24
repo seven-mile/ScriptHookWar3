@@ -87,10 +87,11 @@
                .symbols = IndexedSymbols{.table = 0x10, .count = 0, .nodes = 8, .key = 0x28}},
       .weapon = WeaponAccess::Blz, .weaponIndex = 0,
       .source = &source131,
-      .view = SourceViewLayout{40, {0x230, 0x338},
-          {0x215a240, 0x215a288}, {0x215a2b0, 0x215a2c8},
-          {0xe982c0, 0xe8beb0}, {0xe170e0, 0xe16d40}, 0xe3a7f0, 0xe3a770},
-      .definitions = DefinitionLayout{{0x20bd9e0, 0x20b9b50}, 0x10d8e70, 0xdda160, 0xdddd50, 0xd26a20, 0x348970, 6, 0},
+      .view = SourceViewLayout{40, {0x230, 0x338, 0x238},
+          {0x215a240, 0x215a288, 0x215a258}, {0x215a2b0, 0x215a2c8},
+          {0xe982c0, 0xe8beb0, 0xe906a0}, {0xe170e0, 0xe16d40}, 0xe3a7f0, 0xe3a770},
+      .definitions = DefinitionLayout{{0x20bd9e0, 0x20b9b50, 0x20bd5b0}, 0x10d8e70, 0xdda160, 0xdddd50, 0xd26a20, 0x348970, 6, 0,
+          {0xde4c20, 0xde57d0, 0xde52a0, 0xd15960, 0x2157540, ItemCall::Cdecl, 3}},
       .publication = PublicationLayout{
           PublicationCall::Cdecl, PathAbi::Cdecl5,
           InlineProfiles{{0x20bc640, 0x20bc660}, {0xc03940, 0xc02f20}, 0xc05770},
@@ -123,10 +124,11 @@
                .symbols = ReverseSymbols{.table = 8, .count = 4, .nodes = 8, .key = 0x14, .value = 0x18}},
       .weapon = WeaponAccess::Component, .weaponIndex = 0,
       .source = &source120,
-      .view = SourceViewLayout{16, {0x30, 0x40},
-          {0x875728, 0x87574c}, {0x875760, 0x87576c},
-          {0x3bd3d0, 0x3b61d0}, {0x3c9110, 0x3c9310}, 0x3c0160, 0x3ce0c0},
-      .definitions = DefinitionLayout{{0x870ac0, 0x86fd80}, 0x414d0, 0x18e3f0, 0x18fa20, 0x1a55d0, 0x18c6c0, 7, 3},
+      .view = SourceViewLayout{16, {0x30, 0x40, 0x34},
+          {0x875728, 0x87574c, 0x875734}, {0x875760, 0x87576c},
+          {0x3bd3d0, 0x3b61d0, 0x3b9030}, {0x3c9110, 0x3c9310}, 0x3c0160, 0x3ce0c0},
+      .definitions = DefinitionLayout{{0x870ac0, 0x86fd80, 0x870cc0}, 0x414d0, 0x18e3f0, 0x18fa20, 0x1a55d0, 0x18c6c0, 7, 3,
+          {0x1950c0, 0x195960, 0x195a50, 0x1d7ff0, 0x870d14, ItemCall::Fastcall, 2}},
       .publication = PublicationLayout{
           PublicationCall::Fastcall, PathAbi::Fastcall4,
           ProfilePools{{0x86e7a8, 0x86e524}},
@@ -156,10 +158,11 @@
       .jass = {.symbols = ReverseSymbols{.table = 8, .count = 4, .nodes = 8, .key = 0x14, .value = 0x18}},
       .weapon = WeaponAccess::Component, .weaponIndex = 0,
       .source = &source124,
-      .view = SourceViewLayout{16, {0x30, 0x40},
-          {0xaf1f28, 0xaf1f4c}, {0xaf1f60, 0xaf1f6c},
-          {0x710430, 0x710c30}, {0x70ed10, 0x70ede0}, 0x70c890, 0x6f52f0},
-      .definitions = DefinitionLayout{{0xacb2b4, 0xacaca0}, 0x4c9020, 0x257120, 0x264360, 0x2a7270, 0x2669e0, 7, 3},
+      .view = SourceViewLayout{16, {0x30, 0x40, 0x34},
+          {0xaf1f28, 0xaf1f4c, 0xaf1f34}, {0xaf1f60, 0xaf1f6c},
+          {0x710430, 0x710c30, 0x7102c0}, {0x70ed10, 0x70ede0}, 0x70c890, 0x6f52f0},
+      .definitions = DefinitionLayout{{0xacb2b4, 0xacaca0, 0xacba24}, 0x4c9020, 0x257120, 0x264360, 0x2a7270, 0x2669e0, 7, 3,
+          {0x257e80, 0x25d170, 0x253750, 0x2bb450, 0xacb9fc, ItemCall::EaxEsi, 2}},
       .publication = PublicationLayout{
           PublicationCall::Fastcall, PathAbi::Fastcall4,
           ProfilePools{{0xacc72c, 0xacc754}},
@@ -189,10 +192,11 @@
       .jass = {.symbols = ReverseSymbols{.table = 8, .count = 4, .nodes = 8, .key = 0x14, .value = 0x18}},
       .weapon = WeaponAccess::Component, .weaponIndex = 0,
       .source = &source127,
-      .view = SourceViewLayout{16, {0x30, 0x40},
-          {0xbed470, 0xbed494}, {0xbed4a8, 0xbed4b4},
-          {0x6c0380, 0x6bf400}, {0x6c0460, 0x6bf480}, 0x6bf790, 0x6e4420},
-      .definitions = DefinitionLayout{{0xbec470, 0xbecd28}, 0x17a710, 0x682b00, 0x693130, 0x64e810, 0x68edf0, 7, 3},
+      .view = SourceViewLayout{16, {0x30, 0x40, 0x34},
+          {0xbed470, 0xbed494, 0xbed47c}, {0xbed4a8, 0xbed4b4},
+          {0x6c0380, 0x6bf400, 0x6bfae0}, {0x6c0460, 0x6bf480}, 0x6bf790, 0x6e4420},
+      .definitions = DefinitionLayout{{0xbec470, 0xbecd28, 0xbec238}, 0x17a710, 0x682b00, 0x693130, 0x64e810, 0x68edf0, 7, 3,
+          {0x682610, 0x690550, 0x68b4a0, 0x638e20, 0xbec260, ItemCall::Fastcall, 2}},
       .publication = PublicationLayout{
           PublicationCall::Fastcall, PathAbi::Fastcall4,
           ProfilePools{{0xbe6114, 0xbe613c}},
@@ -226,10 +230,11 @@
                .symbols = IndexedSymbols{.table = 8, .count = 0, .nodes = 4, .key = 0x14}},
       .weapon = WeaponAccess::Blz, .weaponIndex = 1,
       .source = &source129,
-      .view = SourceViewLayout{12, {0x30, 0x40},
-          {0xd3ffcc, 0xd3fff0}, {0xd40004, 0xd40010},
-          {0x366ba0, 0x36f700}, {0x323bf0, 0x323960}, 0x32aed0, 0x323780},
-      .definitions = DefinitionLayout{{0xd3e8d8, 0xd3f048}, 0x55c860, 0x2a71e0, 0x2b3bf0, 0x27c4c0, 0x2aefb0, 6, 3},
+      .view = SourceViewLayout{12, {0x30, 0x40, 0x34},
+          {0xd3ffcc, 0xd3fff0, 0xd3ffd8}, {0xd40004, 0xd40010},
+          {0x366ba0, 0x36f700, 0x369d20}, {0x323bf0, 0x323960}, 0x32aed0, 0x323780},
+      .definitions = DefinitionLayout{{0xd3e8d8, 0xd3f048, 0xd3f270}, 0x55c860, 0x2a71e0, 0x2b3bf0, 0x27c4c0, 0x2aefb0, 6, 3,
+          {0x2a6ce0, 0x2b0ee0, 0x2ade90, 0x2c3db0, 0xd3f2a0, ItemCall::Cdecl, 2}},
       .publication = PublicationLayout{
           PublicationCall::Cdecl, PathAbi::Cdecl4,
           ProfilePools{{0xd3d410, 0xd3d2a8}},
@@ -264,10 +269,11 @@
                .symbols = IndexedSymbols{.table = 8, .count = 0, .nodes = 4, .key = 0x14}},
       .weapon = WeaponAccess::Blz, .weaponIndex = 0,
       .source = &source131,
-      .view = SourceViewLayout{20, {0x118, 0x19c},
-          {0x1b2ef78, 0x1b2ef9c}, {0x1b2efb0, 0x1b2efbc},
-          {0xd02a10, 0xcf83d0}, {0xc95e80, 0xc95a70}, 0xcb2960, 0xcb28f0},
-      .definitions = DefinitionLayout{{0x1ab21f8, 0x1aaf8d4}, 0xefc930, 0xc61830, 0xc66b40, 0xbc39b0, 0x2f1a00, 6, 0},
+      .view = SourceViewLayout{20, {0x118, 0x19c, 0x11c},
+          {0x1b2ef78, 0x1b2ef9c, 0x1b2ef84}, {0x1b2efb0, 0x1b2efbc},
+          {0xd02a10, 0xcf83d0, 0xcfc6f0}, {0xc95e80, 0xc95a70}, 0xcb2960, 0xcb28f0},
+      .definitions = DefinitionLayout{{0x1ab21f8, 0x1aaf8d4, 0x1ab1fe0}, 0xefc930, 0xc61830, 0xc66b40, 0xbc39b0, 0x2f1a00, 6, 0,
+          {0xc6d870, 0xc6e740, 0xc6e2b0, 0xbb58e0, 0x1b2d3c4, ItemCall::Cdecl, 3}},
       .publication = PublicationLayout{
           PublicationCall::Cdecl, PathAbi::Cdecl5,
           InlineProfiles{{0x1ab17a0, 0x1ab17b0}, {0xac3900, 0xac2cd0}, 0xac5640},
@@ -280,18 +286,23 @@
   // A new editable family must not silently inherit null native routes.
   static_assert([] {
     for (const auto& build : builds) {
+      if (build.definitions) {
+        const auto& item = build.definitions->item;
+        if (!item.init || !item.row || !item.drop || !item.build || !item.count || !item.bindSlot)
+          return false;
+      }
       for (const auto& spec : objects::families) {
         const auto k = spec.kind;
         if (!build.objects.files[k] || !build.assembly.entry || !build.assembly.layer) return false;
         for (const auto& other : objects::families)
           if (other.kind != k && build.assembly.category[k] == build.assembly.category[other.kind])
             return false;
+        auto m = metadataKind(k);
+        if (const auto& v = build.view; v && (!v->owner[k] || !v->readers[k] || !v->metadata[m] ||
+                                              !v->readerCtor[k] || !v->metadataCtor[m]))
+          return false;
+        if (build.definitions && !build.definitions->tables[k]) return false;
       }
-      if (const auto& v = build.view)
-        for (auto k : objects::runtimeKinds)
-          if (!v->owner[k] || !v->readers[k] || !v->metadata[k] ||
-              !v->readerCtor[k] || !v->metadataCtor[k])
-            return false;
     }
     return true;
   }());

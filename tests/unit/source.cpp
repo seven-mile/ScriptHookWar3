@@ -9,6 +9,7 @@ int main() {
   static_assert(rawcode::toEngine("hfoo") == 0x68666f6f);
   static_assert(rawcode::toEngine("foo") == 0 && rawcode::toEngine("hfooo") == 0);
   static_assert(rawcode::toEngine("\x80\x01\xfe\xff") == static_cast<int>(0x8001feffu));
+  static_assert(std::string_view(rawcode::fromEngine(0x72617436).data()) == "rat6");
   assert(rawcode::toWire("hfoo") == 0x6f6f6668);
   assert(rawcode::fromWire(rawcode::toWire("AHhb")) == "AHhb");
   assert(rawcode::toWire("") == 0);
@@ -185,16 +186,26 @@ C;K0
   edits[{Kind::Unit, "z000"}].base = "hrif";
   edits[{Kind::Unit, "z000"}].fields[{"unam"}] = {Value::String, "Iron Ranger"};
   auto liveEdits = planFrom({}, initial, edits).edits;
-  // The v1 header is followed by exactly two length-prefixed empty files.
+  // Each v2 section has a length prefix and at least the 12-byte File header.
   auto empty = snapshot::encode(packagesInOrder, {}, {});
-  assert(empty.size() == snapshot::header(packagesInOrder).size() + 2 * (4 + 12));
+  assert(empty.size() == snapshot::header(packagesInOrder).size() + 3 * (4 + 12));
   auto saved = snapshot::encode(packagesInOrder, initial, liveEdits);
   initial[sameItem] = decoded.at(sameItem);
   assert(snapshot::encode(packagesInOrder, initial, initial) == empty);
   liveEdits[sameItem] = initial.at(sameItem);
   assert(snapshot::encode(packagesInOrder, initial, liveEdits) == saved);
   liveEdits[sameItem].fields[{"igol"}] = {Value::Integer, 42};
-  assert(snapshot::encode(packagesInOrder, initial, liveEdits).empty());
+  // A v1 save ends after W3A. Missing W3T must still fail for v2.
+  auto legacy = saved.substr(0, saved.size() - (4 + 12));
+  assert(!snapshot::decode(packagesInOrder, legacy));
+  legacy.replace(0, 7, "SHW3/1/");
+  assert(snapshot::decode(packagesInOrder, legacy) == edits);
+  assert(!snapshot::decode(packagesInOrder, legacy + "x"));
+  edits[sameItem] = liveEdits.at(sameItem);
+  edits[{Kind::Item, "I000"}].base = "rat6";
+  liveEdits[{Kind::Item, "I000"}].base = "rat6";
+  saved = snapshot::encode(packagesInOrder, initial, liveEdits);
+  assert(saved.starts_with("SHW3/2/"));
   auto packed = snapshot::pack(saved);
   assert(snapshot::unpack(packed) == saved);
   for (size_t i = 0; i < packed.size(); ++i)

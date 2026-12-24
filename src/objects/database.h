@@ -1,5 +1,4 @@
 #pragma once
-#include <algorithm>
 #include <array>
 #include <compare>
 #include <cstdint>
@@ -12,19 +11,20 @@ namespace objects {
   enum class Kind { Unit, Ability, Item, Count };
   enum class FieldEncoding { Plain, LevelColumn };
   // Membership requires a stock Source and a Data Stage file codec.
-  // Catalog-only sheets need neither. Runtime publication opts in separately.
+  // Catalog-only sheets need neither.
   struct Family {
     Kind kind;
     const char *name, *extension, *data, *metadata, *profile, *txtPrefix;
     FieldEncoding encoding;
+    char prefix;
   };
   inline constexpr std::array families{
       Family{Kind::Unit, "units", ".w3u", "UnitData", "UnitMetaData", "UnitProfile", "Unit",
-             FieldEncoding::Plain},
+             FieldEncoding::Plain, 'z'},
       Family{Kind::Ability, "abilities", ".w3a", "AbilityData", "AbilityMetaData", "AbilityProfile",
-             "Ability", FieldEncoding::LevelColumn},
+             "Ability", FieldEncoding::LevelColumn, 'Q'},
       Family{Kind::Item, "items", ".w3t", "ItemData", "UnitMetaData", "ItemProfile", "Item",
-             FieldEncoding::Plain},
+             FieldEncoding::Plain, 'I'},
   };
   static_assert([] {
     if (families.size() != static_cast<size_t>(Kind::Count)) return false;
@@ -33,13 +33,6 @@ namespace objects {
     return true;
   }());
   constexpr const Family& family(Kind kind) { return families.at(static_cast<size_t>(kind)); }
-
-  // Session edits and live source views require the same set of families.
-  // The adapter owns rebuild order. Save sections belong to the wire format.
-  inline constexpr std::array runtimeKinds{Kind::Unit, Kind::Ability};
-  constexpr bool supportsRuntime(Kind kind) {
-    return std::find(runtimeKinds.begin(), runtimeKinds.end(), kind) != runtimeKinds.end();
-  }
 
   template <class T> struct ByKind {
     std::array<T, families.size()> values{};

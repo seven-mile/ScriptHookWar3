@@ -68,7 +68,8 @@ namespace objects {
       Database& db;
       const Source& source;
       bool session = false, writable = true;
-      unsigned cursor[3]{};
+      ByKind<unsigned> cursors;
+      unsigned heroCursor = 0;
       // One before-image per touched row. A missing value marks an insertion.
       std::map<Key, std::optional<Definition>> before;
 
@@ -88,22 +89,20 @@ namespace objects {
         }
       }
 
-      void requireWrite(Kind kind) const {
+      void requireWrite() const {
         if (!writable) throw Error("read-only object view");
-        if (session && !supportsRuntime(kind))
-          throw Error(std::string(family(kind).name) + " can only be edited in Data Stage");
       }
 
       std::string allocate(const Key& parent) {
         // War3 distinguishes heroes by an uppercase first letter. Separate
         // prefixes also avoid aliasing ability names in the unit Profile cache.
-        const int slot = parent.kind == Kind::Ability ? 2 :
-                         parent.id[0] >= 'A' && parent.id[0] <= 'Z' ? 1 : 0;
+        const bool hero = parent.kind == Kind::Unit && parent.id[0] >= 'A' && parent.id[0] <= 'Z';
+        auto& cursor = hero ? heroCursor : cursors[parent.kind];
         constexpr char digits[] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
         std::string id(4, '0');
-        id[0] = "zXQ"[slot];
-        while (cursor[slot] < 36 * 36 * 36) {
-          auto n = cursor[slot]++;
+        id[0] = hero ? 'X' : family(parent.kind).prefix;
+        while (cursor < 36 * 36 * 36) {
+          auto n = cursor++;
           for (int i = 3; i > 0; --i, n /= 36)
             id[i] = digits[n % 36];
           if (!source.occupied(db, id)) return id;
@@ -187,7 +186,7 @@ namespace objects {
         return 1;
       }
       if (op == "derive" || op == "clone") {
-        eval.requireWrite(k.kind);
+        eval.requireWrite();
         Key target{k.kind, eval.session && lua_isnoneornil(L, 4) ? eval.allocate(k) : code(L, 4)};
         if (eval.session && eval.source.occupied(db, target.id))
           throw Error("occupied rawcode " + target.id);
@@ -223,7 +222,7 @@ namespace objects {
         }
         if (op != "set")
           throw Error("unknown data command");
-        eval.requireWrite(k.kind);
+        eval.requireWrite();
         auto v = value(L);
         auto& fields = eval.edit(k).fields;
         if (fields.contains(f) && fields.at(f).type != v.type)

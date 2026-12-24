@@ -2,16 +2,18 @@
 #include "objects/map_wire.h"
 #include "packages/plan.h"
 #include <algorithm>
+#include <span>
 
 namespace objects::snapshot {
-  // SHW3/1 has two positional sections. Adding a Data Stage family must
-  // never shift or extend a saved stream, even for an empty section.
-  inline constexpr std::array sections{Kind::Unit, Kind::Ability};
+  // Section order belongs to the save format, independent of native build order.
+  inline constexpr std::array sections{Kind::Unit, Kind::Ability, Kind::Item};
+  static_assert(std::ranges::is_permutation(sections, families, {}, {}, &Family::kind));
+  inline constexpr std::array legacySections{Kind::Unit, Kind::Ability};
 
   // Ordered package identity is part of the format. No migration across
   // package changes. The game save already selects the map and ruleset.
-  inline std::string header(const packages::Plan& plan) {
-    std::string out = "SHW3/1/";
+  inline std::string header(const packages::Plan& plan, bool legacy = false) {
+    std::string out = legacy ? "SHW3/1/" : "SHW3/2/";
     for (auto& pkg : plan) out += pkg.id + "@" + pkg.version + "/";
     return out + ":";
   }
@@ -21,7 +23,6 @@ namespace objects::snapshot {
     for (auto& [key, row] : data) {
       auto it = initial.find(key);
       if (it != initial.end() && it->second == row) continue;
-      if (std::find(sections.begin(), sections.end(), key.kind) == sections.end()) return {};
       delta.emplace(key, row);
     }
     // No map rows here. They will be merged exactly once by the destination
@@ -39,11 +40,14 @@ namespace objects::snapshot {
   }
 
   inline std::optional<Database> decode(const packages::Plan& plan, std::string_view bytes) {
-    auto prefix = header(plan);
+    const bool legacy = bytes.starts_with("SHW3/1/");
+    auto prefix = header(plan, legacy);
     if (!bytes.starts_with(prefix)) return {};
     bytes.remove_prefix(prefix.size());
     Database rows;
-    for (auto kind : sections) {
+    std::span<const Kind> order = sections;
+    if (legacy) order = legacySections;
+    for (auto kind : order) {
       uint32_t size;
       if (bytes.size() < sizeof(size)) return {};
       memcpy(&size, bytes.data(), sizeof(size));
