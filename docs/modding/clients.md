@@ -20,8 +20,10 @@
 - [本地选择](selection.md) 的主选单位、选集、数量和成员查询，包含多选时的 Tab 焦点。
 - 主武器基础伤害、骰子、冷却读取，基础伤害与冷却的实例写入。仅前三版额外提供 bonus_damage 和 attack_speed_multiplier，使用前检查是否为 nil。
 
+[动态物编存读档](objects.md#存读档实验性)为实验能力。请保留独立备份。
+
 ## 未纳入本版
 
-动态物编持久化、Inspector、完整 Lua 热替换和原生 Lua 地图支持均不在正式接口内。Ctrl+F7、Ctrl+F8 和 objects.reload 不再有作用。修改磁盘上的包后重新载图。需要在当前局调整单个单位时，参考[实例接口](native.md)。
+Inspector、完整 Lua 热替换和原生 Lua 地图支持均不在正式接口内。Ctrl+F7、Ctrl+F8 和 objects.reload 不再有作用。修改磁盘上的包后重新载图。需要在当前局调整单个单位时，参考[实例接口](native.md)。
 
 通过同一套样例不意味着存档可跨版本迁移。1.31 两种位宽都需要已有宿主。参见[安装说明](../../readme.md)和[回归步骤](../../tests/README.md)。

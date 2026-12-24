@@ -6,7 +6,7 @@
 
 [更新钩子](../../src/engine/classic/session.cpp)转发原生更新，确认存在可用脚本 VM，再执行字符串转换探针。首次通过后启动各包，此后逐帧分发。读档时游戏可能在这一步之前分发 EVENT_GAME_LOADED。等到首次帧才登记脚本会丢掉该事件。
 
-[回调桥](../../src/engine/classic/jass/callback.cpp)负责原生 code 槽和名称之间的往返。[分发器](../../src/runtime/mod.cpp)将槽恢复与脚本执行分开。ObserveSlot 只暂存身份。RestoredAction 返回的闭包在实际调用时才 Prepare，按当前计划建立 Lua 环境，应用暂存的槽，再解析包和动作名。普通启动同样经过 Prepare。已启动的包不会重复启动。
+[回调桥](../../src/engine/classic/jass/callback.cpp)负责原生 code 槽和名称之间的往返。[分发器](../../src/runtime/mod.cpp)将槽恢复与脚本执行分开。[物编快照](publication.md#session-物编快照)在回调表读入时直接恢复。ObserveSlot 只暂存状态和动作身份。RestoredAction 返回的闭包在实际调用时才 Prepare，按当前计划建立 Lua 环境，应用暂存的槽，再解析包和动作名。普通启动同样经过 Prepare。已启动的包不会重复启动。
 
 以回归包为例，存档时整数为 42，随后第一帧修改为 77。原地读档后应按以下顺序发生。
 
@@ -22,7 +22,7 @@
 - marker 将包 ID 与游戏持有的状态句柄关联。动作槽引用包 ID 和动作名。地址、Lua 函数对象、引用编号都不能作为跨读档身份。
 - [状态后端](../../src/engine/classic/state_store.cpp)在支持的客户端使用 Hashtable，较老版本使用 GameCache。只随游戏存档保存，不主动写出战役 GameCache。读取前核对标记、schema 和包 ID。
 - 观察到已保存动作但缺少有效状态、marker 冲突或 schema 不匹配时，该包不能假装首次创建。缺失动作也不能绑定到另一个同序号的 Lua 函数。
-- Session 临时计时器使用模拟时间，闭包随 VM 释放。需要被游戏保存的行为使用原生事件和具名动作。存档不会包含包文件、类型定义快照或任意 Lua 堆。
+- Session 临时计时器使用模拟时间，闭包随 VM 释放。需要被游戏保存的行为使用原生事件和具名动作。物编快照只包含相对开局发生变化的已发布行。存档不包含包文件或任意 Lua 堆。
 
 ## 结束边界
 

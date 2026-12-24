@@ -82,20 +82,6 @@ msbuild ScriptHookWar3.sln /p:Configuration=Release /p:Platform=$arch "/p:ForceI
 2. 检查日志中 `object restore` 早于 `forge restore` 和 `forge early`。早期事件、后续更新和移除旧单位后从兵营新训练的单位都要出现 `forge template 1501` 和 `max 1501.0 skill 1`。最后必须出现 `forge next z001` 和 `forge complete`。
 3. 保留存档退出，换日志重启客户端并加载同一地图。包发现存档后打印 `forge cold` 并直接读档，不先执行融合。复核第 2 步，再归档本轮存档。这里检验的是跨进程读档，未覆盖手动装载菜单或动态战役存档。
 
-## 快照容量
+## 物编发布性能
 
-详见[采样结果和已知边界](../docs/design/capacity.md)。在独立测试档案里按融合存档一节布置目录和地图，每次启动前确保测试槽为空。这里每次进程内执行两轮保存和加载，第二次覆盖刚刚创建的测试存档。完成后归档并腾空该槽。
-
-- **原生槽和计时。** 使用黄金英雄实验的独立输出目录构建命令，将 ForceImportAfterCppTargets 指向 [capacity.targets](clients/driver/capacity.targets)。将测试包的 main.lua 换为 [capacity.lua](clients/driver/capacity.lua)，保留 recipe 模块。设置环境变量 CAP_COUNT 和 CAP_WIDTH 为额外槽数量和每个名称的 ASCII 总长度，CAP_FULL 为 0。已验证的组合有 0 × 96、1024 × 2047、16384 × 96 和 65536 × 96。非零时检查两次 readback，且没有 capacity mismatch。sample 行按顺序记录单调时钟微秒、进程私有字节、工作集字节和事件名。save 到 requested 为保存调用，load 到 loaded 为加载到早期动作。
-- **满容量传输。** 同一测试构建，CAP_COUNT=0、CAP_WIDTH=96、CAP_FULL=1。检查两次 verified full snapshot。测试填充只经过传输层，不送入原生物编构造。
-- **真实物编。** 使用正常 Release 构建。在尚未修改的测试包副本上执行 `python tests/clients/driver/large.py PATH_TO_FORGE` 一次。脚本会改写这个临时目录中的包，生成 512 个短提示。日志应出现两次 object restore 111338 bytes。
-
-三组都应出现两次 forge loaded 和一次独立的 forge complete 行。两次恢复之间又进行一次成功的 Session 编辑。请勿将测试用 ASI 用于日常游玩。
-
-## 短提示物编对照
-
-用上面的 capacity.targets 构建测试插件，设置 CAP_COUNT=0、CAP_WIDTH=96、CAP_FULL=0。只安装一个新生成的包。每次使用独立空目录和新日志。示例命令为 \`python tests/clients/driver/paired.py PATH_TO_NEW_PACKAGE initial 512\`。用 \`runtime\` 替换 \`initial\` 生成另一份包，两个包分开测试。可把数量换成 1 或 4096。在 1.24e 上一次发布 4096 个派生单位实测会阻塞约 9～12 秒。只需普通地图，测试不会主动存档。
-
-两个包使用相同的固定 ID、父类型和确定性提示文本。initial 在 Data Stage 生成物编，随后走整张地图的原生初始化。runtime 从空编辑集开始，各个定时回调在同一帧分批写草稿。期望开局分别出现 initial N 和 initial 0。两边都从逻辑物编读回每组首尾文本，实际创建首尾单位并核对 ID 和名称，记录 forge verified。runtime 再连续三轮只改首个单位的一条提示，每次都等待上一批生效。要求总共四条 flush 日志并最终出现 forge complete。
-
-flush 的 bytes 是压缩和 Base64url 后的字节数。其余列均为微秒。encode 包含提取差异行、序列化和编码，reserve 包含预留名称槽，commit 包含候选准备、校验和发布，records 只覆盖 commit 内的 publishRecords，assign 为回填槽名。total 从进入 flushObjects 到处理完本批，不含此前 Lua 求值。不要把 records 再加到 commit 上。详细结果见[容量记录](../docs/design/capacity.md)。
+[初始化与运行时发布基准](benchmarks/publication/README.md)单独构建计时插件，比较首次批量发布和后续单字段修改。基准不读写存档。功能验收仍使用上面的融合存档测试。

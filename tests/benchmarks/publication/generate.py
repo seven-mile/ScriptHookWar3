@@ -10,7 +10,10 @@ parser.add_argument("mode", choices=("initial", "runtime"))
 parser.add_argument("count", type=int, choices=(1, 512, 4096))
 args = parser.parse_args()
 root = args.output
-(root / "lua").mkdir(parents=True)
+root.mkdir(parents=True, exist_ok=True)
+if any(root.iterdir()):
+    parser.error("output directory must be empty")
+(root / "lua").mkdir()
 rng = random.Random(13)
 alphabet = string.ascii_letters + string.digits
 manifest = ['id = "forge"', 'version = "1.0.0"', '[modules]', 'rows = "rows.lua"']
