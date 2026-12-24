@@ -81,3 +81,13 @@ msbuild ScriptHookWar3.sln /p:Configuration=Release /p:Platform=$arch "/p:ForceI
 1. 启动地图。包创建 z000 和 Q000，将新单位加入兵营，生成一个无敌实例。故意缩减 AHhb 等级，确认整批被拒绝后存档。之后改成 2402 并派生 z001，验证后读回原档。
 2. 检查日志中 `object restore` 早于 `forge restore` 和 `forge early`。早期事件、后续更新和移除旧单位后从兵营新训练的单位都要出现 `forge template 1501` 和 `max 1501.0 skill 1`。最后必须出现 `forge next z001` 和 `forge complete`。
 3. 保留存档退出，换日志重启客户端并加载同一地图。包发现存档后打印 `forge cold` 并直接读档，不先执行融合。复核第 2 步，再归档本轮存档。这里检验的是跨进程读档，未覆盖手动装载菜单或动态战役存档。
+
+## 快照容量
+
+详见[采样结果和已知边界](../docs/design/capacity.md)。在独立测试档案里按融合存档一节布置目录和地图，每次启动前确保测试槽为空。这里每次进程内执行两轮保存和加载，第二次覆盖刚刚创建的测试存档。完成后归档并腾空该槽。
+
+- **原生槽和计时。** 使用黄金英雄实验的独立输出目录构建命令，将 ForceImportAfterCppTargets 指向 [capacity.targets](clients/driver/capacity.targets)。将测试包的 main.lua 换为 [capacity.lua](clients/driver/capacity.lua)，保留 recipe 模块。设置环境变量 CAP_COUNT 和 CAP_WIDTH 为额外槽数量和每个名称的 ASCII 总长度，CAP_FULL 为 0。已验证的组合有 0 × 96、1024 × 2047、16384 × 96 和 65536 × 96。非零时检查两次 readback，且没有 capacity mismatch。sample 行按顺序记录单调时钟微秒、进程私有字节、工作集字节和事件名。save 到 requested 为保存调用，load 到 loaded 为加载到早期动作。
+- **满容量传输。** 同一测试构建，CAP_COUNT=0、CAP_WIDTH=96、CAP_FULL=1。检查两次 verified full snapshot。测试填充只经过传输层，不送入原生物编构造。
+- **真实物编。** 使用正常 Release 构建。在尚未修改的测试包副本上执行 `python tests/clients/driver/large.py PATH_TO_FORGE` 一次。脚本会改写这个临时目录中的包，生成 512 个短提示。日志应出现两次 object restore 111338 bytes。
+
+三组都应出现两次 forge loaded 和一次独立的 forge complete 行。两次恢复之间又进行一次成功的 Session 编辑。请勿将测试用 ASI 用于日常游玩。

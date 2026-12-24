@@ -1,0 +1,14 @@
+<Project>
+  <ItemGroup>
+    <ClCompile Update="src\engine\classic\jass\callback.cpp">
+      <PreprocessorDefinitions>ReserveObjects=ReserveReal;ObserveSlot=WatchSlot;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Update="src\engine\classic\adapter.cpp">
+      <PreprocessorDefinitions>SessionTrace=TraceReal;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Update="src\engine\classic\objects\loader.cpp">
+      <PreprocessorDefinitions>ReserveObjects=ReserveProbe;SaveObjects=SaveProbe;restoreObjects=RestoreReal;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="$(MSBuildThisFileDirectory)capacity.cpp" />
+  </ItemGroup>
+</Project>
