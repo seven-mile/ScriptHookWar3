@@ -286,7 +286,7 @@
         for (const auto& other : objects::families)
           if (other.kind != k && build.assembly.category[k] == build.assembly.category[other.kind])
             return false;
-        if (auto& v = build.view; v && (!v->owner[k] || !v->readers[k] || !v->metadata[k] ||
+        if (auto& v = build.view; spec.runtime && v && (!v->owner[k] || !v->readers[k] || !v->metadata[k] ||
                                         !v->readerCtor[k] || !v->metadataCtor[k]))
           return false;
       }

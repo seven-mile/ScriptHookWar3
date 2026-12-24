@@ -21,6 +21,7 @@ namespace classic {
       Roots read() const {
         Roots values;
         for (const auto& spec : objects::families) {
+          if (!spec.runtime) continue;
           auto kind = spec.kind;
           values.owner[kind] = *slot.owner[kind];
           values.reader[kind] = *slot.reader[kind];
@@ -30,6 +31,7 @@ namespace classic {
       }
       void set(const Roots& values) const {
         for (const auto& spec : objects::families) {
+          if (!spec.runtime) continue;
           auto kind = spec.kind;
           *slot.owner[kind] = values.owner[kind];
           *slot.reader[kind] = values.reader[kind];
@@ -44,6 +46,7 @@ namespace classic {
         if (!table)
           return false;
         for (const auto& spec : objects::families) {
+          if (!spec.runtime) continue;
           auto kind = spec.kind;
           slot.owner[kind] = reinterpret_cast<size_t*>(table + layout.owner[kind]);
           slot.reader[kind] = native<size_t*>(layout.readers[kind]);
@@ -78,6 +81,7 @@ namespace classic {
       bool prepare(const SourceViewLayout& layout, const Roots& live, const objects::Source& source,
                    const objects::Database& edits, const objects::ByKind<std::string>& map) {
         for (const auto& spec : objects::families) {
+          if (!spec.runtime) continue;
           auto kind = spec.kind;
           const auto& abi = g_build->objects;
           auto vtable = g_engineBase + abi.files[kind];

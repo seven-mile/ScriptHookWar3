@@ -88,6 +88,12 @@ namespace objects {
         }
       }
 
+      void requireWrite(Kind kind) const {
+        if (!writable) throw Error("read-only object view");
+        if (session && !family(kind).runtime)
+          throw Error(std::string(family(kind).name) + " can only be edited in Data Stage");
+      }
+
       std::string allocate(const Key& parent) {
         // War3 distinguishes heroes by an uppercase first letter. Separate
         // prefixes also avoid aliasing ability names in the unit Profile cache.
@@ -180,7 +186,7 @@ namespace objects {
         return 1;
       }
       if (op == "derive" || op == "clone") {
-        if (!eval.writable) throw Error("read-only object view");
+        eval.requireWrite(k.kind);
         Key target{k.kind, eval.session && lua_isnoneornil(L, 4) ? eval.allocate(k) : code(L, 4)};
         if (eval.session && eval.source.occupied(db, target.id))
           throw Error("occupied rawcode " + target.id);
@@ -216,7 +222,7 @@ namespace objects {
         }
         if (op != "set")
           throw Error("unknown data command");
-        if (!eval.writable) throw Error("read-only object view");
+        eval.requireWrite(k.kind);
         auto v = value(L);
         auto& fields = eval.edit(k).fields;
         if (fields.contains(f) && fields.at(f).type != v.type)

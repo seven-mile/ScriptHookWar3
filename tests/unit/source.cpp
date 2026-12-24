@@ -155,6 +155,9 @@ C;K0
   edits[{Kind::Unit, "z000"}].base = "hrif";
   edits[{Kind::Unit, "z000"}].fields[{"unam"}] = {Value::String, "Iron Ranger"};
   auto liveEdits = planFrom({}, initial, edits).edits;
+  // The v1 header is followed by exactly two length-prefixed empty files.
+  auto empty = snapshot::encode(packagesInOrder, {}, {});
+  assert(empty.size() == snapshot::header(packagesInOrder).size() + 2 * (4 + 12));
   auto saved = snapshot::encode(packagesInOrder, initial, liveEdits);
   auto packed = snapshot::pack(saved);
   assert(snapshot::unpack(packed) == saved);

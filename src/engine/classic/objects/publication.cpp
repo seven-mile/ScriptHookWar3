@@ -19,7 +19,7 @@ namespace classic {
       bool supported = false;
       for (auto pass : passes)
         if (pass.kind == key.kind) supported = true;
-      if (!supported)
+      if (!supported || !objects::family(key.kind).runtime)
         return Publication::Rejected;
     }
     if (!install())
