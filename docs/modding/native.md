@@ -15,7 +15,21 @@ if jass.signature("GetHandleId") then
 end
 ```
 
-`jass.signature("Player")` 返回 `(I)Hplayer;`。缺失时返回 nil。调用时按签名检查参数数量与类型。整数为有符号 32 位，实数转成单精度，布尔量使用 true 或 false，字符串不能有内嵌零。句柄保留类型，空对象使用 nil。不能用裸整数伪造单位。签名检查不会验证对象是否已被游戏删除。
+`jass.signature("Player")` 返回 `(I)Hplayer;`。缺失时返回 nil。调用时按签名检查参数数量与类型。整数为有符号 32 位，实数转成单精度，布尔量使用 true 或 false，字符串不能有内嵌零。句柄保留类型，空对象使用 nil。不能用裸整数伪造单位。
+
+## 句柄和表键
+
+`h.kind` 是返回值的 JASS 类型标签。例如 `selection.focus()` 返回的对象带有 `unit` 或 `item` 标签。按签名返回的宽类型 `widget` 不会自动向下转换。不同标签使用不同的键。
+
+同一 Mod 的一次 Session 内，同类型同句柄的玩家和存活的单位、物品、可破坏物可以直接作 Lua 表键。通过 JASS、选择和 ctx 取得的同一玩家或实例共享 userdata。普通表会保留键，记得自行清理不用的条目。
+
+```lua
+local p = ctx.game.player(0)
+local labels = {[p] = "home"}
+assert(labels[jass.call("Player", 0)] == "home")
+```
+
+War3 会复用句柄数值。框架对 widget 及其三种具体类型另核对原生对象代次。旧键仍可查表，但不能拿旧对象操作复用了其句柄的新实例。其他类型（例如 timer、group）只按类型和数值区分，销毁前请移除对应的键。不要把句柄或 GetHandleId 的结果持久化为对象身份。读档后重新查询。
 
 ## 改一个单位
 

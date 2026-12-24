@@ -29,12 +29,15 @@ python tests/clients/check-six.py LOG120 LOG124 LOG127 LOG129 LOG131x86 LOG131x6
 
 ## 本地选择和命令
 
-在上述普通单机地图上把 audit 换成 [selection-check](clients/selection)，保留三份示例包。使用默认热键，关闭自定义快捷键，测试期间不要手动改变选集。脚本会研究防御、给火枪手添加技能、创建并移除单位。请使用一次性对局。
+在上述普通单机地图上把 audit 换成 [selection-check](clients/selection)，保留三份示例包。使用默认热键，关闭自定义快捷键，按提示操作，避免额外改变选集。脚本会研究防御、给火枪手添加技能、创建并移除单位。请使用一次性对局。
 
 1. 看到 `H ready` 后按 H。当前高亮三名步兵，坚守命令 851993 应送达全部六个单位。
 2. 看到 `D ready` 后按 D。防御命令 852055 应送达步兵和火枪手（12456），跳过牧师（3）。缺少预期命令时脚本会等待，请检查窗口焦点和热键。
 3. 每见一次 `tab ready` 就按一次 Tab，共三次。核对金色高亮和日志。步兵、火枪手、牧师、步兵的组大小依次为 3、2、1、3。脚本检查各组互斥且覆盖整个选集、当前组和焦点一致、Tab 顺序与组数组相符且平铺首项稳定。
-4. 脚本随后验证三名圣骑士各占一组、移除步兵组代表后的幸存者和空选。等待 `selection complete`。
+4. 脚本随后验证三名圣骑士各占一组、移除步兵组代表后的幸存者和空选。
+5. 看到 `item ready` 后点击镜头中央的攻击之爪。脚本移动它，检查另一件同型号物品坐标不变，再让英雄拾取，核对背包句柄和焦点清空。等待 `selection complete`。开场另有 40 次创建删除测试，日志报告重复的数值 ID 数量（1.20e 无 GetHandleId），每个新实例必须得到独立的 Lua 表键。
+
+独立的反例测试请把 [selection-editor.lua](clients/selection-editor.lua) 作为 selection-check 的 main.lua，同时安装 [Selection Inspector](../examples/selection)。在 `item ready` 后点击中央物品，在 `chat ready` 后输入 `-move 350 -600`。确认实际位置变化和移除后焦点清空。1.20e 在 `deleted focus cleared` 结束。其他版本刻意在 ID 复用后用旧 userdata 读取位置，预期当前测试 Mod 报 `stale widget handle`。在一次性对局中运行。
 
 ## Session 融合
 

@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | image、timestamp、imageSize、update、clockSetter、reset | [inspect-port](../../tools/inspect-port.py) 查看映像与类型，[abi-evidence](../../tools/abi-evidence.py) 查看 frame，[abi-graphs](../../tools/abi-graphs.py) 对照时钟写入 | 核对调用点目标和函数前缀，验证连续开局、退出和读档 |
 | getInstance、lookupNative、jass、vmCount、vmCode、internCode、resolveCode | abi-evidence 的基础候选和 abi-graphs 的 VM 写入、双向字典证据 | 核对字符串池索引、脚本上下文及 code 存读两端。区分内联和独立入口 |
+| selection | 从 IsUnitSelected、FirstOfGroup 和 GetWidgetLife 核对玩家解析、反向句柄转换和 widget 解析。沿原生对象表查询确认 [tag 的槽位与代次](classic.md#句柄身份) | 核对玩家和 widget 解析器的调用约定，实测 Tab、物品点击和同一数值句柄复用后旧键失效保护 |
 | objects、source | abi-graphs 的 source.* 和 SLK 所有者析构。共享 TXT 另看 [abi-runtime](../../tools/abi-runtime.py) 调用的 [abi-txt](../../tools/abi-txt.py) | 用调用者确认参数、返回值与释放责任。复制构造和内联 retain 分别记录。核对地图规则层、已有自定义物编和资源读取 |
 | view | 从各家族文件加载、Reader 绑定和 Metadata 使用处交叉确认 | 同一 World 对比原生根、替换根和还原根，验证两次换源之间延迟重建仍读到当前值 |
 | definitions | Win32 的 unitTypes.table、unitTypes.hash 可作为单位表线索。其余从原生构造、查询和析构配对 | 核对池链表、析构槽和五张 SLK 的绑定顺序。用独立客户端测试，禁止将单位表候选直接套到技能表 |
