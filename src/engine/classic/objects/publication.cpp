@@ -16,12 +16,14 @@ namespace classic {
     // editable file catalog. Never silently skip an unsupported consumer.
     struct Pass { objects::Kind kind; int column; };
     constexpr Pass passes[] = {{objects::Kind::Ability, 1}, {objects::Kind::Unit, 0}};
+    objects::ByKind<bool> affected;
     for (const auto& key : keys) {
       bool supported = false;
       for (auto pass : passes)
         if (pass.kind == key.kind) supported = true;
       if (!supported)
         return Publication::Rejected;
+      affected[key.kind] = true;
     }
     if (!install())
       return Publication::Rejected;
@@ -67,7 +69,7 @@ namespace classic {
     std::vector<Record> refresh;
     for (auto [kind, id] : profiles)
       refresh.push_back({kind, id, 0, peekProfile(kind, id)});
-    if (!activateSource(source, candidate.edits, map))
+    if (!activateSource(source, candidate.edits, map, affected))
       return Publication::Rejected;
     // Past this point an engine failure can leave partially rebuilt records.
     // The caller blocks further publication until World teardown.

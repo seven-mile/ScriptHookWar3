@@ -42,6 +42,10 @@ python tests/clients/check-six.py LOG120 LOG124 LOG127 LOG129 LOG131x86 LOG131x6
 
 每端等待 `fusion complete`。脚本选中两个单位，用触发器执行示例中的具名动作，无需键入聊天命令。第二次编辑在同帧对融合生命值连续执行乘二、加一，便于检查第一次的完成回调是否看见整批结果。回调随后发起一次故意缩减技能等级的非法发布，预期出现一次 `publication rejected`。确认回滚后从原有兵营训练新单位。六端日志按前述顺序传给 `python tests/clients/check-fusion.py LOG120 LOG124 LOG127 LOG129 LOG131x86 LOG131x64`。
 
+## 交替发布单位和技能
+
+使用普通 Release ASI 和上述单机地图。将 [source-view.lua](clients/source-view.lua) 安装为独立包的 main.lua，mod.toml 只需设置 id 和 version。依次新增单位、新增技能、给单位添加技能、修改技能名称。每轮实际创建单位并检查名称和技能，最后等待 `source view complete`。
+
 ## 黄金英雄运行期发布
 
 只在独立单机目录安装 [golden](clients/golden) 一个包。每次开局前确保 `Save\shw3-six.w3z` 槽位空闲，保留原有存档。测试会写入该槽位。

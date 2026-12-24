@@ -9,7 +9,8 @@ namespace classic {
   size_t openSheet(const char* path);
   bool buildFile(const objects::Source&, const objects::Database&, objects::Kind,
                  const std::string& baseline, std::string& bytes, void* file);
-  bool activateSource(const objects::Source&, const objects::Database&, const objects::ByKind<std::string>& map);
+  bool activateSource(const objects::Source&, const objects::Database&, const objects::ByKind<std::string>& map,
+                      const objects::ByKind<bool>& refresh);
   void restoreSource();
   enum class Publication { Rejected, Applied, Fault };
   using Receipt = std::shared_ptr<std::optional<Publication>>;
