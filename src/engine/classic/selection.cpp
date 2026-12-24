@@ -3,6 +3,7 @@
 #include "engine/classic/build.h"
 #include "engine/classic/memory.h"
 #include "engine/classic/jass/call.h"
+#include "engine/classic/jass/agent.h"
 
 namespace classic {
   namespace {
@@ -32,62 +33,34 @@ namespace classic {
     }
 
     bool BindingsMatch(const SelectionLayout& b) {
-      // Check the registered native bodies once the VM is ready. We never
-      // call FirstOfGroup or allocate a group to read the local selection.
-      const auto test = GetNativeFuncNode("IsUnitSelected");
       const auto first = GetNativeFuncNode("FirstOfGroup");
-      if (!test || !first) return false;
-      const auto player = reinterpret_cast<size_t>(test.address());
+      if (!first) return false;
       const auto group = reinterpret_cast<size_t>(first.address());
-      if (!RefersTo(player + b.playerCall, b.resolvePlayer) ||
-          !RefersTo(group + b.handleCall, b.toHandle)) return false;
-      if (!b.manager) return true;
+      if (!RefersTo(group + b.handleCall, b.toHandle)) return false;
+      const auto& agents = g_build->agents;
+      if (!agents.manager) return true;
       const auto site = group + b.managerCall;
-      return RefersTo(site, b.manager) && MemRead<size_t>(site - sizeof(uint32_t)) == g_engineBase + b.game;
-    }
-
-    size_t Manager(const SelectionLayout& b) {
-      const auto game = MemRead(g_engineBase + b.game);
-      return game ? reinterpret_cast<size_t(__thiscall*)(size_t)>(g_engineBase + b.manager)(game) : 0;
-    }
-
-    size_t Resolve(const SelectionLayout& b, size_t manager, size_t resolver, size_t handle) {
-      const auto fn = g_engineBase + resolver;
-      if (b.api == ResolverApi::Manager)
-        return manager ? reinterpret_cast<size_t(__thiscall*)(size_t, size_t)>(fn)(manager, handle) : 0;
-      if (b.api == ResolverApi::Stack)
-        return reinterpret_cast<size_t(__cdecl*)(size_t)>(fn)(handle);
-      return reinterpret_cast<size_t(__fastcall*)(size_t)>(fn)(handle);
+      return RefersTo(site, agents.manager) &&
+             MemRead<size_t>(site - sizeof(uint32_t)) == g_engineBase + agents.game;
     }
 
     template<class T> T Handle(const SelectionLayout& b, size_t manager, size_t object) {
       const auto fn = g_engineBase + b.toHandle;
-      const uint32_t handle = b.manager
+      const uint32_t handle = manager
         ? reinterpret_cast<uint32_t(__thiscall*)(size_t, size_t, int)>(fn)(manager, object, 0)
         : reinterpret_cast<uint32_t(__cdecl*)(size_t, bool)>(fn)(object, true);
       return reinterpret_cast<T>(static_cast<size_t>(handle));
     }
   }
 
-  uint64_t WidgetTag(size_t handle) {
-    const auto& b = g_build->selection;
-    const auto life = GetNativeFuncNode("GetWidgetLife");
-    if (!life || !RefersTo(reinterpret_cast<size_t>(life.address()) + b.widgetCall, b.resolveWidget)) return 0;
-    const auto manager = b.api == ResolverApi::Manager ? Manager(b) : 0;
-    const auto object = Resolve(b, manager, b.resolveWidget, handle);
-    // The agent table validates both a slot and a generation. A JASS
-    // handle alone can already refer to a different item on the next tick.
-    return object ? MemRead<uint64_t>(object + b.tag) : 0;
-  }
-
   bool ReadSelection(Selection& out, SelectionQuery query) {
     out = {};
     const auto& b = g_build->selection;
     if (!BindingsMatch(b)) return false;
-    const auto manager = b.manager ? Manager(b) : 0;
-    if (b.manager && !manager) return false;
+    const auto manager = AgentManager();
+    if (g_build->agents.manager && !manager) return false;
     const auto local = CallFn<HPlayer>("GetLocalPlayer");
-    const auto player = local ? Resolve(b, manager, b.resolvePlayer, reinterpret_cast<size_t>(local)) : 0;
+    const auto player = BorrowAgent(reinterpret_cast<size_t>(local));
     const auto selection = player ? MemRead(player + b.selection) : 0;
     if (!selection) return true;
     const auto count = MemRead<uint32_t>(selection + countSlot * sizeof(size_t));

@@ -18,6 +18,5 @@ namespace classic {
     unsigned groups{};
     unsigned active{}; // one-based, zero for no active group
   };
-  uint64_t WidgetTag(size_t handle);
   bool ReadSelection(Selection& out, SelectionQuery query);
 }

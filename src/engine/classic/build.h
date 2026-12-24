@@ -119,11 +119,18 @@ struct ObjectLayout {
 
 enum class ResolverApi { Manager, Fastcall, Stack };
 struct SelectionLayout {
-  ResolverApi api;
-  size_t playerCall, resolvePlayer, selection;
+  size_t selection;
   size_t handleCall, toHandle;
-  size_t managerCall{}, manager{}, game{};
-  size_t widgetCall, resolveWidget, tag;
+  size_t managerCall{};
+};
+struct AgentLayout {
+  ResolverApi api;
+  size_t resolve, tag;
+  // Native -> optional helper -> resolver. The inline variant instead
+  // shares a checked agent cast with the standalone resolver.
+  size_t helperCall, helper, call;
+  size_t castCall{};
+  size_t manager{}, game{};
 };
 
 struct GameBuild {
@@ -138,6 +145,7 @@ struct GameBuild {
   bool hasTables;
   UnitLayout units;
   SelectionLayout selection;
+  AgentLayout agents;
   struct Assembly {
     size_t entry, layer, firstCall, secondCall;
     // The native File factory dispatches on the low 32 bits of Owner word 1.

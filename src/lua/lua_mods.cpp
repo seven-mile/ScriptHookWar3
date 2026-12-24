@@ -384,6 +384,10 @@ namespace {
     bool Load(const packages::Package& package) {
       const auto& source = package.main;
       if (!L) return false;
+      if (!classic::AgentBindingsMatch()) {
+        Log("agent resolver does not match the registered native");
+        return false;
+      }
       *static_cast<Vm**>(lua_getextraspace(L)) = this;
       lua_newtable(L);
       lua_setfield(L, LUA_REGISTRYINDEX, jass::handles);
