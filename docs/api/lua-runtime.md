@@ -49,6 +49,49 @@
 | `set_weapon1_base_damage` | `war3.set_weapon1_base_damage(unit: unit, value: integer)` | 写入主武器基础伤害，接受 0 到 1000000 的整数。 | `Raw<SetDamage>` |
 | `set_weapon1_cooldown` | `war3.set_weapon1_cooldown(unit: unit, seconds: number)` | 写入主武器冷却，接受 0.1 到 3600 秒。 | `Raw<SetCooldown>` |
 
+## handle — 类型
+
+所有句柄都能查询类型，包括非 Agent 枚举值。
+
+| 名称 | 签名 | 说明 | C++ 实现 |
+| --- | --- | --- | --- |
+| `kind` | `h.kind -> string` | 只读类型名。widget 返回值会尽可能细化为具体类型。 | `Kind` |
+| `is_a` | `h:is_a(type: string) -> boolean` | 按 JASS 参数的赋值规则检查自身类型和祖先。失效后仍可查询。 | `IsA` |
+
+## agent — 原生身份
+
+同一 Mod 的一次 Session 内共享身份。详见[实例与句柄](../modding/native.md)。
+
+| 名称 | 签名 | 说明 | C++ 实现 |
+| --- | --- | --- | --- |
+| `is_valid` | `agent:is_valid() -> boolean` | 当前句柄仍指向原对象时为真。单位死亡不等于移除。on_end 中返回假。 | `IsValid` |
+
+## widget — 世界对象
+
+unit、item 和 destructable 继承此只读属性。请在 Session 处理函数中读取。
+
+| 名称 | 签名 | 说明 | C++ 实现 |
+| --- | --- | --- | --- |
+| `life` | `widget.life -> number` | GetWidgetLife 当前读数。 | `Life` |
+
+## unit — 单位
+
+从 Selection 或 JASS 取得的同一单位共享视图。
+
+| 名称 | 签名 | 说明 | C++ 实现 |
+| --- | --- | --- | --- |
+| `movement` | `unit.movement -> movement \| nil` | 当前移动组件的只读视图。无可用组件时为 nil。 | `Movement` |
+
+## movement — 移动视图
+
+每次读取都重新校验所属单位和当前组件。仅在 Session 处理函数内访问，单位失效或组件消失时报错。
+
+| 名称 | 签名 | 说明 | C++ 实现 |
+| --- | --- | --- | --- |
+| `unit` | `movement.unit -> unit` | 所属单位，与获取视图的单位共用 Lua 表键。 | `MovementIndex` |
+| `base_speed` | `movement.base_speed -> number` | 实例移动组件的当前基础速度。 | `MovementIndex` |
+| `speed` | `movement.speed -> number` | GetUnitMoveSpeed 的当前有效读数，不表示实际位移。 | `MovementIndex` |
+
 ## player — 玩家引用方法
 
 由 `ctx.game.player(id)` 或 JASS 返回的 player 共享这些方法。

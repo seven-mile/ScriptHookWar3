@@ -3,12 +3,12 @@
 src/lua/lua_mods.cpp.
 
 This only reads source files; it never changes engine/runtime code. The
-extractor recognizes the project's one existing idiom for exposing a C
+extractor recognizes the registration idiom for exposing a C
 function to Lua -- a sequence of ``lua_pushcfunction``/``lua_pushcclosure``
 calls paired with ``lua_setfield``, closed by ``lua_setglobal`` (for a
 global table), a nested ``lua_setfield`` (for a table assigned as a field
 of another, e.g. the factory-only ``ctx`` argument), or ``lua_pop`` (for a
-plain ``luaL_newmetatable`` table such as the player method table). Each
+plain metatable). Handle members and movement fields are read separately. Each
 extracted name must have a matching entry in docs/api/lua-runtime.json,
 which carries the hand-written signature and one-line description; a name
 on either side without a match on the other fails the run. That is the
@@ -38,11 +38,7 @@ OUTPUT = ROOT / "docs" / "api" / "lua-runtime.md"
 # luaL_newmetatable tables that back Lua metamethods only (no public,
 # named entry point a mod author calls) -- extracted so the frame stack
 # stays balanced, then dropped before rendering.
-INTERNAL_LABELS = {"jass::handleMeta", "jass::codeMeta"}
-
-# Map a luaL_newmetatable label (the raw C++ expression passed as its
-# second argument) to the display name used in the generated reference.
-LABEL_DISPLAY = {'"shw3.player"': "player"}
+INTERNAL_LABELS = {"jass::handleMeta", "jass::codeMeta", "movementMeta"}
 
 # Vm::Load() builds every registration between these two statements.
 # Restricting extraction to this window keeps unrelated lua_newtable/
@@ -140,13 +136,17 @@ def extract(source_text: str) -> dict[str, list[tuple[str, str]]]:
             if stack and stack[-1].kind == "meta":
                 frame = stack.pop()
                 if frame.label not in INTERNAL_LABELS:
-                    name = LABEL_DISPLAY.get(frame.label, frame.label)
-                    results.setdefault(name, []).extend(frame.entries)
+                    results.setdefault(frame.label, []).extend(frame.entries)
 
     if len(stack) != 1:
         raise ValueError(f"expected exactly the trailing ctx frame left open, got {stack!r}")
     results.setdefault("ctx", []).extend(stack.pop().entries)
     results.pop("state", None)  # dynamic field proxy, not a named API surface
+    members = source_text.split("Member members[] = {", 1)[1].split("};", 1)[0]
+    for owner, key, cpp in re.findall(r'\{"(\w+)", "(\w+)", (\w+),', members):
+        results.setdefault(owner, []).append((key, cpp))
+    view = source_text.split("static int MovementIndex(", 1)[1].split("\n    }", 1)[0]
+    results["movement"] = [(key, "MovementIndex") for key in re.findall(r'key == "(\w+)"', view)]
     return results
 
 
@@ -187,6 +187,8 @@ def render(extracted: dict[str, list[tuple[str, str]]], metadata: dict) -> str:
         metadata["intro"],
         "",
     ]
+    for table in sorted(extracted.keys() - metadata["tables"].keys()):
+        problems.append(f"{table}: missing API table in lua-runtime.json")
     for table, group in metadata["tables"].items():
         cpp_by_key = dict(extracted.get(table, []))
         extracted_keys = set(cpp_by_key)

@@ -6,7 +6,7 @@
 
 ## 现有内容
 
-- [运行时全局和 ctx](lua-runtime.md) 从 `src/lua/lua_mods.cpp` 的注册语句提取。
+- [运行时全局、ctx 和实例成员](lua-runtime.md) 从 `src/lua/lua_mods.cpp` 的注册语句、句柄成员表和移动视图查询中提取。
 - [物编 API](lua-runtime.md#物编-api) 从 `src/lua/object_data.cpp` 和 `src/lua/object_model.inc` 的内嵌 Lua 提取固定集合、方法和字段别名。游戏提供的动态字段请使用 [schema 查询](../modding/objects.md)。
 
 ## 修改方法

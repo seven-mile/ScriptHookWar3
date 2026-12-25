@@ -140,6 +140,7 @@
     <ClInclude Include="src\engine\classic\objects\objects.h" />
     <ClInclude Include="src\engine\classic\objects\publication_native.h" />
     <ClCompile Include="src\engine\classic\selection.cpp" />
+    <ClInclude Include="src\engine\classic\movement.h" />
     <ClInclude Include="src\engine\classic\selection.h" />
     <ClCompile Include="src\engine\classic\session.cpp" />
     <ClCompile Include="src\engine\classic\state_store.cpp" />

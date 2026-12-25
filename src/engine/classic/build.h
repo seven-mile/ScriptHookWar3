@@ -22,6 +22,10 @@ struct JassLayout {
   size_t scriptInstance{}, scriptVtable{}, reverseKey{};
   std::variant<ReverseSymbols, IndexedSymbols> symbols{};
 };
+struct MovementLayout {
+  size_t component, vtable, baseSpeed;
+  static constexpr size_t owner = sizeof(size_t) == 8 ? 0x50 : 0x30;
+};
 struct UnitLayout {
   size_t typeNative, resolveCall, resolveUnit;
   size_t attack, attackVtable;
@@ -144,6 +148,7 @@ struct GameBuild {
   size_t internString, stringSite; // VM member and its call or tail jump
   bool hasTables;
   UnitLayout units;
+  MovementLayout movement;
   SelectionLayout selection;
   AgentLayout agents;
   struct Assembly {

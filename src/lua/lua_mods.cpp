@@ -10,6 +10,7 @@
 #include "lua/jass.h"
 #include "engine/classic/selection.h"
 #include "engine/classic/weapon.h"
+#include "engine/classic/movement.h"
 #include <deque>
 #include <memory>
 #include <set>
@@ -120,6 +121,105 @@ namespace {
     static int PlayerUnits(lua_State* l) {
       lua_pushinteger(l, CallFn<int>("GetPlayerUnitCount", CheckPlayer(l), true));
       return 1;
+    }
+
+    static int Kind(lua_State* l) {
+      const auto name = jass::HandleAt(l, 1).type;
+      lua_pushlstring(l, name.data(), name.size());
+      return 1;
+    }
+
+    static int IsA(lua_State* l) {
+      const auto& h = jass::HandleAt(l, 1);
+      luaL_checktype(l, 2, LUA_TSTRING);
+      size_t n;
+      const auto* type = luaL_checklstring(l, 2, &n);
+      lua_pushboolean(l, jass::Accepts({type, n}, h.type));
+      return 1;
+    }
+
+    static int IsValid(lua_State* l) {
+      const auto& h = jass::HandleAt(l, 1);
+      if (!h.identity) return luaL_argerror(l, 1, "agent expected");
+      lua_pushboolean(l, !Self(l).ending && jass::Valid(h));
+      return 1;
+    }
+
+    static int Life(lua_State* l) {
+      State(l);
+      const auto& h = jass::CheckHandle(l, 1);
+      lua_pushnumber(l, CallFn<float>("GetWidgetLife", reinterpret_cast<HWidget>(h.value)));
+      return 1;
+    }
+
+    static constexpr char movementMeta[] = "shw3.movement";
+
+    static int Movement(lua_State* l) {
+      State(l);
+      const auto& h = jass::CheckHandle(l, 1);
+      if (!classic::BaseMoveSpeed(h.value).has_value()) {
+        lua_pushnil(l);
+        return 1;
+      }
+      // The two uservalues form a collectible cycle. The VM's Agent cache
+      // is weak, so only Lua references keep the unit and its view alive.
+      if (lua_getiuservalue(l, 1, 1) == LUA_TNIL) {
+        lua_pop(l, 1);
+        lua_newuserdatauv(l, 0, 1);
+        luaL_setmetatable(l, movementMeta);
+        lua_pushvalue(l, 1);
+        lua_setiuservalue(l, -2, 1);
+        lua_pushvalue(l, -1);
+        lua_setiuservalue(l, 1, 1);
+      }
+      return 1;
+    }
+
+    static int MovementIndex(lua_State* l) {
+      State(l);
+      lua_getiuservalue(l, 1, 1);
+      const auto& unit = jass::HandleAt(l, -1);
+      if (!jass::Valid(unit)) return luaL_error(l, "stale agent handle for movement");
+      const auto base = classic::BaseMoveSpeed(unit.value);
+      if (!base) return luaL_error(l, "movement component unavailable");
+      size_t n;
+      const auto* name = luaL_checklstring(l, 2, &n);
+      const std::string_view key{name, n};
+      if (key == "unit") return 1;
+      if (key == "base_speed") lua_pushnumber(l, *base);
+      else if (key == "speed")
+        lua_pushnumber(l, CallFn<float>("GetUnitMoveSpeed", reinterpret_cast<HUnit>(unit.value)));
+      else return luaL_error(l, "unknown movement member '%s'", name);
+      return 1;
+    }
+
+    static int HandleIndex(lua_State* l) {
+      const auto& h = jass::HandleAt(l, 1);
+      size_t n;
+      const auto* name = luaL_checklstring(l, 2, &n);
+      const std::string_view key{name, n};
+      struct Member {
+        std::string_view type, name;
+        lua_CFunction function;
+        bool method;
+      };
+      static constexpr Member members[] = {
+        {"handle", "kind", Kind, false},
+        {"handle", "is_a", IsA, true},
+        {"agent", "is_valid", IsValid, true},
+        {"player", "id", PlayerId, true},
+        {"player", "gold", PlayerGold, true},
+        {"player", "unit_count", PlayerUnits, true},
+        {"widget", "life", Life, false},
+        {"unit", "movement", Movement, false},
+      };
+      for (const auto& m : members) {
+        if (key != m.name || !jass::Accepts(m.type, h.type)) continue;
+        if (!m.method) return m.function(l);
+        lua_pushcfunction(l, m.function);
+        return 1;
+      }
+      return luaL_error(l, "unknown handle member '%s'", name);
     }
 
     static int SessionEvery(lua_State* l) {
@@ -424,13 +524,12 @@ namespace {
         lua_setfield(L, -2, timer ? "every" : "on_loaded");
       }
       lua_setglobal(L, "game");
-      luaL_newmetatable(L, "shw3.player");
-      lua_pushcfunction(L, PlayerId); lua_setfield(L, -2, "id");
-      lua_pushcfunction(L, PlayerGold); lua_setfield(L, -2, "gold");
-      lua_pushcfunction(L, PlayerUnits); lua_setfield(L, -2, "unit_count");
+      luaL_newmetatable(L, movementMeta);
+      lua_pushcfunction(L, MovementIndex);
+      lua_setfield(L, -2, "__index");
       lua_pop(L, 1);
       luaL_newmetatable(L, jass::handleMeta);
-      lua_pushcfunction(L, jass::Index);
+      lua_pushcfunction(L, HandleIndex);
       lua_setfield(L, -2, "__index");
       lua_pop(L, 1);
       luaL_newmetatable(L, jass::codeMeta);
