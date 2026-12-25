@@ -1,0 +1,5 @@
+id = "combat"
+version = "1.0.0"
+
+[modules]
+squad = "squad.lua"

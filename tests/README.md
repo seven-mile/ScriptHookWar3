@@ -120,5 +120,12 @@ msbuild ScriptHookWar3.sln /p:Configuration=Release /p:Platform=$arch "/p:ForceI
 用一次性玩家档案和空闲的 `Save\shw3-ia.w3z` 槽，同时安装上面的三份 Agent 用例、[Selection Inspector](../examples/selection)、[movement-stale](clients/movement-stale) 和 [movement-restore](clients/movement-restore)。用六客户端回归的普通地图启动。保存前确认没有同名存档，重复实验前将上次测试存档移出。
 
 - driver 与 observer 应完成。检查不同 VM 各自的 widget 继承、成员查询、焦点与移动视图表键。选中英雄时示例显示生命和速度。
-- 两个负例应各自停止。movement-stale 先验证死亡单位仍有效，移除后从原视图读取时报 `stale agent handle for movement`。agent-stale 的预期错误见上文。
+- 两个负例应各自停止。movement-stale 先验证死亡单位仍有效，移除后从原视图读取时报 `stale agent handle for component`。agent-stale 的预期错误见上文。
 - movement-restore 自动将基础速度设为 313 并存档，改为 251 后原地加载。检查 `movement session ended` 和 `movement restored`。新 VM 的 on_restore 重新查找单位，已保存的加载事件检查基础速度回滚和视图身份。看到成功标记后退出，避免其他用例重复执行。
+
+## 战斗组件
+
+1. 六端分别使用上述普通单机地图。复制 [combat 包](../examples/combat) 到空 mods，以 [combat.lua](clients/combat.lua) 替换该副本的 main.lua，另将 [combat-data.lua](clients/combat-data.lua) 放为 final.lua。保留清单与 lua/squad.lua。两份脚本直接使用示例的检查与晋升函数。
+2. 等待日志出现 `combat before`、`combat elite`、`combat impact 300` 和 `combat complete`，检查没有 Lua 错误。用例选中圣骑士，检查护甲类型、无敌开关、焦点身份和武器启用位，装备攻击爪后晋升，再卸下爪子。对第一槽追加骰子和伤害，改冷却和射程，核对第二槽及伤害上下界。
+3. 对零甲步兵发出一次攻击命令，每次命中时都要求相距 300，伤害与固定面板值一致。用游戏计时器核对连续命中间隔与 interval，容差 2 毫秒。至少记录三次命中。
+4. 手动试玩时直接安装未替换的示例包，选单位观察面板，输入 `-elite`，用 Tab 切换到其他子组检查作用范围。

@@ -59,27 +59,50 @@ end
 
 `move` 可以保存在闭包里。读取 `move.base_speed` 时取得该单位移动组件此刻的基础值，`move.speed` 则包含游戏计算的加成和限制。把任意一次读取结果赋给局部变量，得到的数字不会跟着变化。
 
-这些字段只读，在 on_create、on_restore、动作、逐帧和计时器等处理函数中访问。factory 可以取得玩家和检查类型，但不能读取实例字段。on_end 中只能检查类型，`is_valid()` 返回 false。
+生命和移动视图字段只读，在 on_create、on_restore、动作、逐帧和计时器等处理函数中访问。factory 可以取得玩家和检查类型，但不能读取实例字段。on_end 中只能检查类型，`is_valid()` 返回 false。
 
 跨帧访问时先用 `obj:is_valid()` 确认 Agent 仍有效，再取 `obj.movement`。没有可用的移动组件时得到 nil。读取一个已经失去组件或所属单位的旧视图会报错。组件和句柄都只在当前 Session 使用，读档后重新查找单位并取得视图。完整示例见 [Selection Inspector](../../examples/selection/main.lua)。
 
-## 改一个单位
+## 修改实例的战斗属性
 
-以下代码放在 on_create 中。选择一个适合测试的坐标。读取结果是快照，修改表本身不会写回。
+在单机游戏的动作或计时器中，给 Tab 高亮小队增加攻击和护甲。完整的 [Combat Inspector 与精英部队](../../examples/combat) 只处理自己还活着且有启用武器的单位。输入 `-elite` 晋升一次，重复输入会叠加。不要在多人同步逻辑里根据本地选集修改世界。
 
 ```lua
-local J = jass.call
-local id = string.unpack(">I4", "hfoo")
-local unit = assert(J("CreateUnit", J("Player", 0), id, 0, 0, 0))
-local weapon = war3.weapon1(unit)
-if weapon then
-    war3.set_weapon1_base_damage(unit, weapon.base_damage + 5)
-    war3.set_weapon1_cooldown(unit, 1.75)
-    game.log(tostring(war3.weapon1(unit).base_damage))
+for _, u in ipairs(selection.subgroup()) do
+    local a = u.attack
+    if a and (a.weapons[1].enabled or a.weapons[2].enabled) then
+        a:add_base_damage(10)
+        a:add_bonus_damage(5)
+        a:add_speed(0.25)
+        u.defense:add_armor(3)
+    end
 end
 ```
 
-基础伤害接受 0 到 1000000 的整数，冷却接受 0.1 到 3600 秒。读取还返回 dice 和 sides。额外字段见[能力矩阵](clients.md)。面板数字还可能受英雄属性和修正影响。修改一个实例不会改变以后生产的单位。
+攻击组件可能为空。存在时 `a.weapons` 固定有两个槽，包括未启用的槽。用 `w.enabled` 检查武器标志。组件上的整数增量作用于两槽，在单个武器上调用则只修改该槽。攻速倍率由两槽共享，`0.25` 表示加 25 个百分点。
+
+```lua
+local u = selection.focus()
+if not u or u.kind ~= "unit" or not u.attack then return end
+local w = u.attack.weapons[1]
+local before = w.base_damage
+w:add_base_damage(5)
+w.cooldown = 1.75
+w.range = 350
+assert(w.base_damage == before + 5)
+game.log(string.format("%d–%d  %.2fs", w.min_damage, w.max_damage, w.interval))
+```
+
+### 读数和写入
+
+- `base_damage` 是当前实例的基础通道，可能已包含英雄主属性。`bonus_damage` 是装备、技能等贡献的额外通道。两者都只读。用增量参与游戏记账，例如攻击爪加 15，脚本再加 7，卸下爪子后仍有脚本的 7。
+- `base_min`、`base_max` 计入骰子。`min_damage`、`max_damage` 还计入额外通道。伤害结算另受目标护甲等因素影响。读取 `defense.armor` 得到当前护甲合计。`invulnerable` 查询当前无敌标志。
+- `cooldown` 与 `range` 可赋值。射程不改变索敌半径，间隔修改也不承诺重排已排定的攻击。`interval` 使用游戏为该武器计算的受限倍率。实际命中时间还受转向、移动、动画和弹道影响。
+- 增量即时执行，不创建自动撤销的效果。想移除一笔贡献，需要记录并提交相反增量。跨变身、移除或读档不要假定原来的贡献仍在。实例修改不改变未来训练单位的物编定义。
+
+### 迁移主武器脚本
+
+旧的 `war3.weapon1(u)` 快照改为 `u.attack.weapons[1]` 实时视图。要跨操作保留旧读数，请先取出数字。旧冷却写入改为 `w.cooldown = seconds`。要把当前基础通道调整到目标值，可用 `w:add_base_damage(target - w.base_damage)`，之后游戏仍会继续叠加其他来源。完整字段和参数范围见[运行时参考](../api/lua-runtime.md#attack--攻击)。
 
 ## 从游戏回到 Lua
 

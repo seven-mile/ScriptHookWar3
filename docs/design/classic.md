@@ -24,7 +24,7 @@
 
 **JASS 字符串。** 参数需要原生字符串视图。返回值是 VM 字符串索引。框架在转换窗口内记录实际接收字符串的 VM，再按该 VM 的池布局取文本。固定第一个 VM 会在存在多个脚本环境时失效。首次更新的 I2S 探针检查这条路径。
 
-**武器实例。** 旧版通过受校验的单位解析和攻击组件访问。1.29 和 1.31 走 Blz native，适配器统一武器序号。调用者应容忍附加修正字段缺失。见 [weapon.h](../../src/engine/classic/weapon.h)。
+**战斗组件。** 六端复用 Agent 解析与[同一组操作](../../src/engine/classic/combat.h)。见下文的布局和验证入口。
 
 **地图源。** [map_host.cpp](../../src/engine/classic/objects/map_host.cpp) 将三类原生 SLK/TXT 接口收敛成 Source 后端。1.31 的共享 TXT 数据库有自己的所有权操作。不能把借用的全局表当作独立临时表析构。地图层清理入口也可能早于下一次脚本重置。
 
@@ -82,6 +82,15 @@ GetNativeFuncNode 调用游戏自己的名称查询。1.24e 的 0x44d8b0 和 1.2
 
 [HandleIndex](../../src/lua/lua_mods.cpp) 按成员名和 JASS 参数兼容规则分派。所有句柄共用一个元表。类型查询只读 Lua 已保存的标签，访问游戏前再检查代次。玩家方法在调用时检查接收者，即使脚本先取出方法再传入其他对象也一样。World 字段需有当前 ModState，因而在 factory 和 on_end 中不可用。
 
-每个 unit 为移动视图预留一个 Lua uservalue。首次访问按需创建视图，其 uservalue 反向引用 unit。两个对象可作为一组被 Lua 回收，唯一的 Session 身份缓存使用弱值。视图既没有独立 Agent 身份，也不保存组件地址。持有视图可以保留 Lua 句柄，不能阻止游戏删除单位。
+每个 unit 为[组件缓存](../../src/lua/components.h)预留一个 Lua uservalue。首次访问按逻辑槽创建视图，其 uservalue 反向引用 unit。这组对象可一起被 Lua 回收，唯一的 Session 身份缓存使用弱值。视图既没有独立 Agent 身份，也不保存组件地址。持有视图可以保留 Lua 句柄，不能阻止游戏删除单位。
 
 [MovementLayout](../../src/engine/classic/build.h) 在 [builds.inc](../../src/engine/classic/builds.inc) 中按客户端填写。沿 GetUnitMoveSpeed 的单位分支定位移动组件引用，沿 SetUnitMoveSpeed 的原生写入核对基础值。用 CAbilityMove 主虚表与所属单位反向引用交叉检查。[读取操作](../../src/engine/classic/movement.h) 在字段访问时重新借用，组件为空或校验失败均不读取其基础值。有效速度直接查询 GetUnitMoveSpeed。移植时运行 [双 VM 及读档用例](../../tests/README.md)，验证移动单位有视图，避免错误布局被误判成普遍缺少组件。
+
+#### 战斗布局和操作
+
+`CombatLayout` 集中声明 CUnit 的攻击指针、攻击虚表、护甲和防御类型偏移，以及六个原生入口与一个校验调用点。三组 `WeaponLayout` 分别对应 1.20–1.27、1.29–1.31 x86 和 1.31 x64。移植时按以下路径交叉检查。
+
+1. 由 CAbilityAttack 的序列化定位两槽数组。骰数、面数、基础值和额外值的元素步长为 4。冷却和射程的 FloatMini 步长为两倍指针宽度。各版本 FloatMini 首虚槽的赋值均只复制一个浮点值，适配器只写这两个字段。用不同的 ua1c、ua2c、ua1r、ua2r 确认顺序。
+2. 对同一父类分别给出 0、1、2、3 四种 weapsOn。攻击对象标志位 19 和 20 对应两把武器。用八种 defType 核对防御枚举。单位标志位 3 用 SetUnitInvulnerable 开关和圣盾术分别验证。
+3. 找到按掩码更新两个整数槽并通知所属单位的三组操作。用科技、主属性和装备分别定位骰数、基础和额外伤害。护甲沿敏捷和指环的共同增量入口，攻速沿手套和嗜血的共同入口。由攻速操作内第一次直接调用定位倍率查询，启动时校验调用目标。用具体槽和计入附加通道的参数计算间隔。
+4. 运行[战斗回归](../../tests/README.md#战斗组件)，核对两槽隔离、真实伤害、射程和攻击时间。普通组件操作不安装 Hook。

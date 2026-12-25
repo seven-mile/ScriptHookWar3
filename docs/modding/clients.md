@@ -2,14 +2,14 @@
 
 范围为普通单机 JASS 地图、有匹配的插件宿主、使用同一套包进行新局和原地读档。以下六个目标共用一个 Lua 编程模型。
 
-| 客户端 | ASI | 已测地图 | 资源入口 | 主武器 |
+| 客户端 | ASI | 已测地图 | 资源入口 | 攻击与防御 |
 |---|---|---|---|---|
 | 1.20e | x86 | Booty Bay | Storm.dll | 组件 |
 | 1.24e | x86 | Booty Bay | Storm.dll | 组件 |
 | 1.27a | x86 | Booty Bay | Storm.dll | 组件 |
-| 1.29.2 | x86 | Plunder Isle LV | EXE 内归档读取 | Blz |
-| 1.31.1 | x86 | Plunder Isle LV | CASC 文件读取 | Blz |
-| 1.31.1 | x64 | Plunder Isle LV | CASC 文件读取 | Blz |
+| 1.29.2 | x86 | Plunder Isle LV | EXE 内归档读取 | 组件 |
+| 1.31.1 | x86 | Plunder Isle LV | CASC 文件读取 | 组件 |
+| 1.31.1 | x64 | Plunder Isle LV | CASC 文件读取 | 组件 |
 
 ## 六版共同提供
 
@@ -19,7 +19,7 @@
 - 每包独立 Lua Session、具名动作、早期读档事件、整数状态回滚、模拟时间计时器。
 - `jass.signature`、`jass.call`、`jass.code`。可用 native 取决于客户端。
 - [本地选择](selection.md) 的地面物品、单位焦点、选集和 Tab 子组快照。
-- 主武器基础伤害、骰子、冷却读取，基础伤害与冷却的实例写入。仅前三版额外提供 bonus_damage 和 attack_speed_multiplier，使用前检查是否为 nil。
+- [实例战斗组件](native.md#修改实例的战斗属性)支持两把武器的面板、冷却与射程，原生伤害、骰数、攻速及护甲增量，护甲类型与无敌标志。
 
 [动态物编存读档](objects.md#存读档实验性)为实验能力。请保留独立备份。
 
