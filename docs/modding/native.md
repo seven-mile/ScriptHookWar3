@@ -38,6 +38,31 @@ end
 
 War3 会复用句柄数值。对 JASS Agent（包括 timer、group 和 trigger），框架在调用前重新核对原生身份。删除后解析失败或句柄已指向新对象时，传入旧引用会报 `stale agent handle`。单位死亡不等同于移除。普通 Lua 表仍会保留旧键，记得清理不用的条目。枚举、texttag 等非 Agent 句柄按类型与数值区分，不提供代次保护。不要保存句柄或把 GetHandleId 当作持久身份，读档后重新查询。
 
+## 从句柄读取实例
+
+取得句柄后就能访问对应类型的成员。用 `kind` 判断具体类型，用 `is_a` 判断能否作为某个类型使用。例如单位、地面物品和可破坏物都有 `widget.life`。未知成员会报错，请先判断类型。
+
+```lua
+-- 放在 Session 计时器或动作中
+local obj = selection.focus()
+if not obj or not obj:is_valid() then return end
+if obj:is_a("widget") then game.log(tostring(obj.life)) end
+if obj.kind ~= "unit" then return end
+
+local move = obj.movement
+if move then
+    assert(rawequal(move.unit, obj))
+    assert(rawequal(move, obj.movement))
+    game.log(string.format("基础 %.0f，当前 %.0f", move.base_speed, move.speed))
+end
+```
+
+`move` 可以保存在闭包里。读取 `move.base_speed` 时取得该单位移动组件此刻的基础值，`move.speed` 则包含游戏计算的加成和限制。把任意一次读取结果赋给局部变量，得到的数字不会跟着变化。
+
+这些字段只读，在 on_create、on_restore、动作、逐帧和计时器等处理函数中访问。factory 可以取得玩家和检查类型，但不能读取实例字段。on_end 中只能检查类型，`is_valid()` 返回 false。
+
+跨帧访问时先用 `obj:is_valid()` 确认 Agent 仍有效，再取 `obj.movement`。没有可用的移动组件时得到 nil。读取一个已经失去组件或所属单位的旧视图会报错。组件和句柄都只在当前 Session 使用，读档后重新查找单位并取得视图。完整示例见 [Selection Inspector](../../examples/selection/main.lua)。
+
 ## 改一个单位
 
 以下代码放在 on_create 中。选择一个适合测试的坐标。读取结果是快照，修改表本身不会写回。

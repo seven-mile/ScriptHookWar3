@@ -3,6 +3,10 @@ return function(ctx)
     local p = assert(J("GetLocalPlayer"))
     assert(rawequal(ctx.game.player(p:id()), p))
     assert(J("ConvertPlayerColor", 0) ~= J("ConvertAttackType", 0))
+    assert(p:is_valid() and p:is_a("agent") and not p:is_a("widget"))
+    local color = J("ConvertPlayerColor", 0)
+    assert(color:is_a("handle") and not color:is_a("agent"))
+    local movement
     local step, keys, ids = 0, {}, {}
     local hero, unit, item, tree
     local function fresh(obj)
@@ -30,6 +34,11 @@ return function(ctx)
             unit = fresh(J("CreateUnit", J("Player", 1), 0x68666f6f, 300, -600, 0))
             item = fresh(J("CreateItem", 0x72617436, -300, -600))
             tree = fresh(J("CreateDestructable", 0x4c546c74, 0, -900, 0, 1, 0))
+            movement = assert(hero.movement)
+            assert(rawequal(movement.unit, hero) and movement.speed == J("GetUnitMoveSpeed", hero))
+            keys[movement] = true
+            J("SetUnitMoveSpeed", hero, 312)
+            assert(movement.base_speed == 312 and movement.speed == 312)
             J("ClearSelection")
             J("SelectUnit", hero, true)
             local g = fresh(J("CreateGroup"))
@@ -49,6 +58,8 @@ return function(ctx)
         elseif step == 11 then
             local s = selection.snapshot()
             assert(rawequal(s.focus, hero) and keys[selection.focus()])
+            assert(keys[s.focus.movement] and rawequal(s.focus.movement, movement))
+            assert(movement.base_speed == 312)
             assert(rawequal(s.units[1], s.subgroups[s.active][1]))
             assert(J("IssueTargetOrder", hero, "smart", item))
         elseif step == 15 then

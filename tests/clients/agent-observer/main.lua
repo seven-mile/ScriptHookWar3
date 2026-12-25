@@ -13,6 +13,9 @@ return function(ctx)
             J("TriggerAddAction", trigger, jass.code(function()
                 local w = J("GetOrderTarget")
                 if not w then return end
+                assert(w:is_a("widget") and w:is_a("agent") and w:is_valid())
+                assert(w.life == J("GetWidgetLife", w))
+                local move = w.kind == "unit" and assert(w.movement)
                 local keys = {[w] = true}
                 local u = J("GetOrderTargetUnit")
                 local item = J("GetOrderTargetItem")
@@ -21,6 +24,7 @@ return function(ctx)
                 local kind = u and "unit" or item and "item" or "destructable"
                 game.log("broad " .. w.kind .. " typed " .. kind)
                 assert(w.kind == kind and keys[typed] and rawequal(w, typed))
+                if move then assert(rawequal(move, u.movement) and rawequal(move.unit, u)) end
                 done[kind] = true
             end))
         elseif step == 30 then

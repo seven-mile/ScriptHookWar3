@@ -77,3 +77,11 @@
 widget 的三种具体类型由原生检查使用的虚表槽 7 区分。六端实测单位、物品、可破坏物的类标识分别是 `+w3u`、`item`、`+w3d`。这是类标识，和物编 rawcode 分开。仅宽返回类型 widget 需调用此槽，未知类保持 widget。其他类型沿用 JASS 签名，不尝试还原所有 C++ 派生类。用两份独立 Mod 验证宽类型先到的情况，避免创建对象时留下的缓存掩盖错误。
 
 GetNativeFuncNode 调用游戏自己的名称查询。1.24e 的 0x44d8b0 和 1.27a 的 0x7e5760 按名称哈希选桶，再沿冲突链比较。Agent 绑定校验放在 VM 初始化，每次核对代次无需再查 native 名称。
+
+#### Lua 实例与移动视图
+
+[HandleIndex](../../src/lua/lua_mods.cpp) 按成员名和 JASS 参数兼容规则分派。所有句柄共用一个元表。类型查询只读 Lua 已保存的标签，访问游戏前再检查代次。玩家方法在调用时检查接收者，即使脚本先取出方法再传入其他对象也一样。World 字段需有当前 ModState，因而在 factory 和 on_end 中不可用。
+
+每个 unit 为移动视图预留一个 Lua uservalue。首次访问按需创建视图，其 uservalue 反向引用 unit。两个对象可作为一组被 Lua 回收，唯一的 Session 身份缓存使用弱值。视图既没有独立 Agent 身份，也不保存组件地址。持有视图可以保留 Lua 句柄，不能阻止游戏删除单位。
+
+[MovementLayout](../../src/engine/classic/build.h) 在 [builds.inc](../../src/engine/classic/builds.inc) 中按客户端填写。沿 GetUnitMoveSpeed 的单位分支定位移动组件引用，沿 SetUnitMoveSpeed 的原生写入核对基础值。用 CAbilityMove 主虚表与所属单位反向引用交叉检查。[读取操作](../../src/engine/classic/movement.h) 在字段访问时重新借用，组件为空或校验失败均不读取其基础值。有效速度直接查询 GetUnitMoveSpeed。移植时运行 [双 VM 及读档用例](../../tests/README.md)，验证移动单位有视图，避免错误布局被误判成普遍缺少组件。

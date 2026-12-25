@@ -20,6 +20,7 @@ return function(ctx)
                 if g then
                     game.log(id and ("group to timer " .. id) or "deleted group")
                     assert(g ~= timer and g.kind == "group" and timer.kind == "timer")
+                    assert(not g:is_valid() and timer:is_valid())
                     J("FirstOfGroup", g)
                     error("stale group accepted")
                 end
