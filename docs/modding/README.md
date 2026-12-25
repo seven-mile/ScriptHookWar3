@@ -54,6 +54,6 @@ assert(knight.hp == 2 * hp + 1)
 
 把 [examples/packages](../../examples/packages) 下的三个子目录分别放到 mods 里，保持每份 mod.toml 位于 mods 的下一级。重新启动游戏。人族兵营训练列表会增加两个类型。默认守卫为 1400 HP，老兵为 1600 HP。请在标准单机地图使用，示例假定 hZ71 和 hZ72 空闲。地图已有科技限制、命令卡位置、碰撞等规则仍然有效。
 
-想在对局中创建新兵种，试试[融合示例](../../examples/fusion)。
+想查看和移动选中的单位或地面物品，试试[选择示例](../../examples/selection)。想在对局中创建新兵种，试试[融合示例](../../examples/fusion)。
 
 接下来按顺序阅读 [包与依赖](packages.md)、[物编对象](objects.md)、[Session 与存档](session.md)。再看 [本地选择与 Tab 焦点](selection.md) 和 [JASS 与实例 API](native.md)。固定接口的签名和说明见 [API 参考](../api/README.md)。底层实现的约束另见[设计手册](../design/README.md)。

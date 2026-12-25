@@ -20,13 +20,13 @@
 
 ## jass — 原始 JASS native 调用
 
-按签名动态转发任意 JASS native，可用 native 取决于客户端版本。详见[JASS 与实例 API](../modding/native.md)。
+按签名动态转发任意 JASS native，可用 native 取决于客户端版本。只读 `h.kind` 提供类型标签，widget 可识别具体类型。同一 Agent 可跨接口用作表键。详见[JASS 与实例 API](../modding/native.md)。
 
 | 名称 | 签名 | 说明 | C++ 实现 |
 | --- | --- | --- | --- |
 | `call` | `jass.call(name: string, ...) -> any` | 按 native 当前签名检查参数并转发调用，返回值类型随签名而定。 | `Raw<jass::Call>` |
 | `signature` | `jass.signature(name: string) -> string?` | 查询某个 native 在当前客户端的签名字符串，不存在时返回 nil。 | `Raw<jass::Signature>` |
-| `code` | `jass.code(action: string|function) -> code` | 把具名 action 或匿名函数包装成可传给 native 的 code 句柄；匿名版本只在当前 Session 有效。 | `RawCode` |
+| `code` | `jass.code(action: string\|function) -> code` | 把具名 action 或匿名函数包装成可传给 native 的 code 句柄；匿名版本只在当前 Session 有效。 | `RawCode` |
 
 ## selection — 本地玩家选择
 
@@ -34,12 +34,10 @@
 
 | 名称 | 签名 | 说明 | C++ 实现 |
 | --- | --- | --- | --- |
-| `primary` | `selection.primary() -> unit?` | 当前高亮子组的代表单位；空选或焦点不在当前选集内时为 nil。 | `Raw<Primary>` |
+| `focus` | `selection.focus() -> unit \| item \| nil` | 当前高亮子组的代表单位或选中的地面物品。没有有效焦点时返回 nil。 | `Raw<Focus>` |
 | `subgroup` | `selection.subgroup() -> unit[]` | 当前高亮子组的成员数组，没有高亮子组时为空表。 | `Raw<Subgroup>` |
-| `subgroups` | `selection.subgroups() -> unit[][], integer?` | 按原生顺序排列的全部子组，以及当前子组的一基下标；没有当前组时下标为 nil。 | `Raw<Subgroups>` |
+| `snapshot` | `selection.snapshot() -> SelectionSnapshot` | 一次取得 focus、units、subgroups 及 active（当前子组的一基下标，无高亮组时为 nil）。 | `Raw<Snapshot>` |
 | `units` | `selection.units() -> unit[]` | 此刻全部选中单位的数组，空选返回空表；元素顺序不能用来判断焦点。 | `Raw<SelectedUnits>` |
-| `count` | `selection.count() -> integer` | 选中的单位数，包含其他子组。 | `Raw<SelectionCount>` |
-| `contains` | `selection.contains(unit: unit) -> boolean` | 查询传入的 JASS unit 句柄是否在当前选集中。 | `Raw<SelectionContains>` |
 
 ## war3 — 主武器实例读写
 
@@ -53,7 +51,7 @@
 
 ## player — 玩家引用方法
 
-由 `ctx.game.player(id)` 返回的玩家句柄上可调用的方法。
+由 `ctx.game.player(id)` 或 JASS 返回的 player 共享这些方法。
 
 | 名称 | 签名 | 说明 | C++ 实现 |
 | --- | --- | --- | --- |

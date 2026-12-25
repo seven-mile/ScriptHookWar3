@@ -10,6 +10,8 @@
 | --- | --- | --- |
 | image、timestamp、imageSize、update、clockSetter、reset | [inspect-port](../../tools/inspect-port.py) 查看映像与类型，[abi-evidence](../../tools/abi-evidence.py) 查看 frame，[abi-graphs](../../tools/abi-graphs.py) 对照时钟写入 | 核对调用点目标和函数前缀，验证连续开局、退出和读档 |
 | getInstance、lookupNative、jass、vmCount、vmCode、internCode、resolveCode | abi-evidence 的基础候选和 abi-graphs 的 VM 写入、双向字典证据 | 核对字符串池索引、脚本上下文及 code 存读两端。区分内联和独立入口 |
+| agents | 从 SaveAgentHandle 的第二次对象解析向下找。没有该 native 时看 GetWidgetLife 的类型检查之前。核对[版本差异、槽位和代次](classic.md#句柄身份) | helperCall 和 call 是相对调用方起点的位移。castCall 仅用于内联变体。验证槽 7 类标识、宽类型先返回、跨类型复用和失效拒绝 |
+| selection | 从 FirstOfGroup 核对反向句柄转换和旧版管理器。玩家解析复用 agents | 验证 Tab 焦点、平铺顺序和地面物品点击 |
 | objects、source | abi-graphs 的 source.* 和 SLK 所有者析构。共享 TXT 另看 [abi-runtime](../../tools/abi-runtime.py) 调用的 [abi-txt](../../tools/abi-txt.py) | 用调用者确认参数、返回值与释放责任。复制构造和内联 retain 分别记录。核对地图规则层、已有自定义物编和资源读取 |
 | view | 从各家族文件加载、Reader 绑定和 Metadata 使用处交叉确认 | 同一 World 对比原生根、替换根和还原根，验证两次换源之间延迟重建仍读到当前值 |
 | definitions | Win32 的 unitTypes.table、unitTypes.hash 可作为单位表线索。其余从原生构造、查询和析构配对 | 核对池链表、析构槽和五张 SLK 的绑定顺序。用独立客户端测试，禁止将单位表候选直接套到技能表 |

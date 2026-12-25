@@ -25,7 +25,7 @@
     },
     "jass": {
       "title": "jass — 原始 JASS native 调用",
-      "summary": "按签名动态转发任意 JASS native，可用 native 取决于客户端版本。详见[JASS 与实例 API](../modding/native.md)。",
+      "summary": "按签名动态转发任意 JASS native，可用 native 取决于客户端版本。只读 `h.kind` 提供类型标签，widget 可识别具体类型。同一 Agent 可跨接口用作表键。详见[JASS 与实例 API](../modding/native.md)。",
       "entries": {
         "call": {
           "signature": "jass.call(name: string, ...) -> any",
@@ -45,29 +45,21 @@
       "title": "selection — 本地玩家选择",
       "summary": "只读查询本地 UI 的选集与 Tab 高亮子组，不创建 JASS group，也不能预测命令接收者。详见[本地选择与 Tab 焦点](../modding/selection.md)。",
       "entries": {
-        "primary": {
-          "signature": "selection.primary() -> unit?",
-          "summary": "当前高亮子组的代表单位；空选或焦点不在当前选集内时为 nil。"
+        "focus": {
+          "signature": "selection.focus() -> unit | item | nil",
+          "summary": "当前高亮子组的代表单位或选中的地面物品。没有有效焦点时返回 nil。"
         },
         "subgroup": {
           "signature": "selection.subgroup() -> unit[]",
           "summary": "当前高亮子组的成员数组，没有高亮子组时为空表。"
         },
-        "subgroups": {
-          "signature": "selection.subgroups() -> unit[][], integer?",
-          "summary": "按原生顺序排列的全部子组，以及当前子组的一基下标；没有当前组时下标为 nil。"
+        "snapshot": {
+          "signature": "selection.snapshot() -> SelectionSnapshot",
+          "summary": "一次取得 focus、units、subgroups 及 active（当前子组的一基下标，无高亮组时为 nil）。"
         },
         "units": {
           "signature": "selection.units() -> unit[]",
           "summary": "此刻全部选中单位的数组，空选返回空表；元素顺序不能用来判断焦点。"
-        },
-        "count": {
-          "signature": "selection.count() -> integer",
-          "summary": "选中的单位数，包含其他子组。"
-        },
-        "contains": {
-          "signature": "selection.contains(unit: unit) -> boolean",
-          "summary": "查询传入的 JASS unit 句柄是否在当前选集中。"
         }
       }
     },
@@ -91,7 +83,7 @@
     },
     "player": {
       "title": "player — 玩家引用方法",
-      "summary": "由 `ctx.game.player(id)` 返回的玩家句柄上可调用的方法。",
+      "summary": "由 `ctx.game.player(id)` 或 JASS 返回的 player 共享这些方法。",
       "entries": {
         "id": {
           "signature": "player:id() -> integer",

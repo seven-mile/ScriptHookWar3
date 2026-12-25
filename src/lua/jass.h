@@ -1,6 +1,7 @@
 #pragma once
 #include "engine/classic/jass/call.h"
 #include "engine/classic/jass/vm.h"
+#include "engine/classic/jass/agent.h"
 #include <lua.hpp>
 #include <cfloat>
 #include <cmath>
@@ -14,30 +15,111 @@ namespace jass {
 
   struct Handle {
     size_t value;
+    std::optional<uint64_t> identity;
     std::string_view type;
   };
 
-  inline void PushHandle(lua_State* L, size_t value, std::string_view type) {
-    auto* h = static_cast<Handle*>(lua_newuserdatauv(L, sizeof(Handle) + type.size(), 0));
-    char* tag = reinterpret_cast<char*>(h + 1);
-    std::memcpy(tag, type.data(), type.size());
-    new (h) Handle{value, {tag, type.size()}};
-    luaL_setmetatable(L, handleMeta);
-  }
+  inline constexpr char handles[] = "shw3.handles";
 
-  inline int Equal(lua_State* L) {
-    auto* a = static_cast<Handle*>(luaL_testudata(L, 1, handleMeta));
-    auto* b = static_cast<Handle*>(luaL_testudata(L, 2, handleMeta));
-    lua_pushboolean(L, a && b && a->value == b->value && a->type == b->type);
-    return 1;
+  // JASS assignability is separate from the native storage class. Only
+  // types known to use the agent table may reach its integer indexer.
+  inline std::string_view Parent(std::string_view type) {
+    if (type == "unit" || type == "item" || type == "destructable") return "widget";
+    if (type == "conditionfunc" || type == "filterfunc") return "boolexpr";
+    if (type == "buff") return "ability";
+    if (type == "gameevent" || type == "playerevent" || type == "playerunitevent" ||
+        type == "unitevent" || type == "limitop" || type == "widgetevent" ||
+        type == "dialogevent") return "eventid";
+    if (type == "igamestate" || type == "fgamestate") return "gamestate";
+    constexpr std::string_view agents[] = {
+      "event", "player", "widget", "ability", "force", "group", "trigger",
+      "triggercondition", "timer", "location", "region", "rect", "boolexpr",
+      "sound", "effect", "fogmodifier", "dialog", "button", "quest", "questitem",
+      "defeatcondition", "timerdialog", "leaderboard", "multiboard", "multiboarditem",
+      "trackable", "gamecache", "hashtable"
+    };
+    for (auto kind : agents)
+      if (kind == type) return "agent";
+    return {};
   }
 
   inline bool Accepts(std::string_view want, std::string_view got) {
-    if (want == got || want == "handle") return true;
-    if (want == "gamestate") return got == "igamestate" || got == "fgamestate";
-    if (want == "widget") return got == "unit" || got == "item" || got == "destructable";
-    if (want == "boolexpr") return got == "filterfunc" || got == "conditionfunc";
+    if (want == "handle") return true;
+    for (; !got.empty(); got = Parent(got))
+      if (got == want) return true;
     return false;
+  }
+
+  // All agents share one weak-value cache per VM. Ordinary values such
+  // as playercolor and attacktype keep independent numeric namespaces.
+  inline void PushHandle(lua_State* L, size_t value, std::string_view type) {
+    auto domain = type;
+    lua_Integer key = value;
+    std::optional<uint64_t> identity;
+    if (Accepts("agent", type)) {
+      auto agent = classic::ResolveAgent(value, type);
+      if (!agent) {
+        lua_pushnil(L);
+        return;
+      }
+      domain = "agent";
+      identity = agent->identity;
+      key = std::bit_cast<lua_Integer>(*identity);
+      type = agent->kind;
+    }
+    lua_getfield(L, LUA_REGISTRYINDEX, handles);
+    lua_pushlstring(L, domain.data(), domain.size());
+    if (lua_rawget(L, -2) == LUA_TNIL) {
+      lua_pop(L, 1);
+      lua_newtable(L);
+      lua_newtable(L);
+      lua_pushliteral(L, "v");
+      lua_setfield(L, -2, "__mode");
+      lua_setmetatable(L, -2);
+      lua_pushlstring(L, domain.data(), domain.size());
+      lua_pushvalue(L, -2);
+      lua_rawset(L, -4);
+    }
+    lua_remove(L, -2);
+    lua_rawgeti(L, -1, key);
+    auto* old = static_cast<Handle*>(lua_touserdata(L, -1));
+    if (!old) {
+      lua_pop(L, 1);
+      auto* h = static_cast<Handle*>(lua_newuserdatauv(L, sizeof(Handle) + type.size(), 0));
+      char* name = reinterpret_cast<char*>(h + 1);
+      std::memcpy(name, type.data(), type.size());
+      new (h) Handle{value, identity, {name, type.size()}};
+      luaL_setmetatable(L, handleMeta);
+      lua_pushvalue(L, -1);
+      lua_rawseti(L, -3, key);
+    } else if (identity) {
+      old->value = value;
+    }
+    lua_remove(L, -2);
+  }
+
+  inline Handle& CheckHandle(lua_State* L, int i) {
+    auto* h = static_cast<Handle*>(luaL_checkudata(L, i, handleMeta));
+    if (h->identity) {
+      const auto current = classic::ResolveAgent(h->value, h->type);
+      if (!current || current->identity != *h->identity)
+        luaL_argerror(L, i, "stale agent handle");
+    }
+    return *h;
+  }
+
+  inline int Index(lua_State* L) {
+    auto* h = static_cast<Handle*>(luaL_checkudata(L, 1, handleMeta));
+    if (lua_type(L, 2) == LUA_TSTRING && std::string_view(lua_tostring(L, 2)) == "kind") {
+      lua_pushlstring(L, h->type.data(), h->type.size());
+    } else if (h->type == "player") {
+      luaL_getmetatable(L, "shw3.player");
+      lua_pushvalue(L, 2);
+      lua_rawget(L, -2);
+    } else {
+      lua_pushnil(L);
+    }
+    return 1;
   }
 
   // Some handle subtypes encode an enumeration directly (red is zero).
@@ -116,9 +198,9 @@ namespace jass {
     }
     case 'H': {
       if (kind == LUA_TNIL) return 0;
-      auto* h = static_cast<Handle*>(luaL_checkudata(L, i, handleMeta));
-      if (!Accepts(t.tag, h->type)) return luaL_argerror(L, i, "incompatible handle type");
-      return h->value;
+      const auto& h = CheckHandle(L, i);
+      if (!Accepts(t.tag, h.type)) return luaL_argerror(L, i, "incompatible handle type");
+      return h.value;
     }
     case 'C':
       if (kind == LUA_TNIL) return 0;

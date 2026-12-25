@@ -34,14 +34,11 @@ namespace {
     };
     std::deque<Completion> completions;
 
-    struct PlayerRef { HObject handle{}; };
-
     explicit Vm(std::string name) : id(std::move(name)) {}
     ~Vm() { if (L) lua_close(L); }
 
     void Log(const char* message) const {
       SessionTrace(message);
-      OutputDebugStringA(std::format("Lua [{}] {}\n", id, message).c_str());
     }
     static Vm& Self(lua_State* l) { return **static_cast<Vm**>(lua_getextraspace(l)); }
 
@@ -102,27 +99,26 @@ namespace {
       if (id < 0 || id > 15) return luaL_error(l, "player id outside 0..15");
       auto player = CallFn<HObject>("Player", static_cast<int>(id));
       if (!player) return luaL_error(l, "Player returned a null handle");
-      auto* out = static_cast<PlayerRef*>(lua_newuserdatauv(l, sizeof(PlayerRef), 0));
-      out->handle = player;
-      luaL_getmetatable(l, "shw3.player");
-      lua_setmetatable(l, -2);
+      jass::PushHandle(l, reinterpret_cast<size_t>(player), "player");
       return 1;
     }
 
-    static PlayerRef& CheckPlayer(lua_State* l) {
+    static HPlayer CheckPlayer(lua_State* l) {
       if (Self(l).ending) luaL_error(l, "world has ended");
-      return *static_cast<PlayerRef*>(luaL_checkudata(l, 1, "shw3.player"));
+      const auto& h = jass::CheckHandle(l, 1);
+      if (h.type != "player") luaL_argerror(l, 1, "player expected");
+      return reinterpret_cast<HPlayer>(h.value);
     }
     static int PlayerId(lua_State* l) {
-      lua_pushinteger(l, CallFn<int>("GetPlayerId", CheckPlayer(l).handle));
+      lua_pushinteger(l, CallFn<int>("GetPlayerId", CheckPlayer(l)));
       return 1;
     }
     static int PlayerGold(lua_State* l) {
-      lua_pushinteger(l, CallFn<int>("GetPlayerState", CheckPlayer(l).handle, 1));
+      lua_pushinteger(l, CallFn<int>("GetPlayerState", CheckPlayer(l), 1));
       return 1;
     }
     static int PlayerUnits(lua_State* l) {
-      lua_pushinteger(l, CallFn<int>("GetPlayerUnitCount", CheckPlayer(l).handle, true));
+      lua_pushinteger(l, CallFn<int>("GetPlayerUnitCount", CheckPlayer(l), true));
       return 1;
     }
 
@@ -151,68 +147,62 @@ namespace {
       return selected;
     }
 
-    static int SelectionCount(lua_State* l) {
-      lua_pushinteger(l, Selection(l, classic::SelectionQuery::Count).count);
-      return 1;
-    }
-
-    static int SelectionContains(lua_State* l) {
-      const auto u = Unit(l);
-      const auto selected = Selection(l, classic::SelectionQuery::Units);
-      for (unsigned i = 0; i < selected.count; ++i) {
-        if (selected.units[i] == u) {
-          lua_pushboolean(l, true);
-          return 1;
-        }
-      }
-      lua_pushboolean(l, false);
-      return 1;
-    }
-
-    static int Primary(lua_State* l) {
-      const auto selected = Selection(l, classic::SelectionQuery::Primary);
-      if (selected.primary) jass::PushHandle(l, reinterpret_cast<size_t>(selected.primary), "unit");
+    static void PushFocus(lua_State* l, const classic::Selection& s) {
+      if (s.primary) jass::PushHandle(l, reinterpret_cast<size_t>(s.primary), "unit");
+      else if (s.item) jass::PushHandle(l, reinterpret_cast<size_t>(s.item), "item");
       else lua_pushnil(l);
+    }
+
+    static int Focus(lua_State* l) {
+      PushFocus(l, Selection(l, classic::SelectionQuery::Focus));
       return 1;
     }
 
-    static int SelectedUnits(lua_State* l) {
-      const auto selected = Selection(l, classic::SelectionQuery::Units);
-      PushUnits(l, selected, 0, selected.count);
-      return 1;
-    }
-
-    static void PushUnits(lua_State* l, const classic::Selection& selected, unsigned begin, unsigned end) {
+    static void PushUnits(lua_State* l, const classic::Selection::Units& units, unsigned begin, unsigned end) {
       lua_createtable(l, end - begin, 0);
       for (unsigned i = begin; i < end; ++i) {
-        jass::PushHandle(l, reinterpret_cast<size_t>(selected.units[i]), "unit");
+        jass::PushHandle(l, reinterpret_cast<size_t>(units[i]), "unit");
         lua_rawseti(l, -2, i - begin + 1);
       }
     }
 
-    static int Subgroup(lua_State* l) {
-      const auto s = Selection(l, classic::SelectionQuery::Subgroups);
-      if (!s.active) lua_newtable(l);
-      else PushUnits(l, s, s.active == 1 ? 0 : s.ends[s.active - 2], s.ends[s.active - 1]);
+    static int SelectedUnits(lua_State* l) {
+      const auto s = Selection(l, classic::SelectionQuery::Units);
+      PushUnits(l, s.units, 0, s.count);
       return 1;
     }
 
-    static int Subgroups(lua_State* l) {
-      const auto s = Selection(l, classic::SelectionQuery::Subgroups);
+    static int Subgroup(lua_State* l) {
+      const auto s = Selection(l, classic::SelectionQuery::Snapshot);
+      if (!s.active) lua_newtable(l);
+      else PushUnits(l, s.grouped, s.active == 1 ? 0 : s.ends[s.active - 2], s.ends[s.active - 1]);
+      return 1;
+    }
+
+    static int Snapshot(lua_State* l) {
+      const auto s = Selection(l, classic::SelectionQuery::Snapshot);
+      lua_createtable(l, 0, 4);
+      PushFocus(l, s);
+      lua_setfield(l, -2, "focus");
+      PushUnits(l, s.units, 0, s.count);
+      lua_setfield(l, -2, "units");
       lua_createtable(l, s.groups, 0);
       for (unsigned i = 0; i < s.groups; ++i) {
-        PushUnits(l, s, i ? s.ends[i - 1] : 0, s.ends[i]);
+        PushUnits(l, s.grouped, i ? s.ends[i - 1] : 0, s.ends[i]);
         lua_rawseti(l, -2, i + 1);
       }
-      if (s.active) lua_pushinteger(l, s.active);
-      else lua_pushnil(l);
-      return 2;
+      lua_setfield(l, -2, "subgroups");
+      if (s.active) {
+        lua_pushinteger(l, s.active);
+        lua_setfield(l, -2, "active");
+      }
+      return 1;
     }
 
     static HUnit Unit(lua_State* l) {
-      auto* h = static_cast<jass::Handle*>(luaL_checkudata(l, 1, jass::handleMeta));
-      if (h->type != "unit") luaL_argerror(l, 1, "unit expected");
-      return reinterpret_cast<HUnit>(h->value);
+      const auto& h = jass::CheckHandle(l, 1);
+      if (h.type != "unit") luaL_argerror(l, 1, "unit expected");
+      return reinterpret_cast<HUnit>(h.value);
     }
 
     static int Weapon(lua_State* l) {
@@ -394,7 +384,13 @@ namespace {
     bool Load(const packages::Package& package) {
       const auto& source = package.main;
       if (!L) return false;
+      if (!classic::AgentBindingsMatch()) {
+        Log("agent resolver does not match the registered native");
+        return false;
+      }
       *static_cast<Vm**>(lua_getextraspace(L)) = this;
+      lua_newtable(L);
+      lua_setfield(L, LUA_REGISTRYINDEX, jass::handles);
       luaL_requiref(L, "_G", luaopen_base, 1);
       lua_pop(L, 1);
       for (auto name : {"dofile", "loadfile", "load", "pcall", "xpcall", "collectgarbage",
@@ -429,15 +425,13 @@ namespace {
       }
       lua_setglobal(L, "game");
       luaL_newmetatable(L, "shw3.player");
-      lua_newtable(L);
       lua_pushcfunction(L, PlayerId); lua_setfield(L, -2, "id");
       lua_pushcfunction(L, PlayerGold); lua_setfield(L, -2, "gold");
       lua_pushcfunction(L, PlayerUnits); lua_setfield(L, -2, "unit_count");
-      lua_setfield(L, -2, "__index");
       lua_pop(L, 1);
       luaL_newmetatable(L, jass::handleMeta);
-      lua_pushcfunction(L, jass::Equal);
-      lua_setfield(L, -2, "__eq");
+      lua_pushcfunction(L, jass::Index);
+      lua_setfield(L, -2, "__index");
       lua_pop(L, 1);
       luaL_newmetatable(L, jass::codeMeta);
       lua_pop(L, 1);
@@ -450,12 +444,10 @@ namespace {
       lua_setfield(L, -2, "code");
       lua_setglobal(L, "jass");
       lua_newtable(L);
-      lua_pushcfunction(L, Raw<Primary>); lua_setfield(L, -2, "primary");
+      lua_pushcfunction(L, Raw<Focus>); lua_setfield(L, -2, "focus");
       lua_pushcfunction(L, Raw<Subgroup>); lua_setfield(L, -2, "subgroup");
-      lua_pushcfunction(L, Raw<Subgroups>); lua_setfield(L, -2, "subgroups");
+      lua_pushcfunction(L, Raw<Snapshot>); lua_setfield(L, -2, "snapshot");
       lua_pushcfunction(L, Raw<SelectedUnits>); lua_setfield(L, -2, "units");
-      lua_pushcfunction(L, Raw<SelectionCount>); lua_setfield(L, -2, "count");
-      lua_pushcfunction(L, Raw<SelectionContains>); lua_setfield(L, -2, "contains");
       lua_setglobal(L, "selection");
       lua_newtable(L);
       lua_pushcfunction(L, Raw<SetDamage>);

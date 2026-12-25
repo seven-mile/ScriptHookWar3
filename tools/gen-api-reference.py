@@ -202,7 +202,8 @@ def render(extracted: dict[str, list[tuple[str, str]]], metadata: dict) -> str:
         lines.append("| --- | --- | --- | --- |")
         for key, info in group["entries"].items():
             cpp = cpp_by_key.get(key, "?")
-            lines.append(f"| `{key}` | `{info['signature']}` | {info['summary']} | `{cpp}` |")
+            signature = info["signature"].replace("|", r"\|")
+            lines.append(f"| `{key}` | `{signature}` | {info['summary']} | `{cpp}` |")
         lines.append("")
 
     names, aliases = object_api()

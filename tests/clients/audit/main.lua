@@ -19,9 +19,10 @@ return function(ctx)
     ctx.session.every(2, function()
         if checked then return end
         checked = true
-        assert(selection.primary() == selected and selection.count() == 1)
-        assert(selection.contains(selected) and selection.units()[1] == selected)
-        local groups, active = selection.subgroups()
+        assert(selection.focus() == selected and #selection.units() == 1)
+        assert(selection.units()[1] == selected)
+        local s = selection.snapshot()
+        local groups, active = s.subgroups, s.active
         assert(#groups == 1 and active == 1 and #groups[1] == 1)
         assert(groups[1][1] == selected and selection.subgroup()[1] == selected)
         J("ClearSelection")
