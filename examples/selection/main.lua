@@ -13,8 +13,13 @@ return function(ctx)
     end
     local function inspect(obj)
         local ops = api[obj.kind]
-        say(string.format("%s  %s  (%.0f, %.0f)", obj.kind, J(ops.name, obj),
-            J(ops.x, obj), J(ops.y, obj)))
+        local text = string.format("%s  %s  (%.0f, %.0f)  HP %.0f",
+            obj.kind, J(ops.name, obj), J(ops.x, obj), J(ops.y, obj), obj.life)
+        local movement = obj.kind == "unit" and obj.movement
+        if movement then
+            text = text .. string.format("  Speed %.0f (base %.0f)", movement.speed, movement.base_speed)
+        end
+        say(text)
     end
     ctx.session.every(0.1, function()
         local obj = selection.focus()

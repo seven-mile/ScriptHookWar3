@@ -1,6 +1,6 @@
 # 读取本地玩家的选择
 
-`selection.focus()` 返回高亮子组的代表单位、当前选中的地面物品或 nil。用 `kind` 判断该用哪一组 native。下面的 [Selection Inspector](../../examples/selection) 在焦点变化时显示名称，输入 `-move 0 -600` 可以移动焦点对象。游戏会根据地形调整实际落点。
+`selection.focus()` 返回高亮子组的代表单位、当前选中的地面物品或 nil。用 `kind` 判断该用哪一组 native。下面的 [Selection Inspector](../../examples/selection) 在焦点变化时显示名称、坐标和生命。如果单位有移动组件，还会显示[基础及有效移速](native.md#从句柄读取实例)，输入 `-move 0 -600` 可以移动焦点对象。游戏会根据地形调整实际落点。
 
 ```lua
 local J = jass.call

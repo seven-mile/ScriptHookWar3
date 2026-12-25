@@ -85,7 +85,9 @@ namespace jass {
     auto* old = static_cast<Handle*>(lua_touserdata(L, -1));
     if (!old) {
       lua_pop(L, 1);
-      auto* h = static_cast<Handle*>(lua_newuserdatauv(L, sizeof(Handle) + type.size(), 0));
+      // Reserve a uservalue for the lazily created movement view.
+      const int views = type == "unit" ? 1 : 0;
+      auto* h = static_cast<Handle*>(lua_newuserdatauv(L, sizeof(Handle) + type.size(), views));
       char* name = reinterpret_cast<char*>(h + 1);
       std::memcpy(name, type.data(), type.size());
       new (h) Handle{value, identity, {name, type.size()}};
@@ -98,28 +100,20 @@ namespace jass {
     lua_remove(L, -2);
   }
 
-  inline Handle& CheckHandle(lua_State* L, int i) {
-    auto* h = static_cast<Handle*>(luaL_checkudata(L, i, handleMeta));
-    if (h->identity) {
-      const auto current = classic::ResolveAgent(h->value, h->type);
-      if (!current || current->identity != *h->identity)
-        luaL_argerror(L, i, "stale agent handle");
-    }
-    return *h;
+  inline Handle& HandleAt(lua_State* L, int i) {
+    return *static_cast<Handle*>(luaL_checkudata(L, i, handleMeta));
   }
 
-  inline int Index(lua_State* L) {
-    auto* h = static_cast<Handle*>(luaL_checkudata(L, 1, handleMeta));
-    if (lua_type(L, 2) == LUA_TSTRING && std::string_view(lua_tostring(L, 2)) == "kind") {
-      lua_pushlstring(L, h->type.data(), h->type.size());
-    } else if (h->type == "player") {
-      luaL_getmetatable(L, "shw3.player");
-      lua_pushvalue(L, 2);
-      lua_rawget(L, -2);
-    } else {
-      lua_pushnil(L);
-    }
-    return 1;
+  inline bool Valid(const Handle& h) {
+    if (!h.identity) return true;
+    const auto current = classic::ResolveAgent(h.value, h.type);
+    return current && current->identity == *h.identity;
+  }
+
+  inline Handle& CheckHandle(lua_State* L, int i) {
+    auto& h = HandleAt(L, i);
+    if (!Valid(h)) luaL_argerror(L, i, "stale agent handle");
+    return h;
   }
 
   // Some handle subtypes encode an enumeration directly (red is zero).

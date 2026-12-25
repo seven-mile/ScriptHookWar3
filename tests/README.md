@@ -114,3 +114,11 @@ msbuild ScriptHookWar3.sln /p:Configuration=Release /p:Platform=$arch "/p:ForceI
 3. 两份日志中均须先有 `object restore`，然后 `forge early`、`forge item I000 Dragon Fang I`，再进入恢复局的 `start`。检查 `forge retained 17` 和 `forge bought Dragon Fang I 317 17`，分别验证原背包和新购买。脚本最后只改技能，检查新装备提供 25 力量，成功才输出 `forge complete`。结束后移走测试存档。
 
 价格与力量是实际扣款和英雄属性差值。商店在发布后新建。此实验不要求已有库存、已装备实例或已打开的面板在发布瞬间更新。
+
+## 实例视图与读档
+
+用一次性玩家档案和空闲的 `Save\shw3-ia.w3z` 槽，同时安装上面的三份 Agent 用例、[Selection Inspector](../examples/selection)、[movement-stale](clients/movement-stale) 和 [movement-restore](clients/movement-restore)。用六客户端回归的普通地图启动。保存前确认没有同名存档，重复实验前将上次测试存档移出。
+
+- driver 与 observer 应完成。检查不同 VM 各自的 widget 继承、成员查询、焦点与移动视图表键。选中英雄时示例显示生命和速度。
+- 两个负例应各自停止。movement-stale 先验证死亡单位仍有效，移除后从原视图读取时报 `stale agent handle for movement`。agent-stale 的预期错误见上文。
+- movement-restore 自动将基础速度设为 313 并存档，改为 251 后原地加载。检查 `movement session ended` 和 `movement restored`。新 VM 的 on_restore 重新查找单位，已保存的加载事件检查基础速度回滚和视图身份。看到成功标记后退出，避免其他用例重复执行。

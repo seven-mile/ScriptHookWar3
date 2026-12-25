@@ -81,6 +81,68 @@
         }
       }
     },
+    "handle": {
+      "title": "handle — 类型",
+      "summary": "所有句柄都能查询类型，包括非 Agent 枚举值。",
+      "entries": {
+        "kind": {
+          "signature": "h.kind -> string",
+          "summary": "只读类型名。widget 返回值会尽可能细化为具体类型。"
+        },
+        "is_a": {
+          "signature": "h:is_a(type: string) -> boolean",
+          "summary": "按 JASS 参数的赋值规则检查自身类型和祖先。失效后仍可查询。"
+        }
+      }
+    },
+    "agent": {
+      "title": "agent — 原生身份",
+      "summary": "同一 Mod 的一次 Session 内共享身份。详见[实例与句柄](../modding/native.md)。",
+      "entries": {
+        "is_valid": {
+          "signature": "agent:is_valid() -> boolean",
+          "summary": "当前句柄仍指向原对象时为真。单位死亡不等于移除。on_end 中返回假。"
+        }
+      }
+    },
+    "widget": {
+      "title": "widget — 世界对象",
+      "summary": "unit、item 和 destructable 继承此只读属性。请在 Session 处理函数中读取。",
+      "entries": {
+        "life": {
+          "signature": "widget.life -> number",
+          "summary": "GetWidgetLife 当前读数。"
+        }
+      }
+    },
+    "unit": {
+      "title": "unit — 单位",
+      "summary": "从 Selection 或 JASS 取得的同一单位共享视图。",
+      "entries": {
+        "movement": {
+          "signature": "unit.movement -> movement | nil",
+          "summary": "当前移动组件的只读视图。无可用组件时为 nil。"
+        }
+      }
+    },
+    "movement": {
+      "title": "movement — 移动视图",
+      "summary": "每次读取都重新校验所属单位和当前组件。仅在 Session 处理函数内访问，单位失效或组件消失时报错。",
+      "entries": {
+        "unit": {
+          "signature": "movement.unit -> unit",
+          "summary": "所属单位，与获取视图的单位共用 Lua 表键。"
+        },
+        "base_speed": {
+          "signature": "movement.base_speed -> number",
+          "summary": "实例移动组件的当前基础速度。"
+        },
+        "speed": {
+          "signature": "movement.speed -> number",
+          "summary": "GetUnitMoveSpeed 的当前有效读数，不表示实际位移。"
+        }
+      }
+    },
     "player": {
       "title": "player — 玩家引用方法",
       "summary": "由 `ctx.game.player(id)` 或 JASS 返回的 player 共享这些方法。",
