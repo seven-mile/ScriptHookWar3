@@ -85,7 +85,7 @@ namespace jass {
     auto* old = static_cast<Handle*>(lua_touserdata(L, -1));
     if (!old) {
       lua_pop(L, 1);
-      // Reserve a uservalue for the lazily created movement view.
+      // Reserve a uservalue for the lazy component cache.
       const int views = type == "unit" ? 1 : 0;
       auto* h = static_cast<Handle*>(lua_newuserdatauv(L, sizeof(Handle) + type.size(), views));
       char* name = reinterpret_cast<char*>(h + 1);

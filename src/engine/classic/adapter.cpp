@@ -51,6 +51,11 @@ namespace {
 
   bool Validate(size_t base, const GameBuild& b) {
     const Probe probe{base, b};
+    const auto& c = b.combat;
+    if (!probe.calls(c.addSpeed + c.factorCall, c.speedFactor)) return false;
+    for (auto entry : {c.addDice, c.addBase, c.addBonus, c.addSpeed, c.addArmor}) {
+      if (!entry || !probe.readableCode(entry, 1)) return false;
+    }
     const auto site = base + b.stringSite;
     if (!probe.readableCode(b.stringSite, 5) || !probe.readableCode(b.internString, 5) ||
         MemRead<BYTE>(site) != (sizeof(void*) == 8 ? 0xe9 : 0xe8) ||

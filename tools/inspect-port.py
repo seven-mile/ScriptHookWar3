@@ -267,5 +267,5 @@ if __name__ == "__main__":
     if not args.all and result["registrations"]:
         bindings = result["registrations"]["bindings"]
         result["registrations"]["bindings"] = {k:bindings[k] for k in
-          ["GetUnitTypeId","GetFoodUsed","CreateUnit","BlzGetUnitBaseDamage"] if k in bindings}
+          ["GetUnitTypeId","GetFoodUsed","CreateUnit","SetUnitInvulnerable"] if k in bindings}
     print(json.dumps(result,indent=2))

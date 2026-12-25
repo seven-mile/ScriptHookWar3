@@ -86,7 +86,7 @@ return function(ctx)
             local damage = ctx.objects.read(function(data)
                 return data.units.hrif.attacks[1].base_damage + data.units.hfoo.attacks[1].base_damage
             end)
-            assert(war3.weapon1(u).base_damage == damage)
+            assert(u.attack.weapons[1].base_damage == damage)
             assert(J("GetUnitName", u) == "Iron Ranger")
             game.log("fusion trained " .. damage)
             trained = true

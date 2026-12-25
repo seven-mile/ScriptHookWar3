@@ -39,16 +39,6 @@
 | `snapshot` | `selection.snapshot() -> SelectionSnapshot` | 一次取得 focus、units、subgroups 及 active（当前子组的一基下标，无高亮组时为 nil）。 | `Raw<Snapshot>` |
 | `units` | `selection.units() -> unit[]` | 此刻全部选中单位的数组，空选返回空表；元素顺序不能用来判断焦点。 | `Raw<SelectedUnits>` |
 
-## war3 — 主武器实例读写
-
-读取或写入单位主武器的实例数值，只影响这一个实例。详见[JASS 与实例 API](../modding/native.md)。
-
-| 名称 | 签名 | 说明 | C++ 实现 |
-| --- | --- | --- | --- |
-| `weapon1` | `war3.weapon1(unit: unit) -> {base_damage, dice, sides, cooldown, bonus_damage?, attack_speed_multiplier?}?` | 读取主武器快照；bonus_damage 和 attack_speed_multiplier 仅前三个已测客户端提供，使用前检查是否为 nil。 | `Raw<Weapon>` |
-| `set_weapon1_base_damage` | `war3.set_weapon1_base_damage(unit: unit, value: integer)` | 写入主武器基础伤害，接受 0 到 1000000 的整数。 | `Raw<SetDamage>` |
-| `set_weapon1_cooldown` | `war3.set_weapon1_cooldown(unit: unit, seconds: number)` | 写入主武器冷却，接受 0.1 到 3600 秒。 | `Raw<SetCooldown>` |
-
 ## handle — 类型
 
 所有句柄都能查询类型，包括非 Agent 枚举值。
@@ -80,7 +70,9 @@ unit、item 和 destructable 继承此只读属性。请在 Session 处理函数
 
 | 名称 | 签名 | 说明 | C++ 实现 |
 | --- | --- | --- | --- |
-| `movement` | `unit.movement -> movement \| nil` | 当前移动组件的只读视图。无可用组件时为 nil。 | `Movement` |
+| `movement` | `unit.movement -> movement \| nil` | 当前移动组件的只读视图。无可用组件时为 nil。 | `components::Get<components::View::Movement>` |
+| `attack` | `unit.attack -> attack \| nil` | 攻击视图。没有可用攻击组件时返回 nil。 | `components::Get<components::View::Attack>` |
+| `defense` | `unit.defense -> defense` | 单位的防御视图。 | `components::Get<components::View::Defense>` |
 
 ## movement — 移动视图
 
@@ -88,9 +80,9 @@ unit、item 和 destructable 继承此只读属性。请在 Session 处理函数
 
 | 名称 | 签名 | 说明 | C++ 实现 |
 | --- | --- | --- | --- |
-| `unit` | `movement.unit -> unit` | 所属单位，与获取视图的单位共用 Lua 表键。 | `MovementIndex` |
-| `base_speed` | `movement.base_speed -> number` | 实例移动组件的当前基础速度。 | `MovementIndex` |
-| `speed` | `movement.speed -> number` | GetUnitMoveSpeed 的当前有效读数，不表示实际位移。 | `MovementIndex` |
+| `unit` | `movement.unit -> unit` | 所属单位，与获取视图的单位共用 Lua 表键。 | `components::Index` |
+| `base_speed` | `movement.base_speed -> number` | 实例移动组件的当前基础速度。 | `components::Index` |
+| `speed` | `movement.speed -> number` | GetUnitMoveSpeed 的当前有效读数，不表示实际位移。 | `components::Index` |
 
 ## player — 玩家引用方法
 
@@ -113,6 +105,55 @@ main.lua 返回的 factory 函数在 Session 建立时收到的唯一参数，�
 | `objects.edit` | `ctx.objects.edit(fn[, done]) -> value` | 在活动处理函数中同步编辑物编并返回首个结果，发布后调用 done(status, value)。 | `Objects<true>` |
 | `session.every` | `ctx.session.every(seconds: number, fn: function)` | 注册跟随当前 Session 的计时闭包，使用模拟时间；Session 丢弃后失效，读档后重新计时。 | `SessionEvery` |
 | `session.time` | `ctx.session.time() -> number` | 返回当前 Session 的模拟时间（秒）；在时间可用之前调用会报错。 | `SessionTime` |
+
+## attack — 攻击
+
+三种整数增量作用于两槽，包括未启用的槽。伤害单次 ±1000000，骰数单次 ±1000。仅当前实例，重复调用累加。
+
+| 名称 | 签名 | 说明 | C++ 实现 |
+| --- | --- | --- | --- |
+| `unit` | `attack.unit -> unit` | 所属单位。 | `components::Index` |
+| `weapons` | `attack.weapons -> weapon[]` | 只读列表，固定两槽，支持 # 和 ipairs。 | `components::Index` |
+| `speed_multiplier` | `attack.speed_multiplier -> number` | 敏捷、装备和技能等合成的当前倍率，未套用单武器限制。 | `components::Index` |
+| `add_speed` | `attack:add_speed(delta: number)` | 增减攻速倍率，0.25 表示增加 25 个百分点，单次 ±100。 | `components::Index` |
+| `add_base_damage` | `attack:add_base_damage(delta: integer)` | 增减基础通道，含英雄主属性贡献。 | `components::Index` |
+| `add_bonus_damage` | `attack:add_bonus_damage(delta: integer)` | 增减额外通道，与装备和技能相加。 | `components::Index` |
+| `add_dice` | `attack:add_dice(delta: integer)` | 增减骰数，结果不能为负。 | `components::Index` |
+
+## weapon — 武器槽
+
+通过 attack.weapons[1] 和 [2] 取得。增量仅作用于此槽，范围同 attack。只有 cooldown 和 range 可赋值。
+
+| 名称 | 签名 | 说明 | C++ 实现 |
+| --- | --- | --- | --- |
+| `unit` | `weapon.unit -> unit` | 所属单位。 | `components::Index` |
+| `enabled` | `weapon.enabled -> boolean` | 武器启用标志，不保证能攻击特定目标。 | `components::Index` |
+| `base_damage` | `weapon.base_damage -> integer` | 当前基础伤害合计。 | `components::Index` |
+| `bonus_damage` | `weapon.bonus_damage -> integer` | 当前额外伤害合计。 | `components::Index` |
+| `dice` | `weapon.dice -> integer` | 骰子数量。 | `components::Index` |
+| `sides` | `weapon.sides -> integer` | 每个骰子的面数。 | `components::Index` |
+| `base_min` | `weapon.base_min -> integer` | 基础伤害加骰数。 | `components::Index` |
+| `base_max` | `weapon.base_max -> integer` | 基础伤害加骰数乘以面数。 | `components::Index` |
+| `min_damage` | `weapon.min_damage -> integer` | base_min 加额外伤害。 | `components::Index` |
+| `max_damage` | `weapon.max_damage -> integer` | base_max 加额外伤害。 | `components::Index` |
+| `cooldown` | `weapon.cooldown -> number` | 基础攻击间隔，写入范围 0.1 到 3600 秒。 | `components::Index` |
+| `range` | `weapon.range -> number` | 武器射程，写入范围 0 到 100000，不修改索敌半径。 | `components::Index` |
+| `interval` | `weapon.interval -> number` | 基础间隔除以游戏对此槽计算的倍率，单位秒。 | `components::Index` |
+| `add_base_damage` | `weapon:add_base_damage(delta: integer)` | 增减基础通道，含英雄主属性贡献。 | `components::Index` |
+| `add_bonus_damage` | `weapon:add_bonus_damage(delta: integer)` | 增减额外通道，与装备和技能相加。 | `components::Index` |
+| `add_dice` | `weapon:add_dice(delta: integer)` | 增减骰数，结果不能为负。 | `components::Index` |
+
+## defense — 防御
+
+护甲与无敌状态均为当前实例的读数。
+
+| 名称 | 签名 | 说明 | C++ 实现 |
+| --- | --- | --- | --- |
+| `unit` | `defense.unit -> unit` | 所属单位。 | `components::Index` |
+| `armor` | `defense.armor -> number` | 包含敏捷、装备等贡献的护甲。 | `components::Index` |
+| `armor_type` | `defense.armor_type -> string \| nil` | 物编防御类型名，未识别时为 nil。 | `components::Index` |
+| `invulnerable` | `defense.invulnerable -> boolean` | 当前无敌标志。 | `components::Index` |
+| `add_armor` | `defense:add_armor(delta: number)` | 增减护甲，单次 ±1000000。 | `components::Index` |
 
 ## 物编 API
 
