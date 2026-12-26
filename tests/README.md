@@ -129,3 +129,10 @@ msbuild ScriptHookWar3.sln /p:Configuration=Release /p:Platform=$arch "/p:ForceI
 2. 等待日志出现 `combat before`、`combat elite`、`combat impact 300` 和 `combat complete`，检查没有 Lua 错误。用例选中圣骑士，检查护甲类型、无敌开关、焦点身份和武器启用位，装备攻击爪后晋升，再卸下爪子。对第一槽追加骰子和伤害，改冷却和射程，核对第二槽及伤害上下界。
 3. 对零甲步兵发出一次攻击命令，每次命中时都要求相距 300，伤害与固定面板值一致。用游戏计时器核对连续命中间隔与 interval，容差 2 毫秒。至少记录三次命中。
 4. 手动试玩时直接安装未替换的示例包，选单位观察面板，输入 `-elite`，用 Tab 切换到其他子组检查作用范围。
+
+## 移动组件
+
+六端使用上述单机地图。在空 mods 下创建 movement 包，mod.toml 写入两行 `id = "movement"` 和 `version = "1.0.0"`。将 [movement.lua](clients/movement.lua) 和 [movement-data.lua](clients/movement-data.lua) 分别复制为 main.lua 和 final.lua。等待 `movement complete` 并检查没有 Lua 错误。
+
+- 步兵的物编上下限设为 190 和 370，分别用低倍率和高倍率触发。圣骑士保留地图默认限制，检查 150 和 400 两端。
+- 对圣骑士叠加 0.125、两双速度之靴、耐久光环和敌方减速术。每步核对基础值、固定加成、合计倍率和有效速度，容差 0.002。减速期间改基础值，移除施法者、光环来源和增益后卸鞋，再撤销 0.125，最终回到 320。

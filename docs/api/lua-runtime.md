@@ -70,7 +70,7 @@ unit、item 和 destructable 继承此只读属性。请在 Session 处理函数
 
 | 名称 | 签名 | 说明 | C++ 实现 |
 | --- | --- | --- | --- |
-| `movement` | `unit.movement -> movement \| nil` | 当前移动组件的只读视图。无可用组件时为 nil。 | `components::Get<components::View::Movement>` |
+| `movement` | `unit.movement -> movement \| nil` | 当前移动组件的视图。无可用组件时为 nil。 | `components::Get<components::View::Movement>` |
 | `attack` | `unit.attack -> attack \| nil` | 攻击视图。没有可用攻击组件时返回 nil。 | `components::Get<components::View::Attack>` |
 | `defense` | `unit.defense -> defense` | 单位的防御视图。 | `components::Get<components::View::Defense>` |
 
@@ -81,7 +81,10 @@ unit、item 和 destructable 继承此只读属性。请在 Session 处理函数
 | 名称 | 签名 | 说明 | C++ 实现 |
 | --- | --- | --- | --- |
 | `unit` | `movement.unit -> unit` | 所属单位，与获取视图的单位共用 Lua 表键。 | `components::Index` |
-| `base_speed` | `movement.base_speed -> number` | 实例移动组件的当前基础速度。 | `components::Index` |
+| `base_speed` | `movement.base_speed -> number` | 可读写。通过 SetUnitMoveSpeed 设置实例基础值，接受 0 到 100000，实际结果以游戏回读为准。 | `components::Index` |
+| `bonus_speed` | `movement.bonus_speed -> number` | 只读。原生能力查询选出的固定移速加成，单位与基础移速相同。 | `components::Index` |
+| `speed_multiplier` | `movement.speed_multiplier -> number` | 只读。含光环、减速等效果的当前合计倍率，1 表示原速。 | `components::Index` |
+| `add_speed` | `movement:add_speed(delta)` | 向当前倍率加上 [-100, 100] 内的有限数值。0.125 表示增加 12.5 个百分点。 | `components::Index` |
 | `speed` | `movement.speed -> number` | GetUnitMoveSpeed 的当前有效读数，不表示实际位移。 | `components::Index` |
 
 ## player — 玩家引用方法

@@ -23,7 +23,7 @@ struct JassLayout {
   std::variant<ReverseSymbols, IndexedSymbols> symbols{};
 };
 struct MovementLayout {
-  size_t component, vtable, baseSpeed;
+  size_t component, vtable, baseSpeed, multiplier, flatBonus, addSpeed;
   static constexpr size_t owner = sizeof(size_t) == 8 ? 0x50 : 0x30;
 };
 struct WeaponLayout {
