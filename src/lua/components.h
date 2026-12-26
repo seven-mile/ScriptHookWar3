@@ -1,15 +1,12 @@
 #pragma once
 #include "engine/classic/combat.h"
 #include "engine/classic/movement.h"
-#include "lua/jass.h"
+#include "lua/ability.h"
 
 namespace components {
   // A unit caches its views by logical slot, never by native address.
   enum class View { Movement, Defense, Attack, Weapons, First, Second };
   constexpr char meta[] = "shw3.component";
-
-  // Implemented by the Session VM. Check again when a captured method runs.
-  void RequireWorld(lua_State* L);
 
   inline int Push(lua_State* L, int owner, View view) {
     owner = lua_absindex(L, owner);
@@ -34,7 +31,7 @@ namespace components {
   }
 
   template<View view> int Get(lua_State* L) {
-    RequireWorld(L);
+    jass::RequireWorld(L);
     const auto& unit = jass::CheckHandle(L, 1);
     if ((view == View::Attack && !classic::Attack::borrow(unit.value)) ||
         (view == View::Movement && !classic::Movement::borrow(unit.value))) {
@@ -66,7 +63,7 @@ namespace components {
 
   // Also leave the owner on top for .unit and child view creation.
   inline Receiver Check(lua_State* L) {
-    RequireWorld(L);
+    jass::RequireWorld(L);
     const auto view = *static_cast<View*>(luaL_checkudata(L, 1, meta));
     lua_getiuservalue(L, 1, 1);
     const auto& unit = jass::HandleAt(L, -1);
@@ -139,6 +136,7 @@ namespace components {
     if (r.view == View::Movement) {
       const auto m = r.movement(L);
       if (key == "unit") return 1;
+      if (key == "ability") return abilities::Push(L, m.ability());
       if (key == "base_speed") lua_pushnumber(L, m.base());
       else if (key == "bonus_speed") lua_pushnumber(L, m.bonus());
       else if (key == "speed_multiplier") lua_pushnumber(L, m.multiplier());
@@ -161,6 +159,7 @@ namespace components {
       else if (key == "add_bonus_damage") lua_pushcfunction(L, AddDamage<classic::DamageChannel::Bonus>);
       else if (key == "add_dice") lua_pushcfunction(L, AddDamage<classic::DamageChannel::Dice>);
       else if (r.view == View::Attack) {
+        if (key == "ability") return abilities::Push(L, a.ability());
         if (key == "weapons") return Push(L, -1, View::Weapons);
         if (key == "speed_multiplier") lua_pushnumber(L, a.speed());
         else if (key == "add_speed") lua_pushcfunction(L, AddSpeed);

@@ -25,49 +25,19 @@ namespace classic {
     constexpr size_t payloadOffset = 2 * sizeof(size_t);
     constexpr size_t listHeadOffset = 3 * sizeof(size_t);
     constexpr size_t listCountOffset = 4 * sizeof(size_t);
-
-    bool RefersTo(size_t site, size_t rva) {
-      const auto op = MemRead<BYTE>(site);
-      return (op == 0xe8 || op == 0xe9) &&
-             MemReadOffsetPtr<size_t>(site + 1) == g_engineBase + rva;
-    }
-
-    bool BindingsMatch(const SelectionLayout& b) {
-      const auto first = GetNativeFuncNode("FirstOfGroup");
-      if (!first) return false;
-      const auto group = reinterpret_cast<size_t>(first.address());
-      if (!RefersTo(group + b.handleCall, b.toHandle)) return false;
-      const auto& agents = g_build->agents;
-      if (!agents.manager) return true;
-      const auto site = group + b.managerCall;
-      return RefersTo(site, agents.manager) &&
-             MemRead<size_t>(site - sizeof(uint32_t)) == g_engineBase + agents.game;
-    }
-
-    template<class T> T Handle(const SelectionLayout& b, size_t manager, size_t object) {
-      const auto fn = g_engineBase + b.toHandle;
-      const uint32_t handle = manager
-        ? reinterpret_cast<uint32_t(__thiscall*)(size_t, size_t, int)>(fn)(manager, object, 0)
-        : reinterpret_cast<uint32_t(__cdecl*)(size_t, bool)>(fn)(object, true);
-      return reinterpret_cast<T>(static_cast<size_t>(handle));
-    }
   }
 
   bool ReadSelection(Selection& out, SelectionQuery query) {
     out = {};
-    const auto& b = g_build->selection;
-    if (!BindingsMatch(b)) return false;
-    const auto manager = AgentManager();
-    if (g_build->agents.manager && !manager) return false;
     const auto local = CallFn<HPlayer>("GetLocalPlayer");
     const auto player = BorrowAgent(reinterpret_cast<size_t>(local));
-    const auto selection = player ? MemRead(player + b.selection) : 0;
+    const auto selection = player ? MemRead(player + g_build->selection) : 0;
     if (!selection) return true;
     const auto count = MemRead<uint32_t>(selection + countSlot * sizeof(size_t));
     if (!count) {
       if (query == SelectionQuery::Units) return true;
       const auto item = MemRead(selection + itemSlot * sizeof(size_t));
-      if (item) out.item = Handle<HItem>(b, manager, item);
+      if (item) out.item = reinterpret_cast<HItem>(AgentToHandle(item));
       return !item || out.item;
     }
     if (count > out.units.size()) return false;
@@ -82,7 +52,7 @@ namespace classic {
       if (!unit) return false;
       members[i] = unit;
       if (query != SelectionQuery::Focus || unit == focus) {
-        const auto h = Handle<HUnit>(b, manager, unit);
+        const auto h = reinterpret_cast<HUnit>(AgentToHandle(unit));
         if (!h) return false;
         if (unit == focus) out.primary = h;
         if (query == SelectionQuery::Focus) return true;

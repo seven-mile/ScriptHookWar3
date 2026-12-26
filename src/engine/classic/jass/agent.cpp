@@ -12,9 +12,7 @@ namespace classic {
     // The virtual class ID used by native checked casts is independent
     // of the unit/item rawcode and of the JASS return declaration.
     std::string_view WidgetKind(size_t object) {
-      constexpr size_t classIdSlot = 7;
-      const auto fn = MemRead(MemRead(object) + classIdSlot * sizeof(size_t));
-      switch (reinterpret_cast<uint32_t(__thiscall*)(size_t)>(fn)(object)) {
+      switch (AgentClassId(object)) {
       case 0x2b773375: return "unit";         // +w3u
       case 0x6974656d: return "item";
       case 0x2b773364: return "destructable"; // +w3d
@@ -23,8 +21,39 @@ namespace classic {
     }
   }
 
+  uint32_t AgentClassId(size_t object) {
+    constexpr size_t classIdSlot = 7;
+    const auto fn = MemRead(MemRead(object) + classIdSlot * sizeof(size_t));
+    return reinterpret_cast<uint32_t(__thiscall*)(size_t)>(fn)(object);
+  }
+
+  uint64_t AgentIdentity(size_t object) {
+    uint64_t identity;
+    std::memcpy(&identity, reinterpret_cast<const void*>(object + g_build->agents.tag), sizeof identity);
+    return identity;
+  }
+
+  size_t AgentToHandle(size_t object) {
+    if (!object) return 0;
+    const auto fn = g_engineBase + g_build->handles.toHandle;
+    if (!g_build->agents.manager)
+      return reinterpret_cast<uint32_t(__cdecl*)(size_t, bool)>(fn)(object, true);
+    const auto manager = AgentManager();
+    return manager ? reinterpret_cast<uint32_t(__thiscall*)(size_t, size_t, int)>(fn)(manager, object, 0) : 0;
+  }
+
   bool AgentBindingsMatch() {
+    const auto first = GetNativeFuncNode("FirstOfGroup");
+    if (!first) return false;
+    const auto group = reinterpret_cast<size_t>(first.address());
+    const auto& h = g_build->handles;
+    if (Target(group + h.handleCall) != g_engineBase + h.toHandle) return false;
     const auto& b = g_build->agents;
+    if (b.manager) {
+      const auto site = group + h.managerCall;
+      if (Target(site) != g_engineBase + b.manager ||
+          MemRead<size_t>(site - sizeof(uint32_t)) != g_engineBase + b.game) return false;
+    }
     const auto native = GetNativeFuncNode(b.api == ResolverApi::Manager ? "GetWidgetLife" : "SaveAgentHandle");
     if (!native) return false;
     auto fn = reinterpret_cast<size_t>(native.address());
@@ -58,11 +87,8 @@ namespace classic {
   }
 
   std::optional<Agent> ResolveAgent(size_t handle, std::string_view declared) {
-    const auto& b = g_build->agents;
     const auto object = BorrowAgent(handle);
     if (!object) return std::nullopt;
-    uint64_t identity;
-    std::memcpy(&identity, reinterpret_cast<const void*>(object + b.tag), sizeof identity);
-    return Agent{identity, declared == "widget" ? WidgetKind(object) : declared};
+    return Agent{AgentIdentity(object), declared == "widget" ? WidgetKind(object) : declared};
   }
 }

@@ -1,0 +1,5 @@
+id = "abilities"
+version = "1.0.0"
+
+[modules]
+inspector = "inspector.lua"

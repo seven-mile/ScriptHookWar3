@@ -78,6 +78,16 @@ widget 的三种具体类型由原生检查使用的虚表槽 7 区分。六端�
 
 GetNativeFuncNode 调用游戏自己的名称查询。1.24e 的 0x44d8b0 和 1.27a 的 0x7e5760 按名称哈希选桶，再沿冲突链比较。Agent 绑定校验放在 VM 初始化，每次核对代次无需再查 native 名称。
 
+#### Ability 实例与计数
+
+[能力适配器](../../src/engine/classic/ability.h) 复用 Agent 的身份、虚槽 7 和原生对象转句柄入口。沿 GetUnitMoveSpeed 的固定加成查询定位 CUnit 的链首、下一节点的 tag 和解析器。每一步核对代次和所属单位，检测环。读档后部分节点（例如 Adef）的 owner 缓存仍可为空，应沿原生空分支定位后备查询。Attack 和 Movement 也使用这一访问路径。新客户端的地址、偏移与调用方式集中在 [AbilityLayout](../../src/engine/classic/build.h) 和 [客户端表](../../src/engine/classic/builds.inc)。
+
+单位的特殊槽是能力链的索引。一组步兵背包能力的 ID 为 Aihn，原生类为 AInv。两把攻击之爪可以产生两个同为 AIt6 的实例。Lua 数组冻结本次枚举的成员和顺序，实例仍然实时访问。枚举、组件和 GetSpellAbility 共用 Agent 缓存。1.20e 卸载当帧可能仍能解析旧 Agent，因此写入还要检查能力在原单位链上。
+
+从禁用计数跨零的虚调用和配对增减第二计数的分支定位 disable / enable。1.31 两端的附加参数传 0，保留原生检查。操作前防止越界，操作后复核身份与计数。计数归游戏维护并随存档恢复。框架不登记来源，不做自动抵消。用 [六端用例](../../tests/README.md#能力实例与缴械) 同时核对命令返回和受伤事件。
+
+独立隐藏沿 hideCount 的单独加减寻找通知入口。1.24e 和 1.27a 的小函数在写入后尾跳到 notifyOwner，1.20e 有内联序列。1.29 和 1.31 可沿 BlzUnitHideAbility 越过按 ID 选取能力的逻辑，核对同样的写入和调用。适配器在已校验的实例上直接增减这个整数，再调用原生 notifyOwner。启动时验证它对 resolveOwner 的调用。这样可精确作用于同 ID 的第二个实例，也不会触发禁用计数跨零的回调。
+
 #### Lua 实例与移动视图
 
 [HandleIndex](../../src/lua/lua_mods.cpp) 按成员名和 JASS 参数兼容规则分派。所有句柄共用一个元表。类型查询只读 Lua 已保存的标签，访问游戏前再检查代次。玩家方法在调用时检查接收者，即使脚本先取出方法再传入其他对象也一样。World 字段需有当前 ModState，因而在 factory 和 on_end 中不可用。

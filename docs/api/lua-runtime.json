@@ -112,6 +112,18 @@
         "defense": {
           "signature": "unit.defense -> defense",
           "summary": "单位的防御视图。"
+        },
+        "ability": {
+          "signature": "unit:ability(id) -> ability | nil",
+          "summary": "按四字节物编 ID 精确匹配，返回当前能力链上的第一个实例。"
+        },
+        "abilities": {
+          "signature": "unit:abilities([id]) -> ability[]",
+          "summary": "当前能力实例的数组快照，可按四字节 ID 过滤。允许重复 ID，顺序不保证稳定。"
+        },
+        "abilities_of_class": {
+          "signature": "unit:abilities_of_class(class) -> ability[]",
+          "summary": "按四字节原生类 ID 精确匹配全部实例。"
         }
       }
     },
@@ -142,6 +154,10 @@
         "speed": {
           "signature": "movement.speed -> number",
           "summary": "GetUnitMoveSpeed 的当前有效读数，不表示实际位移。"
+        },
+        "ability": {
+          "signature": "movement.ability -> ability",
+          "summary": "此刻提供该组件的具体能力实例。"
         }
       }
     },
@@ -220,6 +236,10 @@
         "add_dice": {
           "signature": "attack:add_dice(delta: integer)",
           "summary": "增减骰数，结果不能为负。"
+        },
+        "ability": {
+          "signature": "attack.ability -> ability",
+          "summary": "此刻提供该组件的具体能力实例。"
         }
       }
     },
@@ -316,6 +336,60 @@
         "add_armor": {
           "signature": "defense:add_armor(delta: number)",
           "summary": "增减护甲，单次 ±1000000。"
+        }
+      }
+    },
+    "ability": {
+      "title": "ability — 能力实例",
+      "summary": "仅在 Session 的游戏处理函数中使用。组件视图跟随单位的当前槽位，能力句柄绑定具体 Agent 代次。",
+      "entries": {
+        "id": {
+          "signature": "ability.id -> string",
+          "summary": "四字节物编 ID，例如步兵背包 Aihn。"
+        },
+        "class": {
+          "signature": "ability.class -> string",
+          "summary": "四字节原生类 ID，例如背包 AInv。"
+        },
+        "unit": {
+          "signature": "ability.unit -> unit | nil",
+          "summary": "当前挂载单位。已解除挂载时返回 nil，失效句柄报错。"
+        },
+        "is_attached": {
+          "signature": "ability:is_attached() -> boolean",
+          "summary": "检查当前 Agent 身份及在所属单位能力链中的成员关系。失效后返回 false。"
+        },
+        "disabled": {
+          "signature": "ability.disabled -> boolean",
+          "summary": "禁用计数大于零。不能由此推断技能一定可用。"
+        },
+        "hidden": {
+          "signature": "ability.hidden -> boolean",
+          "summary": "隐藏计数大于零。隐藏也可能阻止命令。"
+        },
+        "disable_count": {
+          "signature": "ability.disable_count -> integer",
+          "summary": "游戏和 Mod 共用的禁用计数。"
+        },
+        "hide_count": {
+          "signature": "ability.hide_count -> integer",
+          "summary": "游戏和 Mod 共用的隐藏计数。"
+        },
+        "disable": {
+          "signature": "ability:disable([with_hide]) -> boolean",
+          "summary": "增加一次禁用计数。传 true 时也增加一次隐藏计数。仅在原生计数按预期改变时返回 true。"
+        },
+        "enable": {
+          "signature": "ability:enable([with_hide]) -> boolean",
+          "summary": "用相同参数撤销一层。失效、已卸载或待减计数不足时返回 false。调用者负责配对。"
+        },
+        "hide": {
+          "signature": "ability:hide() -> boolean",
+          "summary": "只增加一层隐藏计数。隐藏可能阻止命令。失效、已卸载或计数越界时返回 false。"
+        },
+        "show": {
+          "signature": "ability:show() -> boolean",
+          "summary": "只减少一层隐藏计数。失效、已卸载或无隐藏层时返回 false。成功不保证按钮可见。"
         }
       }
     }

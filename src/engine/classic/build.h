@@ -24,7 +24,6 @@ struct JassLayout {
 };
 struct MovementLayout {
   size_t component, vtable, baseSpeed, multiplier, flatBonus, addSpeed;
-  static constexpr size_t owner = sizeof(size_t) == 8 ? 0x50 : 0x30;
 };
 struct WeaponLayout {
   size_t dice, sides, base, bonus, cooldown, range, speed;
@@ -34,7 +33,6 @@ struct CombatLayout {
   WeaponLayout weapon;
   size_t addDice, addBase, addBonus, addSpeed, factorCall, speedFactor, addArmor;
   static constexpr size_t flags = sizeof(size_t) == 8 ? 0x38 : 0x20;
-  static constexpr size_t owner = sizeof(size_t) == 8 ? 0x50 : 0x30;
 };
 enum class ReaderAbi { Fastcall, Stack, StackBool };
 enum class SourceApi { Fastcall, Cdecl, SharedDb };
@@ -124,8 +122,19 @@ struct ObjectLayout {
 };
 
 enum class ResolverApi { Manager, Fastcall, Stack };
-struct SelectionLayout {
-  size_t selection;
+enum class ActivationAbi { Standard, ExtraFlag };
+struct AbilityLayout {
+  size_t head, resolveLink, resolveOwner;
+  size_t disable, enable, notifyOwner;
+  static constexpr size_t notifyOwnerCall = sizeof(size_t) == 8 ? 9 : 3;
+  ActivationAbi activation = ActivationAbi::Standard;
+  static constexpr size_t next = sizeof(size_t) == 8 ? 0x40 : 0x24;
+  static constexpr size_t owner = sizeof(size_t) == 8 ? 0x50 : 0x30;
+  static constexpr size_t id = owner + sizeof(size_t);
+  static constexpr size_t disableCount = id + 8;
+  static constexpr size_t hideCount = disableCount + 4;
+};
+struct HandleLayout {
   size_t handleCall, toHandle;
   size_t managerCall{};
 };
@@ -151,7 +160,9 @@ struct GameBuild {
   bool hasTables;
   CombatLayout combat;
   MovementLayout movement;
-  SelectionLayout selection;
+  AbilityLayout ability;
+  size_t selection;
+  HandleLayout handles;
   AgentLayout agents;
   struct Assembly {
     size_t entry, layer, firstCall, secondCall;
