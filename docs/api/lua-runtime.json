@@ -375,6 +375,34 @@
           "signature": "ability:remove() -> boolean",
           "summary": "请求游戏移除该普通技能。要求仍挂载且同一单位上的物编 ID 唯一。永久性不阻止显式移除。"
         },
+        "level": {
+          "signature": "ability.level -> integer",
+          "summary": "当前实例等级，从 1 开始。"
+        },
+        "set_level": {
+          "signature": "ability:set_level(level) -> integer | nil",
+          "summary": "按原生升级或降级流程设置正整数等级，返回游戏限制后的实际值。要求普通技能已挂载且 ID 唯一，失败返回 nil。"
+        },
+        "mana_cost": {
+          "signature": "ability.mana_cost -> integer | nil",
+          "summary": "当前等级的原生耗魔读数。以下法术字段仅对已挂载且可识别的 CAbilitySpell 实例返回值。"
+        },
+        "cooldown": {
+          "signature": "ability.cooldown -> number | nil",
+          "summary": "当前等级配置的冷却秒数。"
+        },
+        "cooldown_remaining": {
+          "signature": "ability.cooldown_remaining -> number | nil",
+          "summary": "当前法术的剩余冷却秒数，未冷却时为 0。"
+        },
+        "start_cooldown": {
+          "signature": "ability:start_cooldown(seconds) -> boolean",
+          "summary": "启动或替换当前倒计时。接受 0 到 86400 秒，0 等同于结束。仅限可修改的普通法术。"
+        },
+        "end_cooldown": {
+          "signature": "ability:end_cooldown() -> boolean",
+          "summary": "结束当前法术的倒计时。成功表示已调用原生操作。"
+        },
         "permanence_count": {
           "signature": "ability.permanence_count -> integer",
           "summary": "原生永久计数。正值可使普通技能跨越单位类型转换，计数由游戏与所有 Mod 共享。"

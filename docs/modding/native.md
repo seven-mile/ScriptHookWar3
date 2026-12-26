@@ -138,6 +138,36 @@ end)
 - 同一原生类可有多个物编 ID，游戏订单仍可能冲突。移除要求单位上只有一个该 ID 的实例。失效或脱离挂载后，三个修改方法都返回 false。存读档后通过新 Session 的单位和保存的物编 ID 重新查找技能，避免重复增加已经恢复的层数。
 - 只用于普通技能。框架过滤已知攻击、移动、英雄、背包、种族建造组件及物编标为物品技能的定义。过滤不穷举游戏的内部机制。技能成功挂载仍受等级、魔法、科技、命令和目标限制，英雄的可学技能列表也不会因此自动修改。
 
+## 技能等级、耗魔与冷却
+
+`ability.level` 跟随当前实例。使用 `set_level` 让游戏逐级升级或降级，返回实际达到的等级。它要求该单位只有一个相同 ID 的普通技能。英雄学点、可学技能列表仍由游戏的学习流程处理。
+
+```lua
+local a = u:ability("AHwe")
+if a and a:set_level(2) == 2 then
+    game.log(("耗魔 %d，冷却 %.1f 秒"):format(a.mana_cost, a.cooldown))
+    if a.cooldown_remaining > 3 then
+        a:start_cooldown(3)
+    end
+end
+```
+
+**一次施法涉及两个时间。** `cooldown` 是当前等级配置的时长。`cooldown_remaining` 是这个实例正在倒数的游戏秒数。只想让它马上可用，可以用 `a:end_cooldown()` 结束倒计时。魔法不足、禁用、其他命令限制仍会阻止施法。攻击组件使用 [weapon.cooldown](../api/lua-runtime.md#weapon--武器槽)，普通法术之外的能力可能没有这些字段。
+
+### 修改下一次施法的参数
+
+**六端通用**的方式是在 [物编事务](objects.md#在对局中读写) 中修改定义。需要独立数值时，先派生一个 ID，发布后只把它挂到目标单位。共用这个 ID 的其他实例也会看到修改。下面的代码适合已有专属 ID 的普通技能。
+
+```lua
+local id, level = spell.id, spell.level
+ctx.objects.edit(function(data)
+    local row = data.abilities[id].levels[level]
+    row.mana_cost, row.cooldown = 25, 8
+end)
+```
+
+六端实测中，召唤水元素在施法后升降级，已有倒计时继续走。保留技能的变身和物编发布也没有重启它。读档恢复了存档时的等级与计时。其他技能可能有共享冷却、被动或特殊订单逻辑，面板读数无法保证施法成功。
+
 ## 修改移速
 
 ```lua
