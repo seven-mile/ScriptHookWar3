@@ -13,7 +13,7 @@ end
 -- Single-player console. Pair the two commands on the same living unit.
 function inspector.disarm(u, active)
     local attack = u.attack
-    if not attack or u.life <= 0.405 then return false end
+    if not attack or u.dead then return false end
     local ability = attack.ability
     if active then return ability:disable() end
     return ability:enable()

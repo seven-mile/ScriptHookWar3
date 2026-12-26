@@ -91,8 +91,8 @@
       "title": "widget — 世界对象",
       "summary": "unit、item 和 destructable 继承此只读属性。请在 Session 处理函数中读取。",
       "entries": {
-        "life": {
-          "signature": "widget.life -> number",
+        "current_life": {
+          "signature": "widget.current_life -> number",
           "summary": "GetWidgetLife 当前读数。"
         }
       }
@@ -126,6 +126,18 @@
         "change_type": {
           "signature": "unit:change_type(id[, options]) -> boolean[, reason]",
           "summary": "同步转换存活单位，保持实例身份。目标须已发布。同类型直接成功。life、mana 各选 ratio（默认，保留比例）、absolute（保留当前值）、deficit（保留缺口）或 keep（跳过该资源的上限更新）。abilities 选 update（默认，更新普通技能列表）或 keep（跳过列表更新）。无效选项报错。失败原因有 invalid_unit、unknown_type、unsupported（跨英雄类别）、not_applied（调用后未确认原实例变为目标类型）。"
+        },
+        "dead": {
+          "signature": "unit.dead -> boolean",
+          "summary": "原生死亡标志。死亡期间限时恢复仍可使生命值大于零。"
+        },
+        "life": {
+          "signature": "unit.life -> vital",
+          "summary": "当前单位的生命视图。通用 widget 数值读取见 current_life。"
+        },
+        "mana": {
+          "signature": "unit.mana -> vital",
+          "summary": "当前单位的魔法视图，即使上限为零也存在。"
         },
         "movement": {
           "signature": "unit.movement -> movement | nil",
@@ -264,6 +276,40 @@
         "queue": {
           "signature": "animation:queue(sequence) -> boolean",
           "summary": "按相同规则请求追加。返回 true 只表示找到序列并提交指令。"
+        }
+      }
+    },
+    "vital": {
+      "title": "vital — 生命与魔法",
+      "summary": "所有单位共享相同的接口。死亡期间只读。数字上限为 2^24 点，详见[生命与魔法](../modding/vitals.md)。",
+      "entries": {
+        "unit": {
+          "signature": "vital.unit -> unit",
+          "summary": "视图所属的单位。"
+        },
+        "current": {
+          "signature": "vital.current -> number",
+          "summary": "读写原生当前值，写入非负数，超出上限时限幅。将生命写为 0 可杀死无敌单位。"
+        },
+        "max": {
+          "signature": "vital.max -> number",
+          "summary": "上限。写整数等价于 set_max(value, \"current\")。生命至少 1，魔法至少 0。"
+        },
+        "regeneration": {
+          "signature": "vital.regeneration -> number",
+          "summary": "只读瞬时速率，单位为点/游戏秒。新旧贡献在同一更新内可能暂时重叠。"
+        },
+        "set_max": {
+          "signature": "vital:set_max(value: integer [, policy])",
+          "summary": "设定上限。current 保留当前值（默认），ratio 保留比例，delta 将差额应用到当前值。"
+        },
+        "add_max": {
+          "signature": "vital:add_max(delta: integer [, policy])",
+          "summary": "按 set_max 的策略增减上限。取整和限幅可能使反向操作无法还原当前值。"
+        },
+        "add_regeneration": {
+          "signature": "vital:add_regeneration(rate, duration)",
+          "summary": "每游戏秒增加正数点恢复，持续时间为正数且不超过 86400 游戏秒。可叠加，原生计时，死亡不取消。无返回值。"
         }
       }
     },

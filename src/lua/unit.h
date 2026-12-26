@@ -10,6 +10,13 @@ namespace units {
     return h;
   }
 
+  inline int Dead(lua_State* L) {
+    const auto& h = Receiver(L);
+    if (!jass::Valid(h)) return luaL_error(L, "stale unit");
+    lua_pushboolean(L, classic::UnitDead(h.value));
+    return 1;
+  }
+
   inline int TypeId(lua_State* L) {
     const auto& h = Receiver(L);
     if (!jass::Valid(h)) return luaL_error(L, "stale unit");

@@ -2,11 +2,12 @@
 #include "engine/classic/combat.h"
 #include "engine/classic/appearance.h"
 #include "engine/classic/movement.h"
+#include "engine/classic/vital.h"
 #include "lua/ability.h"
 
 namespace components {
   // A widget caches its views by logical slot, never by native address.
-  enum class View { Appearance, Animation, Movement, Defense, Attack, Weapons, First, Second };
+  enum class View { Appearance, Animation, Life, Mana, Movement, Defense, Attack, Weapons, First, Second };
   constexpr char meta[] = "shw3.component";
 
   inline int Push(lua_State* L, int owner, View view) {
@@ -339,8 +340,77 @@ namespace components {
     return 0;
   }
 
+  constexpr int maxVitalPoints = 1 << 24; // Last consecutive integer in binary32.
+
+  inline classic::Vital Vital(lua_State* L, const Receiver& r) {
+    if (r.view != View::Life && r.view != View::Mana) luaL_argerror(L, 1, "vital expected");
+    return {r.handle, r.view == View::Mana};
+  }
+
+  inline void RequireLiving(lua_State* L, classic::Vital v) {
+    if (classic::UnitDead(v.handle)) luaL_error(L, "cannot modify a dead unit's vitals");
+  }
+
+  inline classic::Vital::Policy Policy(lua_State* L) {
+    using P = classic::Vital::Policy;
+    if (lua_isnoneornil(L, 3)) return P::Current;
+    luaL_checktype(L, 3, LUA_TSTRING);
+    size_t n;
+    const char* s = lua_tolstring(L, 3, &n);
+    std::string_view value(s, n);
+    if (value == "current") return P::Current;
+    if (value == "ratio") return P::Ratio;
+    if (value == "delta") return P::Delta;
+    luaL_argerror(L, 3, "expected current, ratio or delta");
+    return P::Current;
+  }
+
+  inline int ChangeMax(lua_State* L, classic::Vital v, int arg, bool add, classic::Vital::Policy policy) {
+    luaL_checktype(L, arg, LUA_TNUMBER);
+    auto amount = luaL_checkinteger(L, arg);
+    RequireLiving(L, v);
+    const double old = v.maximum();
+    const double value = static_cast<double>(amount);
+    const double next = add ? old + value : value;
+    if (!(next >= (v.mana ? 0 : 1) && next <= maxVitalPoints))
+      return luaL_argerror(L, arg, "maximum outside supported range");
+    if (next != old) v.addMax(static_cast<float>(next - old), policy);
+    return 0;
+  }
+
+  template<bool add> int Maximum(lua_State* L) {
+    auto policy = Policy(L);
+    return ChangeMax(L, Vital(L, Check(L)), 2, add, policy);
+  }
+
+  inline int AddRegeneration(lua_State* L) {
+    auto rate = Number(L, 2, 0, maxVitalPoints);
+    auto duration = Number(L, 3, 0, 86400);
+    if (rate <= 0 || duration <= 0) return luaL_error(L, "positive rate and duration expected");
+    auto v = Vital(L, Check(L));
+    RequireLiving(L, v);
+    if (!v.addRegeneration(rate, duration)) return luaL_error(L, "cannot add regeneration");
+    return 0;
+  }
+
+  inline int ReadVital(lua_State* L, classic::Vital v, std::string_view key) {
+    if (key == "unit") return 1;
+    if (key == "current") lua_pushnumber(L, v.current());
+    else if (key == "max") lua_pushnumber(L, v.maximum());
+    else if (key == "regeneration") {
+      auto rate = v.regeneration();
+      if (!rate) return luaL_error(L, "vital property unavailable");
+      lua_pushnumber(L, *rate);
+    } else if (key == "set_max") lua_pushcfunction(L, Maximum<false>);
+    else if (key == "add_max") lua_pushcfunction(L, Maximum<true>);
+    else if (key == "add_regeneration") lua_pushcfunction(L, AddRegeneration);
+    else return luaL_error(L, "unknown vital member");
+    return 1;
+  }
+
   inline int Index(lua_State* L) {
     const auto r = Check(L);
+    if (r.view == View::Life || r.view == View::Mana) return ReadVital(L, Vital(L, r), Key(L));
     if (r.view == View::Animation) return ReadAnimation(L, Appearance(L, r), Key(L));
     if (r.view == View::Appearance) return ReadAppearance(L, Appearance(L, r), Key(L));
     if (r.view == View::Weapons) {
@@ -405,6 +475,15 @@ namespace components {
 
   inline int Write(lua_State* L) {
     const auto r = Check(L);
+    if (r.view == View::Life || r.view == View::Mana) {
+      auto v = Vital(L, r);
+      const auto key = Key(L);
+      if (key == "max") return ChangeMax(L, v, 3, false, classic::Vital::Policy::Current);
+      if (key != "current") return luaL_error(L, "unknown or read-only vital member");
+      RequireLiving(L, v);
+      v.current(Number(L, 3, 0, maxVitalPoints));
+      return 0;
+    }
     if (r.view == View::Animation) {
       if (Key(L) != "rate") return luaL_error(L, "unknown or read-only animation member");
       Appearance(L, r).rate(r.handle, Number(L, 3, 0, 100));

@@ -14,7 +14,7 @@ return function(ctx)
     local function inspect(obj)
         local ops = api[obj.kind]
         local text = string.format("%s  %s  (%.0f, %.0f)  HP %.0f",
-            obj.kind, J(ops.name, obj), J(ops.x, obj), J(ops.y, obj), obj.life)
+            obj.kind, J(ops.name, obj), J(ops.x, obj), J(ops.y, obj), obj.current_life)
         local movement = obj.kind == "unit" and obj.movement
         if movement then
             text = text .. string.format("  Speed %.0f (base %.0f)", movement.speed, movement.base_speed)

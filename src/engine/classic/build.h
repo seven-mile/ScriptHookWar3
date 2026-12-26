@@ -22,6 +22,15 @@ struct JassLayout {
   size_t scriptInstance{}, scriptVtable{}, reverseKey{};
   std::variant<ReverseSymbols, IndexedSymbols> symbols{};
 };
+struct VitalLayout {
+  unsigned life, mana;
+  size_t addLife, addMana, addModifier, resolveProperty;
+  bool fast;
+  static constexpr size_t identity = 2 * sizeof(size_t);
+  static constexpr size_t rate = sizeof(size_t) == 8 ? 0xd4 : 0x7c;
+  static constexpr size_t references = sizeof(size_t);
+};
+
 struct MovementLayout {
   size_t component, vtable, baseSpeed, multiplier, flatBonus, addSpeed;
 };
@@ -169,6 +178,7 @@ struct GameBuild {
   bool hasTables;
   CombatLayout combat;
   MovementLayout movement;
+  VitalLayout vitals;
   AbilityLayout ability;
   SpellLayout spell;
   struct VariantLayout {

@@ -1,6 +1,7 @@
 #pragma once
 #include "engine/classic/jass/agent.h"
 #include "engine/classic/jass/call.h"
+#include "engine/classic/vital.h"
 #include "engine/classic/objects/objects.h"
 #include "objects/rawcode.h"
 
@@ -19,7 +20,7 @@ namespace classic {
 
   inline ChangeResult ChangeUnitType(size_t handle, uint64_t identity, std::string_view id, TypeChange options) {
     const auto current = UnitTypeId(handle);
-    if (!current || CallFn<float>("GetWidgetLife", handle) <= 0.405f) return ChangeResult::InvalidUnit;
+    if (!current || UnitDead(handle) || CallFn<float>("GetWidgetLife", handle) <= 0.405f) return ChangeResult::InvalidUnit;
     const auto target = objects::rawcode::toEngine(id);
     if (target == current) return ChangeResult::Applied;
     if (!target || !publishedUnit(std::string(id))) return ChangeResult::UnknownType;

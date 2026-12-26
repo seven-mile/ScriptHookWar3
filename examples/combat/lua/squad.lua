@@ -24,7 +24,7 @@ function squad.promote(player)
     for _, u in ipairs(selection.subgroup()) do
         local a = u.attack
         if a and (a.weapons[1].enabled or a.weapons[2].enabled)
-            and u.life > 0.405 and J("GetOwningPlayer", u) == player then
+            and not u.dead and J("GetOwningPlayer", u) == player then
             a:add_base_damage(10)
             a:add_bonus_damage(5)
             a:add_speed(0.25)
