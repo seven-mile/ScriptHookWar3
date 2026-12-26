@@ -70,6 +70,8 @@ unit、item 和 destructable 继承此只读属性。请在 Session 处理函数
 
 | 名称 | 签名 | 说明 | C++ 实现 |
 | --- | --- | --- | --- |
+| `type_id` | `unit.type_id -> string` | 当前四字节单位类型 ID，只读。与 data.units 的键相同。 | `units::TypeId` |
+| `change_type` | `unit:change_type(id[, options]) -> boolean[, reason]` | 同步转换存活单位，保持实例身份。目标须已发布。同类型直接成功。life、mana 各选 ratio（默认，保留比例）、absolute（保留当前值）、deficit（保留缺口）或 keep（跳过该资源的上限更新）。abilities 选 update（默认，更新普通技能列表）或 keep（跳过列表更新）。无效选项报错。失败原因有 invalid_unit、unknown_type、unsupported（跨英雄类别）、not_applied（调用后未确认原实例变为目标类型）。 | `units::ChangeType` |
 | `movement` | `unit.movement -> movement \| nil` | 当前移动组件的视图。无可用组件时为 nil。 | `components::Get<components::View::Movement>` |
 | `attack` | `unit.attack -> attack \| nil` | 攻击视图。没有可用攻击组件时返回 nil。 | `components::Get<components::View::Attack>` |
 | `defense` | `unit.defense -> defense` | 单位的防御视图。 | `components::Get<components::View::Defense>` |

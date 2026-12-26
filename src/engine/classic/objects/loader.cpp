@@ -367,6 +367,18 @@ namespace classic {
     return Publication::Applied;
   }
 
+  bool publishedUnit(const std::string& id) {
+    // Never consult the pending draft or create a negative native cache entry.
+    if (!world.ready() || world.fault || world.switching) return false;
+    const objects::Key key{objects::Kind::Unit, id};
+    // Profile-only rows (e.g. HERO) may also appear in the edit tables.
+    const auto derived = [&](const objects::Database& rows) {
+      const auto it = rows.find(key);
+      return it != rows.end() && !it->second.base.empty();
+    };
+    return world.source.ids.at(key.kind).contains(id) || derived(world.source.map) || derived(world.data);
+  }
+
   bool accessObjects(bool write, const std::function<bool(const objects::Source&, objects::Database&)>& fn,
                      Receipt& receipt) {
     if (!world.ready() || world.fault || world.switching) return false;

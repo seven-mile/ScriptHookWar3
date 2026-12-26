@@ -10,6 +10,7 @@
 #include "lua/jass.h"
 #include "engine/classic/selection.h"
 #include "lua/components.h"
+#include "lua/unit.h"
 #include <deque>
 #include <memory>
 #include <set>
@@ -169,6 +170,8 @@ namespace {
         {"player", "gold", PlayerGold, true},
         {"player", "unit_count", PlayerUnits, true},
         {"widget", "life", Life, false},
+        {"unit", "type_id", units::TypeId, false},
+        {"unit", "change_type", units::ChangeType, true},
         {"unit", "ability", abilities::List<abilities::Query::First>, true},
         {"unit", "abilities", abilities::List<abilities::Query::All>, true},
         {"unit", "abilities_of_class", abilities::List<abilities::Query::Class>, true},
