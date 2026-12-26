@@ -84,7 +84,11 @@ GetNativeFuncNode 调用游戏自己的名称查询。1.24e 的 0x44d8b0 和 1.2
 
 每个 unit 为[组件缓存](../../src/lua/components.h)预留一个 Lua uservalue。首次访问按逻辑槽创建视图，其 uservalue 反向引用 unit。这组对象可一起被 Lua 回收，唯一的 Session 身份缓存使用弱值。视图既没有独立 Agent 身份，也不保存组件地址。持有视图可以保留 Lua 句柄，不能阻止游戏删除单位。
 
-[MovementLayout](../../src/engine/classic/build.h) 在 [builds.inc](../../src/engine/classic/builds.inc) 中按客户端填写。沿 GetUnitMoveSpeed 的单位分支定位移动组件引用，沿 SetUnitMoveSpeed 的原生写入核对基础值。用 CAbilityMove 主虚表与所属单位反向引用交叉检查。[读取操作](../../src/engine/classic/movement.h) 在字段访问时重新借用，组件为空或校验失败均不读取其基础值。有效速度直接查询 GetUnitMoveSpeed。移植时运行 [双 VM 及读档用例](../../tests/README.md)，验证移动单位有视图，避免错误布局被误判成普遍缺少组件。
+[MovementLayout](../../src/engine/classic/build.h) 在 [builds.inc](../../src/engine/classic/builds.inc) 中按客户端填写。沿 GetUnitMoveSpeed 的单位分支定位移动组件引用，沿 SetUnitMoveSpeed 的原生写入核对基础值。用 CAbilityMove 主虚表与所属单位反向引用交叉检查。[移动操作](../../src/engine/classic/movement.h) 在字段访问时重新借用，组件为空或校验失败均不读取其基础值。基础值写入走 SetUnitMoveSpeed，有效速度直接查询 GetUnitMoveSpeed。
+
+从移动速度计算中定位基础值相加前的 CUnit 查询。它遍历能力链，对虚调用返回的固定加成取最大值，结果经实数输出参数传回。后续乘法读取的 CAbilityMove 成员是合计倍率。再沿该成员的写入找到浮点增量及更新通知入口，用耐久光环和减速术交叉验证。两处入口分别为 `flatBonus` 和 `addSpeed`。保持两者独立，限速后无法用有效值反推加成。
+
+移植时运行 [双 VM 及读档用例](../../tests/README.md)，验证移动单位有视图，避免错误布局被误判成普遍缺少组件。
 
 #### 战斗布局和操作
 

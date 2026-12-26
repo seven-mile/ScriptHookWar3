@@ -103,7 +103,7 @@
       "entries": {
         "movement": {
           "signature": "unit.movement -> movement | nil",
-          "summary": "当前移动组件的只读视图。无可用组件时为 nil。"
+          "summary": "当前移动组件的视图。无可用组件时为 nil。"
         },
         "attack": {
           "signature": "unit.attack -> attack | nil",
@@ -125,7 +125,19 @@
         },
         "base_speed": {
           "signature": "movement.base_speed -> number",
-          "summary": "实例移动组件的当前基础速度。"
+          "summary": "可读写。通过 SetUnitMoveSpeed 设置实例基础值，接受 0 到 100000，实际结果以游戏回读为准。"
+        },
+        "bonus_speed": {
+          "signature": "movement.bonus_speed -> number",
+          "summary": "只读。原生能力查询选出的固定移速加成，单位与基础移速相同。"
+        },
+        "speed_multiplier": {
+          "signature": "movement.speed_multiplier -> number",
+          "summary": "只读。含光环、减速等效果的当前合计倍率，1 表示原速。"
+        },
+        "add_speed": {
+          "signature": "movement:add_speed(delta)",
+          "summary": "向当前倍率加上 [-100, 100] 内的有限数值。0.125 表示增加 12.5 个百分点。"
         },
         "speed": {
           "signature": "movement.speed -> number",

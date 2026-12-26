@@ -59,9 +59,25 @@ end
 
 `move` 可以保存在闭包里。读取 `move.base_speed` 时取得该单位移动组件此刻的基础值，`move.speed` 则包含游戏计算的加成和限制。把任意一次读取结果赋给局部变量，得到的数字不会跟着变化。
 
-生命和移动视图字段只读，在 on_create、on_restore、动作、逐帧和计时器等处理函数中访问。factory 可以取得玩家和检查类型，但不能读取实例字段。on_end 中只能检查类型，`is_valid()` 返回 false。
+生命值只读。实例字段在 on_create、on_restore、动作、逐帧和计时器等处理函数中访问。factory 可以取得玩家和检查类型，但不能读取实例字段。on_end 中只能检查类型，`is_valid()` 返回 false。
 
 跨帧访问时先用 `obj:is_valid()` 确认 Agent 仍有效，再取 `obj.movement`。没有可用的移动组件时得到 nil。读取一个已经失去组件或所属单位的旧视图会报错。组件和句柄都只在当前 Session 使用，读档后重新查找单位并取得视图。完整示例见 [Selection Inspector](../../examples/selection/main.lua)。
+
+## 修改移速
+
+```lua
+local u = selection.primary()
+local m = u and u.movement
+if not m then return end
+m.base_speed = 300
+m:add_speed(0.125)
+game.log(string.format("基础 %.0f 固定加成 %.0f 倍率 %.3f 有效 %.1f",
+    m.base_speed, m.bonus_speed, m.speed_multiplier, m.speed))
+```
+
+普通移动时可以先算 `(base_speed + bonus_speed) * speed_multiplier`，再由游戏应用限制。以本仓库的单机用例为例，一双速度之靴加 60，两双仍加 60。上例穿鞋后算得 405，实际 `speed` 为 400。即使触顶，倍率仍是 1.125。需要有效读数时直接取 `speed`，它不表示寻路中的实际位移。
+
+改变基础值会保留倍率。想撤销自己添加的 12.5 个百分点，可以在同一组件上调用一次 `m:add_speed(-0.125)`。它和游戏技能共用倍率，可能有浮点误差。框架不跟踪来源，也不会在效果到期时自动撤销。
 
 ## 修改实例的战斗属性
 

@@ -37,7 +37,7 @@ namespace components {
     RequireWorld(L);
     const auto& unit = jass::CheckHandle(L, 1);
     if ((view == View::Attack && !classic::Attack::borrow(unit.value)) ||
-        (view == View::Movement && !classic::BaseMoveSpeed(unit.value))) {
+        (view == View::Movement && !classic::Movement::borrow(unit.value))) {
       lua_pushnil(L);
       return 1;
     }
@@ -50,6 +50,12 @@ namespace components {
 
     unsigned slot() const { return view == View::Second ? 1 : 0; }
     bool weapon() const { return view == View::First || view == View::Second; }
+
+    classic::Movement movement(lua_State* L) const {
+      auto m = classic::Movement::borrow(handle);
+      if (!m) luaL_error(L, "movement component unavailable");
+      return *m;
+    }
 
     classic::Attack attack(lua_State* L) const {
       auto a = classic::Attack::borrow(handle);
@@ -96,6 +102,14 @@ namespace components {
     return 0;
   }
 
+  inline int AddMoveSpeed(lua_State* L) {
+    const auto delta = Number(L, 2, -100, 100);
+    const auto r = Check(L);
+    if (r.view != View::Movement) return luaL_argerror(L, 1, "movement expected");
+    r.movement(L).addSpeed(delta);
+    return 0;
+  }
+
   inline int AddArmor(lua_State* L) {
     const auto delta = Number(L, 2, -1000000, 1000000);
     const auto r = Check(L);
@@ -123,10 +137,12 @@ namespace components {
     }
     const auto key = Key(L);
     if (r.view == View::Movement) {
-      const auto base = classic::BaseMoveSpeed(r.handle);
-      if (!base) return luaL_error(L, "movement component unavailable");
+      const auto m = r.movement(L);
       if (key == "unit") return 1;
-      if (key == "base_speed") lua_pushnumber(L, *base);
+      if (key == "base_speed") lua_pushnumber(L, m.base());
+      else if (key == "bonus_speed") lua_pushnumber(L, m.bonus());
+      else if (key == "speed_multiplier") lua_pushnumber(L, m.multiplier());
+      else if (key == "add_speed") lua_pushcfunction(L, AddMoveSpeed);
       else if (key == "speed")
         lua_pushnumber(L, CallFn<float>("GetUnitMoveSpeed", reinterpret_cast<HUnit>(r.handle)));
       else return luaL_error(L, "unknown movement member");
@@ -171,6 +187,13 @@ namespace components {
 
   inline int Write(lua_State* L) {
     const auto r = Check(L);
+    if (r.view == View::Movement) {
+      if (Key(L) != "base_speed") return luaL_error(L, "unknown or read-only movement member");
+      const auto speed = Number(L, 3, 0, 100000);
+      r.movement(L);
+      CallFn<void>("SetUnitMoveSpeed", reinterpret_cast<HUnit>(r.handle), speed);
+      return 0;
+    }
     if (!r.weapon()) return luaL_error(L, "read-only component");
     const auto key = Key(L);
     const auto a = r.attack(L);
