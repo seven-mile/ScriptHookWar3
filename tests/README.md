@@ -202,3 +202,9 @@ visibility complete
 ### 姿态与动画
 
 在普通单机地图中将 [appearance.lua](clients/appearance.lua) 作为独立测试包的 main.lua。记录步兵、塔、圣骑士和地面物品的 Sprite 位置、欧拉角、基础倍率和实际倍率。验证换模型后同一动画视图重新枚举，按索引或名称播放、追加、拒绝未知序列，移动时固定再恢复跟随，普通攻击扣血、圣光恢复生命。成功标记为 `appearance complete`。自动化验证内部状态，不检查屏幕像素或动画完整播放。
+
+### 挂点和特效
+
+在普通单机地图把 [attachments.lua](clients/attachments.lua) 作为独立测试包的 main.lua。会写入并原地读取 `Save\SHW3Attachments.w3z`，请使用空闲槽位。覆盖右手、无效标签、物品换模、地面和嵌套特效、移除目标、步兵换模型再转火枪手、显式重挂。成功标记为 `attachments complete`。
+
+脚本在读档后重新定位火枪手，验证新挂载。跨读档的旧特效身份和骨骼运动须另按[移植指南](../docs/design/porting.md#挂点和原生特效)观察，脚本不持久化 Lua 句柄。

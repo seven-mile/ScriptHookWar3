@@ -71,3 +71,36 @@ end
 `anim.rate` 对单位使用 SetUnitTimeScale 的基础倍率，对物品直写当前速率。`anim.effective_rate` 读取当前 Sprite 倍率。步兵基础值设为 0.625 的六端对照中，行走时读到约 1.286，攻击阶段读到 0.625 和 1.0。该属性不能替代移速、攻击间隔或技能冷却。
 
 在 1.24e 和 1.31 x64 的原地读档实验中，单位基础倍率和物品倍率都恢复为 0.625，固定姿态重新按世界状态生成。框架不保存姿态、播放进度或队列。
+
+## 挂点与特效
+
+给步兵右手挂一枚标记。像 `hand,right` 这样的标签由游戏解析，动画、走动和视觉姿态变化时，挂点随模型骨骼一起运动。无需每帧同步坐标。
+
+```lua
+local J = jass.call
+local marker = [[Abilities\Spells\Other\TalkToMe\TalkToMe.mdl]]
+local fx = u.appearance:attach("hand,right", marker)
+if fx then
+    u.appearance.model = [[units\human\Knight\Knight.mdl]]
+    if not fx:reattach() then
+        J("DestroyEffect", fx)
+        fx = nil
+    end
+end
+```
+
+- `attach` 直接查询当前表现对象，不追加物编里的附加挂点属性。标签用英文逗号分隔，允许 1 到 10 段 ASCII 字母或数字，统一转小写。每段只取前四字节，所以同前缀的名字可能指向同一个挂点。要检查菜单选项可用性，调用 `appearance:has_attachment(point)`。直接创建时只需判断返回值。
+- 模型有动画不保证对象能解析挂点。实测地面药水换成骑士模型后，仍可能没有 `overhead`。挂点缺失时返回 `nil`。挂载成功也不保证资源存在或在当前视野可见。
+- `fx.target` 按原始目标的 Agent 身份查询。换模型或 `change_type` 后目标可以没变，旧挂点编号却已经失效。需要继续跟随时主动调用 `fx:reattach()`。缺少目标或挂点时返回 `false`，由调用方决定保留还是销毁。
+- 游戏存档记录挂载关系，读档时重新解析标签。Lua Session 会重建，普通局部变量里的句柄不会随之恢复。不要无条件在读档回调里再创建一份。
+- 移除目标可能留下特效。用完时调用 `J("DestroyEffect", fx)`，之后停止使用该句柄。死亡动画期间 `fx:is_valid()` 可能仍为真。
+
+地面特效和挂载特效也可以作为父对象。下面把标记挂到一个骑士特效上。多层关系建议从父到子重挂，从子到父销毁。
+
+```lua
+local knight = J("AddSpecialEffect", [[units\human\Knight\Knight.mdl]], 0, 0)
+local sign = knight and knight:attach("overhead", marker)
+-- 场景结束时
+if sign then J("DestroyEffect", sign) end
+if knight then J("DestroyEffect", knight) end
+```

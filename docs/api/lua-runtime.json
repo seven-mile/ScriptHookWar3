@@ -201,9 +201,39 @@
           "signature": "appearance:follow() -> boolean",
           "summary": "为有移动组件的单位重新绑定位置和旋转，下一次原生更新生效。物品、静态单位或不支持的控制器返回 false。"
         },
+        "has_attachment": {
+          "signature": "appearance:has_attachment(point) -> boolean",
+          "summary": "当前对象能否解析指定的模型挂点，例如 overhead 或 hand,right。"
+        },
+        "attach": {
+          "signature": "appearance:attach(point, model) -> effect | nil",
+          "summary": "创建并绑定原生特效。挂点缺失或无法确认绑定时返回 nil。"
+        },
         "animation": {
           "signature": "appearance.animation -> animation",
           "summary": "当前实例的动画视图，换模型后仍跟随同一实例。"
+        }
+      }
+    },
+    "effect": {
+      "title": "effect — 原生特效",
+      "summary": "与 JASS 共用同一个特效句柄。用 DestroyEffect 请求销毁。详见[挂点与特效](../modding/appearance.md#挂点与特效)。",
+      "entries": {
+        "target": {
+          "signature": "effect.target -> unit | item | effect | nil",
+          "summary": "原始挂载目标。无目标、目标已失效或类型不支持时为 nil。不能用来判断是否仍在跟随。"
+        },
+        "reattach": {
+          "signature": "effect:reattach() -> boolean",
+          "summary": "按保存的标签重新绑定到原目标的当前模型。目标或挂点不可用时返回 false。"
+        },
+        "has_attachment": {
+          "signature": "effect:has_attachment(point) -> boolean",
+          "summary": "查询特效自身的挂点。支持地面特效和挂载特效。"
+        },
+        "attach": {
+          "signature": "effect:attach(point, model) -> effect | nil",
+          "summary": "在该特效上挂载子特效。行为同 appearance:attach。"
         }
       }
     },
