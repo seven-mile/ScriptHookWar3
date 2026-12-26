@@ -146,6 +146,12 @@ msbuild ScriptHookWar3.sln /p:Configuration=Release /p:Platform=$arch "/p:ForceI
 - 步兵的物编上下限设为 190 和 370，分别用低倍率和高倍率触发。圣骑士保留地图默认限制，检查 150 和 400 两端。
 - 对圣骑士叠加 0.125、两双速度之靴、耐久光环和敌方减速术。每步核对基础值、固定加成、合计倍率和有效速度，容差 0.002。减速期间改基础值，移除施法者、光环来源和增益后卸鞋，再撤销 0.125，最终回到 320。
 
+## 技能实例定义
+
+单独安装 [ability-definition.lua](clients/ability-definition.lua) 为测试包 main.lua，替换 TEST_SAVE，使用未占用的存档名和单位自定义值 9311 至 9313。第一次启动完成存档和原地读档，第二次用新客户端加载该档。两轮均应出现 `definition early` 和 `definition complete`，只有第一次出现 `definition equipment`。
+
+测试使用同一个动态水元素技能，显式固定两个实例的耗魔并保留第三个公开对照。检查批量编辑内回读、撤销单字段、实际施法、公开传播、技能升级和移除重建。相同 ID 的两件攻击之爪持有不同定义，读档后检查实际加成没有被强制刷新。断言通过不意味着所有技能会在定义改变时刷新。
+
 ## 法术实例状态
 
 把 [ability-state.lua](clients/ability-state.lua) 单独作为测试包的 main.lua，清单只需 id 和 version。替换 TEST_SAVE 为独立且未占用的单机存档名。脚本使用实验单位的自定义值 861 和 862。
