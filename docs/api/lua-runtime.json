@@ -131,6 +131,10 @@
           "signature": "unit.dead -> boolean",
           "summary": "原生死亡标志。死亡期间限时恢复仍可使生命值大于零。"
         },
+        "hero": {
+          "signature": "unit.hero -> hero | nil",
+          "summary": "当前英雄组件。没有 AHer 时返回 nil。"
+        },
         "life": {
           "signature": "unit.life -> vital",
           "summary": "当前单位的生命视图。通用 widget 数值读取见 current_life。"
@@ -276,6 +280,94 @@
         "queue": {
           "signature": "animation:queue(sequence) -> boolean",
           "summary": "按相同规则请求追加。返回 true 只表示找到序列并提交指令。"
+        }
+      }
+    },
+    "hero": {
+      "title": "hero — 英雄",
+      "summary": "实时组件。等级和经验更新遵循地图规则，详见[英雄培养](../modding/heroes.md)。",
+      "entries": {
+        "unit": {
+          "signature": "hero.unit -> unit",
+          "summary": "所属单位。"
+        },
+        "ability": {
+          "signature": "hero.ability -> ability",
+          "summary": "当前挂载的 AHer 实例。"
+        },
+        "strength": {
+          "signature": "hero.strength -> attribute",
+          "summary": "力量。"
+        },
+        "agility": {
+          "signature": "hero.agility -> attribute",
+          "summary": "敏捷。"
+        },
+        "intelligence": {
+          "signature": "hero.intelligence -> attribute",
+          "summary": "智力。"
+        },
+        "level": {
+          "signature": "hero.level -> integer",
+          "summary": "读写等级。写入正整数，默认不播放特效。地图决定最高等级。"
+        },
+        "experience": {
+          "signature": "hero.experience -> integer",
+          "summary": "读写累计经验，目标不能低于当前经验。降低等级请写 level。"
+        },
+        "skill_points": {
+          "signature": "hero.skill_points -> integer",
+          "summary": "可用技能点，只读。"
+        },
+        "set_level": {
+          "signature": "hero:set_level(level [, show_effects])",
+          "summary": "升级时可选播放特效，降级由游戏回退经验和技能。"
+        },
+        "set_experience": {
+          "signature": "hero:set_experience(xp [, show_effects])",
+          "summary": "设定不低于当前值的整数经验，特效默认关闭。"
+        },
+        "add_experience": {
+          "signature": "hero:add_experience(amount [, show_effects])",
+          "summary": "增加非负整数经验，特效默认关闭。"
+        },
+        "add_skill_points": {
+          "signature": "hero:add_skill_points(delta) -> boolean",
+          "summary": "按整数增减技能点，结果不可为负，返回游戏报告的成功标志。"
+        }
+      }
+    },
+    "attribute": {
+      "title": "attribute — 英雄三围",
+      "summary": "力量、敏捷、智力共用此视图。游戏负责派生更新，敏捷没有对应的生命或魔法策略。",
+      "entries": {
+        "unit": {
+          "signature": "attribute.unit -> unit",
+          "summary": "所属单位。"
+        },
+        "base": {
+          "signature": "attribute.base -> integer",
+          "summary": "当前等级下不含额外加成的属性。写入非负整数，默认 delta。"
+        },
+        "total": {
+          "signature": "attribute.total -> integer",
+          "summary": "包含能力贡献的合计值，只读。"
+        },
+        "bonus": {
+          "signature": "attribute.bonus -> integer",
+          "summary": "total 减 base，包含装备等额外贡献，只读。"
+        },
+        "growth": {
+          "signature": "attribute.growth -> number",
+          "summary": "英雄实例当前的每级成长系数，只读。"
+        },
+        "set_base": {
+          "signature": "attribute:set_base(value [, policy])",
+          "summary": "设基础值。delta 让当前生命或魔法跟随上限差额，ratio 保持比例。"
+        },
+        "add_base": {
+          "signature": "attribute:add_base(delta [, policy])",
+          "summary": "增减基础值，策略同 set_base。结果必须是非负整数。"
         }
       }
     },

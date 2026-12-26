@@ -216,6 +216,7 @@ namespace {
         {"unit", "appearance", components::Get<components::View::Appearance>, false},
         {"item", "appearance", components::Get<components::View::Appearance>, false},
         {"unit", "dead", units::Dead, false},
+        {"unit", "hero", components::Get<components::View::Hero>, false},
         {"unit", "life", components::Get<components::View::Life>, false},
         {"unit", "mana", components::Get<components::View::Mana>, false},
         {"unit", "movement", components::Get<components::View::Movement>, false},
