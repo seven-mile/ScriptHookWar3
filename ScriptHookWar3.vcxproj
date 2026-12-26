@@ -145,7 +145,8 @@
     <ClCompile Include="src\engine\classic\session.cpp" />
     <ClCompile Include="src\engine\classic\state_store.cpp" />
     <ClInclude Include="src\engine\classic\state_store.h" />
-    <ClInclude Include="src\engine\classic\weapon.h" />
+    <ClInclude Include="src\engine\classic\combat.h" />
+    <ClInclude Include="src\lua\components.h" />
     <ClInclude Include="src\lua\jass.h" />
     <ClCompile Include="src\lua\lua_mods.cpp" />
     <ClInclude Include="src\lua\lua_mods.h" />

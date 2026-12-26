@@ -8,7 +8,7 @@ function to Lua -- a sequence of ``lua_pushcfunction``/``lua_pushcclosure``
 calls paired with ``lua_setfield``, closed by ``lua_setglobal`` (for a
 global table), a nested ``lua_setfield`` (for a table assigned as a field
 of another, e.g. the factory-only ``ctx`` argument), or ``lua_pop`` (for a
-plain metatable). Handle members and movement fields are read separately. Each
+plain metatable). Handle members and component fields are read separately. Each
 extracted name must have a matching entry in docs/api/lua-runtime.json,
 which carries the hand-written signature and one-line description; a name
 on either side without a match on the other fails the run. That is the
@@ -38,7 +38,7 @@ OUTPUT = ROOT / "docs" / "api" / "lua-runtime.md"
 # luaL_newmetatable tables that back Lua metamethods only (no public,
 # named entry point a mod author calls) -- extracted so the frame stack
 # stays balanced, then dropped before rendering.
-INTERNAL_LABELS = {"jass::handleMeta", "jass::codeMeta", "movementMeta"}
+INTERNAL_LABELS = {"jass::handleMeta", "jass::codeMeta", "components::meta"}
 
 # Vm::Load() builds every registration between these two statements.
 # Restricting extraction to this window keeps unrelated lua_newtable/
@@ -143,10 +143,19 @@ def extract(source_text: str) -> dict[str, list[tuple[str, str]]]:
     results.setdefault("ctx", []).extend(stack.pop().entries)
     results.pop("state", None)  # dynamic field proxy, not a named API surface
     members = source_text.split("Member members[] = {", 1)[1].split("};", 1)[0]
-    for owner, key, cpp in re.findall(r'\{"(\w+)", "(\w+)", (\w+),', members):
+    for owner, key, cpp in re.findall(r'\{"(\w+)", "(\w+)", ([\w:<>]+),', members):
         results.setdefault(owner, []).append((key, cpp))
-    view = source_text.split("static int MovementIndex(", 1)[1].split("\n    }", 1)[0]
-    results["movement"] = [(key, "MovementIndex") for key in re.findall(r'key == "(\w+)"', view)]
+    source = SOURCE.with_name("components.h").read_text(encoding="utf-8")
+    index = source.split("inline int Index(", 1)[1].split("inline int Write(", 1)[0]
+    # The two weapon views inherit the masked operations from the shared branch.
+    _, fields = index.split("if (r.view == View::Movement)", 1)
+    movement, fields = fields.split("else if (r.view == View::Defense)", 1)
+    defense, fields = fields.split("const auto a = r.attack(L);", 1)
+    shared, fields = fields.split("else if (r.view == View::Attack)", 1)
+    attack, weapon = fields.split("const auto w = a.weapon(", 1)
+    for owner, branch in (("movement", movement), ("defense", defense),
+                          ("attack", shared + attack), ("weapon", shared + weapon)):
+        results[owner] = [(key, "components::Index") for key in re.findall(r'key == "(\w+)"', branch)]
     return results
 
 

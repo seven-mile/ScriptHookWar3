@@ -60,6 +60,11 @@
         MemRead(base + 0x1825828 + 12 * 4) == base + b.update;
   }
 #endif
+  // Two weapon slots. Integer arrays have a 4-byte stride, FloatMini two pointers.
+  constexpr WeaponLayout legacyWeapons{0x88, 0x94, 0xa0, 0xac, 0x158, 0x258, 0x1b0};
+  constexpr WeaponLayout modernWeapons{0x8c, 0x98, 0xa4, 0xb0, 0x15c, 0x25c, 0x1b4};
+  constexpr WeaponLayout wideWeapons{0xcc, 0xd8, 0xe4, 0xf0, 0x1e0, 0x398, 0x270};
+
   constexpr GameBuild builds[] = {
 #ifdef _M_X64
     {
@@ -71,7 +76,8 @@
       .internCall = 0x1387040, .writeCodeCall = 0x1388482, .readCodeCall = 0x13867e1,
       .vmCode = 0x4908, .vmSymbols = 0x4898, .internString = 0x1389340, .stringSite = 0x13791fc,
       .hasTables = true,
-      .units = {},
+      .combat = { 0x570, 0x1a37de8, 0x298, 0x2a0, wideWeapons,
+                  0x43b4c0, 0x43b580, 0x43b480, 0x43b1c0, 0x23, 0x43cdf0, 0xd6efb0 },
       .movement = { 0x560, 0x1a36ea8, 0xb8 },
       .selection = { 0x90, 0x27, 0xa03b70 },
       .agents = { ResolverApi::Stack, 0x7b6e50, 0x18, 0, 0x7bf490, 0x2f },
@@ -87,7 +93,6 @@
       .vmCount = 0x110, .stackGlobals = true,
       .jass = {.nativeName = 0x28, .pool = 0x48e0, .poolCount = 0, .byteBoolean = true, .scriptInstance = 0x48a0, .scriptVtable = 0x1c62748,
                .symbols = IndexedSymbols{.table = 0x10, .count = 0, .nodes = 8, .key = 0x28}},
-      .weapon = WeaponAccess::Blz, .weaponIndex = 0,
       .source = &source131,
       .view = SourceViewLayout{40, {0x230, 0x338, 0x238},
           {0x215a240, 0x215a288, 0x215a258}, {0x215a2b0, 0x215a2c8},
@@ -112,7 +117,8 @@
       .internCall = 0x6ae5b2, .writeCodeCall = 0x6aeacf, .readCodeCall = 0x6af29e,
       .vmCode = 0x2884, .vmSymbols = 0x2854, .internString = 0x6adc80, .stringSite = 0x69f13b,
       .hasTables = false,
-      .units = { 0x2c00a0, 0x27, 0x327540, 0x1e4, 0x78e6c0, 0x8722bc, 0x29b2e0 },
+      .combat = { 0x1e4, 0x78e6c0, 0xe0, 0xe4, legacyWeapons,
+                  0x553220, 0x553270, 0x5532c0, 0x553590, 0x15, 0x553820, 0x1a03c0 },
       .movement = { 0x1e8, 0x78e9e8, 0x70 },
       .selection = { 0x34, 0xcb, 0x327a10, 0xc1 },
       .agents = { ResolverApi::Manager, 0x327540, 0xc, 0, 0, 0x27, 0, 0x29b2e0, 0x8722bc },
@@ -126,7 +132,6 @@
       .vmCount = 0x8c,
       .jass = {.nativeName = 0x18, .pool = 0x2870,
                .symbols = ReverseSymbols{.table = 8, .count = 4, .nodes = 8, .key = 0x14, .value = 0x18}},
-      .weapon = WeaponAccess::Component, .weaponIndex = 0,
       .source = &source120,
       .view = SourceViewLayout{16, {0x30, 0x40, 0x34},
           {0x875728, 0x87574c, 0x875734}, {0x875760, 0x87576c},
@@ -149,7 +154,8 @@
       .internCall = 0x45da00, .writeCodeCall = 0x45d6bf, .readCodeCall = 0x45ebf3,
       .vmCode = 0x2888, .vmSymbols = 0x2858, .internString = 0x45dd20, .stringSite = 0x44c1fb,
       .hasTables = true,
-      .units = { 0x3c6450, 4, 0x3be7f0, 0x1e8, 0x8c468c },
+      .combat = { 0x1e8, 0x8c468c, 0xe0, 0xe4, legacyWeapons,
+                  0xc77c0, 0xc7800, 0xc7840, 0xc9cc0, 0x13, 0xc7ae0, 0x2774e0 },
       .movement = { 0x1ec, 0x93c1b4, 0x70 },
       .selection = { 0x34, 0x2e, 0x4317c0, 0x24 },
       .agents = { ResolverApi::Fastcall, 0x3c1650, 0xc, 0x12, 0x3cec30, 0x16, 0, 0x3a8ba0, 0xacd44c },
@@ -162,7 +168,6 @@
       .resolvePrefix = "\x8b\x44\x24\x04\x8b\x89\x84\x28\x00\x00"sv,
       .vmCount = 0x8c,
       .jass = {.symbols = ReverseSymbols{.table = 8, .count = 4, .nodes = 8, .key = 0x14, .value = 0x18}},
-      .weapon = WeaponAccess::Component, .weaponIndex = 0,
       .source = &source124,
       .view = SourceViewLayout{16, {0x30, 0x40, 0x34},
           {0xaf1f28, 0xaf1f4c, 0xaf1f34}, {0xaf1f60, 0xaf1f6c},
@@ -185,7 +190,8 @@
       .internCall = 0x7ec551, .writeCodeCall = 0x7f0a62, .readCodeCall = 0x7eec53,
       .vmCode = 0x2888, .vmSymbols = 0x2858, .internString = 0x7f1540, .stringSite = 0x7e2d5b,
       .hasTables = true,
-      .units = { 0x1e6670, 6, 0x1d1550, 0x1e8, 0x9addbc },
+      .combat = { 0x1e8, 0x9addbc, 0xe0, 0xe4, legacyWeapons,
+                  0x478a70, 0x478b10, 0x478a30, 0x4787c0, 0x14, 0x47af40, 0x652c40 },
       .movement = { 0x1ec, 0xa34fd8, 0x70 },
       .selection = { 0x34, 0x30, 0x2651d0, 0x26 },
       .agents = { ResolverApi::Fastcall, 0x1cead0, 0xc, 0xf, 0x1d23b0, 0x15, 0, 0x1c3200, 0xbe4238 },
@@ -198,7 +204,6 @@
       .resolvePrefix = "\x55\x8b\xec\xff\x75\x08\x8b\x89\x84\x28"sv,
       .vmCount = 0x8c,
       .jass = {.symbols = ReverseSymbols{.table = 8, .count = 4, .nodes = 8, .key = 0x14, .value = 0x18}},
-      .weapon = WeaponAccess::Component, .weaponIndex = 0,
       .source = &source127,
       .view = SourceViewLayout{16, {0x30, 0x40, 0x34},
           {0xbed470, 0xbed494, 0xbed47c}, {0xbed4a8, 0xbed4b4},
@@ -221,7 +226,8 @@
       .internCall = 0x4d2ec1, .writeCodeCall = 0x4d3fae, .readCodeCall = 0x4d4f3d,
       .vmCode = 0x2888, .vmSymbols = 0x2858, .internString = 0x4d7230, .stringSite = 0x4cbe7e,
       .hasTables = true,
-      .units = {},
+      .combat = { 0x3f4, 0xb1762c, 0x1e8, 0x1ec, modernWeapons,
+                  0x71e770, 0x71e810, 0x71e730, 0x71e490, 0x14, 0x720690, 0x280070 },
       .movement = { 0x3f8, 0xb24fc8, 0x74 },
       .selection = { 0x34, 0x46, 0xe72c0, 0x29 },
       .agents = { ResolverApi::Stack, 0x80fb0, 0xc, 0, 0, 0x18, 0, 0x77710, 0xd3b6f4 },
@@ -238,7 +244,6 @@
       .vmCount = 0x90, .stackGlobals = true,
       .jass = {.nativeName = 0x18, .pool = 0x2874, .poolCount = 0,
                .symbols = IndexedSymbols{.table = 8, .count = 0, .nodes = 4, .key = 0x14}},
-      .weapon = WeaponAccess::Blz, .weaponIndex = 1,
       .source = &source129,
       .view = SourceViewLayout{12, {0x30, 0x40, 0x34},
           {0xd3ffcc, 0xd3fff0, 0xd3ffd8}, {0xd40004, 0xd40010},
@@ -262,7 +267,8 @@
       .internCall = 0x1157771, .writeCodeCall = 0x115b3ce, .readCodeCall = 0x1159ad2,
       .vmCode = 0x2894, .vmSymbols = 0x285c, .internString = 0x115bf70, .stringSite = 0x114f27b,
       .hasTables = true,
-      .units = {},
+      .combat = { 0x460, 0x175b278, 0x1f8, 0x1fc, modernWeapons,
+                  0x3c9990, 0x3c9a30, 0x3c9950, 0x3c96b0, 0x14, 0x3cb220, 0xc02260 },
       .movement = { 0x454, 0x175ade0, 0x74 },
       .selection = { 0x48, 0x23, 0x8eee90 },
       .agents = { ResolverApi::Stack, 0x6fdb80, 0xc, 0, 0x7055f0, 0x15f, 0x14b },
@@ -279,7 +285,6 @@
       .vmCount = 0x90, .stackGlobals = true,
       .jass = {.nativeName = 0x14, .pool = 0x2880, .poolCount = 0, .byteBoolean = true, .scriptInstance = 0x2860, .scriptVtable = 0x1858970, .reverseKey = 0x14,
                .symbols = IndexedSymbols{.table = 8, .count = 0, .nodes = 4, .key = 0x14}},
-      .weapon = WeaponAccess::Blz, .weaponIndex = 0,
       .source = &source131,
       .view = SourceViewLayout{20, {0x118, 0x19c, 0x11c},
           {0x1b2ef78, 0x1b2ef9c, 0x1b2ef84}, {0x1b2efb0, 0x1b2efbc},

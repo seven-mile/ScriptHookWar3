@@ -9,8 +9,7 @@
 #include "engine/classic/jass/call.h"
 #include "lua/jass.h"
 #include "engine/classic/selection.h"
-#include "engine/classic/weapon.h"
-#include "engine/classic/movement.h"
+#include "lua/components.h"
 #include <deque>
 #include <memory>
 #include <set>
@@ -152,47 +151,6 @@ namespace {
       return 1;
     }
 
-    static constexpr char movementMeta[] = "shw3.movement";
-
-    static int Movement(lua_State* l) {
-      State(l);
-      const auto& h = jass::CheckHandle(l, 1);
-      if (!classic::BaseMoveSpeed(h.value).has_value()) {
-        lua_pushnil(l);
-        return 1;
-      }
-      // The two uservalues form a collectible cycle. The VM's Agent cache
-      // is weak, so only Lua references keep the unit and its view alive.
-      if (lua_getiuservalue(l, 1, 1) == LUA_TNIL) {
-        lua_pop(l, 1);
-        lua_newuserdatauv(l, 0, 1);
-        luaL_setmetatable(l, movementMeta);
-        lua_pushvalue(l, 1);
-        lua_setiuservalue(l, -2, 1);
-        lua_pushvalue(l, -1);
-        lua_setiuservalue(l, 1, 1);
-      }
-      return 1;
-    }
-
-    static int MovementIndex(lua_State* l) {
-      State(l);
-      lua_getiuservalue(l, 1, 1);
-      const auto& unit = jass::HandleAt(l, -1);
-      if (!jass::Valid(unit)) return luaL_error(l, "stale agent handle for movement");
-      const auto base = classic::BaseMoveSpeed(unit.value);
-      if (!base) return luaL_error(l, "movement component unavailable");
-      size_t n;
-      const auto* name = luaL_checklstring(l, 2, &n);
-      const std::string_view key{name, n};
-      if (key == "unit") return 1;
-      if (key == "base_speed") lua_pushnumber(l, *base);
-      else if (key == "speed")
-        lua_pushnumber(l, CallFn<float>("GetUnitMoveSpeed", reinterpret_cast<HUnit>(unit.value)));
-      else return luaL_error(l, "unknown movement member '%s'", name);
-      return 1;
-    }
-
     static int HandleIndex(lua_State* l) {
       const auto& h = jass::HandleAt(l, 1);
       size_t n;
@@ -211,7 +169,9 @@ namespace {
         {"player", "gold", PlayerGold, true},
         {"player", "unit_count", PlayerUnits, true},
         {"widget", "life", Life, false},
-        {"unit", "movement", Movement, false},
+        {"unit", "movement", components::Get<components::View::Movement>, false},
+        {"unit", "attack", components::Get<components::View::Attack>, false},
+        {"unit", "defense", components::Get<components::View::Defense>, false},
       };
       for (const auto& m : members) {
         if (key != m.name || !jass::Accepts(m.type, h.type)) continue;
@@ -297,52 +257,6 @@ namespace {
         lua_setfield(l, -2, "active");
       }
       return 1;
-    }
-
-    static HUnit Unit(lua_State* l) {
-      const auto& h = jass::CheckHandle(l, 1);
-      if (h.type != "unit") luaL_argerror(l, 1, "unit expected");
-      return reinterpret_cast<HUnit>(h.value);
-    }
-
-    static int Weapon(lua_State* l) {
-      auto stats = weapon::Primary(Unit(l));
-      if (!stats) {
-        lua_pushnil(l);
-        return 1;
-      }
-      lua_createtable(l, 0, 6);
-      if (stats->modifiers) {
-        lua_pushinteger(l, stats->modifiers->bonusDamage);
-        lua_setfield(l, -2, "bonus_damage");
-        lua_pushnumber(l, stats->modifiers->speed);
-        lua_setfield(l, -2, "attack_speed_multiplier");
-      }
-      lua_pushinteger(l, stats->base);
-      lua_setfield(l, -2, "base_damage");
-      lua_pushinteger(l, stats->diceCount);
-      lua_setfield(l, -2, "dice");
-      lua_pushinteger(l, stats->dieSides);
-      lua_setfield(l, -2, "sides");
-      lua_pushnumber(l, stats->seconds);
-      lua_setfield(l, -2, "cooldown");
-      return 1;
-    }
-
-    static int SetDamage(lua_State* l) {
-      const auto n = luaL_checkinteger(l, 2);
-      if (lua_type(l, 2) != LUA_TNUMBER || n < 0 || n > 1000000)
-        return luaL_argerror(l, 2, "expected base damage in [0, 1000000]");
-      if (!weapon::SetDamage(Unit(l), static_cast<int>(n))) return luaL_error(l, "weapon unavailable");
-      return 0;
-    }
-
-    static int SetCooldown(lua_State* l) {
-      const auto n = luaL_checknumber(l, 2);
-      if (lua_type(l, 2) != LUA_TNUMBER || !(n >= 0.1 && n <= 3600))
-        return luaL_argerror(l, 2, "expected seconds in [0.1, 3600]");
-      if (!weapon::SetCooldown(Unit(l), static_cast<float>(n))) return luaL_error(l, "weapon unavailable");
-      return 0;
     }
 
     static int RawCode(lua_State* l) {
@@ -524,8 +438,12 @@ namespace {
         lua_setfield(L, -2, timer ? "every" : "on_loaded");
       }
       lua_setglobal(L, "game");
-      luaL_newmetatable(L, movementMeta);
-      lua_pushcfunction(L, MovementIndex);
+      luaL_newmetatable(L, components::meta);
+      lua_pushcfunction(L, components::Write);
+      lua_setfield(L, -2, "__newindex");
+      lua_pushcfunction(L, components::Length);
+      lua_setfield(L, -2, "__len");
+      lua_pushcfunction(L, components::Index);
       lua_setfield(L, -2, "__index");
       lua_pop(L, 1);
       luaL_newmetatable(L, jass::handleMeta);
@@ -548,14 +466,6 @@ namespace {
       lua_pushcfunction(L, Raw<Snapshot>); lua_setfield(L, -2, "snapshot");
       lua_pushcfunction(L, Raw<SelectedUnits>); lua_setfield(L, -2, "units");
       lua_setglobal(L, "selection");
-      lua_newtable(L);
-      lua_pushcfunction(L, Raw<SetDamage>);
-      lua_setfield(L, -2, "set_weapon1_base_damage");
-      lua_pushcfunction(L, Raw<SetCooldown>);
-      lua_setfield(L, -2, "set_weapon1_cooldown");
-      lua_pushcfunction(L, Raw<Weapon>);
-      lua_setfield(L, -2, "weapon1");
-      lua_setglobal(L, "war3");
       packages::install(L, classic::sessionPlan(), package, "main.lua");
       if (luaL_loadbufferx(L, source.data(), source.size(), ("@" + id + ".lua").c_str(), "t") != LUA_OK) {
         Log(lua_tostring(L, -1));
@@ -644,6 +554,10 @@ namespace {
     lua_settop(L, 0);
     return true;
   }
+}
+
+void components::RequireWorld(lua_State* L) {
+  Vm::State(L);
 }
 
 std::vector<ModSpec> DiscoverLuaMods() {

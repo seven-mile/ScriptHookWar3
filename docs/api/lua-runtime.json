@@ -63,24 +63,6 @@
         }
       }
     },
-    "war3": {
-      "title": "war3 — 主武器实例读写",
-      "summary": "读取或写入单位主武器的实例数值，只影响这一个实例。详见[JASS 与实例 API](../modding/native.md)。",
-      "entries": {
-        "weapon1": {
-          "signature": "war3.weapon1(unit: unit) -> {base_damage, dice, sides, cooldown, bonus_damage?, attack_speed_multiplier?}?",
-          "summary": "读取主武器快照；bonus_damage 和 attack_speed_multiplier 仅前三个已测客户端提供，使用前检查是否为 nil。"
-        },
-        "set_weapon1_base_damage": {
-          "signature": "war3.set_weapon1_base_damage(unit: unit, value: integer)",
-          "summary": "写入主武器基础伤害，接受 0 到 1000000 的整数。"
-        },
-        "set_weapon1_cooldown": {
-          "signature": "war3.set_weapon1_cooldown(unit: unit, seconds: number)",
-          "summary": "写入主武器冷却，接受 0.1 到 3600 秒。"
-        }
-      }
-    },
     "handle": {
       "title": "handle — 类型",
       "summary": "所有句柄都能查询类型，包括非 Agent 枚举值。",
@@ -122,6 +104,14 @@
         "movement": {
           "signature": "unit.movement -> movement | nil",
           "summary": "当前移动组件的只读视图。无可用组件时为 nil。"
+        },
+        "attack": {
+          "signature": "unit.attack -> attack | nil",
+          "summary": "攻击视图。没有可用攻击组件时返回 nil。"
+        },
+        "defense": {
+          "signature": "unit.defense -> defense",
+          "summary": "单位的防御视图。"
         }
       }
     },
@@ -184,6 +174,136 @@
         "session.time": {
           "signature": "ctx.session.time() -> number",
           "summary": "返回当前 Session 的模拟时间（秒）；在时间可用之前调用会报错。"
+        }
+      }
+    },
+    "attack": {
+      "title": "attack — 攻击",
+      "summary": "三种整数增量作用于两槽，包括未启用的槽。伤害单次 ±1000000，骰数单次 ±1000。仅当前实例，重复调用累加。",
+      "entries": {
+        "unit": {
+          "signature": "attack.unit -> unit",
+          "summary": "所属单位。"
+        },
+        "weapons": {
+          "signature": "attack.weapons -> weapon[]",
+          "summary": "只读列表，固定两槽，支持 # 和 ipairs。"
+        },
+        "speed_multiplier": {
+          "signature": "attack.speed_multiplier -> number",
+          "summary": "敏捷、装备和技能等合成的当前倍率，未套用单武器限制。"
+        },
+        "add_speed": {
+          "signature": "attack:add_speed(delta: number)",
+          "summary": "增减攻速倍率，0.25 表示增加 25 个百分点，单次 ±100。"
+        },
+        "add_base_damage": {
+          "signature": "attack:add_base_damage(delta: integer)",
+          "summary": "增减基础通道，含英雄主属性贡献。"
+        },
+        "add_bonus_damage": {
+          "signature": "attack:add_bonus_damage(delta: integer)",
+          "summary": "增减额外通道，与装备和技能相加。"
+        },
+        "add_dice": {
+          "signature": "attack:add_dice(delta: integer)",
+          "summary": "增减骰数，结果不能为负。"
+        }
+      }
+    },
+    "weapon": {
+      "title": "weapon — 武器槽",
+      "summary": "通过 attack.weapons[1] 和 [2] 取得。增量仅作用于此槽，范围同 attack。只有 cooldown 和 range 可赋值。",
+      "entries": {
+        "unit": {
+          "signature": "weapon.unit -> unit",
+          "summary": "所属单位。"
+        },
+        "enabled": {
+          "signature": "weapon.enabled -> boolean",
+          "summary": "武器启用标志，不保证能攻击特定目标。"
+        },
+        "base_damage": {
+          "signature": "weapon.base_damage -> integer",
+          "summary": "当前基础伤害合计。"
+        },
+        "bonus_damage": {
+          "signature": "weapon.bonus_damage -> integer",
+          "summary": "当前额外伤害合计。"
+        },
+        "dice": {
+          "signature": "weapon.dice -> integer",
+          "summary": "骰子数量。"
+        },
+        "sides": {
+          "signature": "weapon.sides -> integer",
+          "summary": "每个骰子的面数。"
+        },
+        "base_min": {
+          "signature": "weapon.base_min -> integer",
+          "summary": "基础伤害加骰数。"
+        },
+        "base_max": {
+          "signature": "weapon.base_max -> integer",
+          "summary": "基础伤害加骰数乘以面数。"
+        },
+        "min_damage": {
+          "signature": "weapon.min_damage -> integer",
+          "summary": "base_min 加额外伤害。"
+        },
+        "max_damage": {
+          "signature": "weapon.max_damage -> integer",
+          "summary": "base_max 加额外伤害。"
+        },
+        "cooldown": {
+          "signature": "weapon.cooldown -> number",
+          "summary": "基础攻击间隔，写入范围 0.1 到 3600 秒。"
+        },
+        "range": {
+          "signature": "weapon.range -> number",
+          "summary": "武器射程，写入范围 0 到 100000，不修改索敌半径。"
+        },
+        "interval": {
+          "signature": "weapon.interval -> number",
+          "summary": "基础间隔除以游戏对此槽计算的倍率，单位秒。"
+        },
+        "add_base_damage": {
+          "signature": "weapon:add_base_damage(delta: integer)",
+          "summary": "增减基础通道，含英雄主属性贡献。"
+        },
+        "add_bonus_damage": {
+          "signature": "weapon:add_bonus_damage(delta: integer)",
+          "summary": "增减额外通道，与装备和技能相加。"
+        },
+        "add_dice": {
+          "signature": "weapon:add_dice(delta: integer)",
+          "summary": "增减骰数，结果不能为负。"
+        }
+      }
+    },
+    "defense": {
+      "title": "defense — 防御",
+      "summary": "护甲与无敌状态均为当前实例的读数。",
+      "entries": {
+        "unit": {
+          "signature": "defense.unit -> unit",
+          "summary": "所属单位。"
+        },
+        "armor": {
+          "signature": "defense.armor -> number",
+          "summary": "包含敏捷、装备等贡献的护甲。"
+        },
+        "armor_type": {
+          "signature": "defense.armor_type -> string | nil",
+          "summary": "物编防御类型名，未识别时为 nil。"
+        },
+        "invulnerable": {
+          "signature": "defense.invulnerable -> boolean",
+          "summary": "当前无敌标志。"
+        },
+        "add_armor": {
+          "signature": "defense:add_armor(delta: number)",
+          "summary": "增减护甲，单次 ±1000000。"
         }
       }
     }

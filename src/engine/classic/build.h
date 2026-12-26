@@ -26,13 +26,16 @@ struct MovementLayout {
   size_t component, vtable, baseSpeed;
   static constexpr size_t owner = sizeof(size_t) == 8 ? 0x50 : 0x30;
 };
-struct UnitLayout {
-  size_t typeNative, resolveCall, resolveUnit;
-  size_t attack, attackVtable;
-  // The older type native inlines the unit check around a manager lookup.
-  size_t game{}, manager{};
+struct WeaponLayout {
+  size_t dice, sides, base, bonus, cooldown, range, speed;
 };
-
+struct CombatLayout {
+  size_t attack, attackVtable, armor, armorType;
+  WeaponLayout weapon;
+  size_t addDice, addBase, addBonus, addSpeed, factorCall, speedFactor, addArmor;
+  static constexpr size_t flags = sizeof(size_t) == 8 ? 0x38 : 0x20;
+  static constexpr size_t owner = sizeof(size_t) == 8 ? 0x50 : 0x30;
+};
 enum class ReaderAbi { Fastcall, Stack, StackBool };
 enum class SourceApi { Fastcall, Cdecl, SharedDb };
 enum class EngineImage { Main, GameDll };
@@ -111,7 +114,6 @@ struct PublicationLayout {
   size_t abilityProfileWord = 10;
   static constexpr size_t definitionLinkWord = 1, profileLinkWord = 2;
 };
-enum class WeaponAccess { Component, Blz };
 struct ObjectLayout {
   size_t caller, load, callback, readFile, streamVtable;
   objects::ByKind<size_t> files;
@@ -147,7 +149,7 @@ struct GameBuild {
   size_t vmCode, vmSymbols;
   size_t internString, stringSite; // VM member and its call or tail jump
   bool hasTables;
-  UnitLayout units;
+  CombatLayout combat;
   MovementLayout movement;
   SelectionLayout selection;
   AgentLayout agents;
@@ -170,8 +172,6 @@ struct GameBuild {
   size_t vmCount = 0x8c;
   bool stackGlobals{};
   JassLayout jass{};
-  WeaponAccess weapon = WeaponAccess::Component;
-  unsigned weaponIndex{};
   const SourceBindings* source;
   std::optional<SourceViewLayout> view;
   std::optional<DefinitionLayout> definitions;

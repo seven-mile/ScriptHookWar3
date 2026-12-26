@@ -141,10 +141,9 @@ def extract(image):
         if "code_names" in r["exe_roles"]:
             add(key, int(r["exe_roles"]["code_names"][name], 16), "base:writer")
     natives = r["registrations"].get("bindings", {})
-    for name, key in (("GetUnitTypeId", "units.typeNative"), ("GetFoodUsed", "unitTypes.foodNative")):
-        if name in natives:
-            add(key, int(natives[name][0], 16), "base:" + name)
-    for role, key in (("CAbilityAttack", "units.attackVtable"), ("CDataStore", "objects.streamVtable"),
+    if "GetFoodUsed" in natives:
+        add("unitTypes.foodNative", int(natives["GetFoodUsed"][0], 16), "base:GetFoodUsed")
+    for role, key in (("CAbilityAttack", "combat.attackVtable"), ("CDataStore", "objects.streamVtable"),
                       ("CSLKDatabase", "source.slkVtable"), ("Jass2ScriptInstance_t", "jass.scriptVtable")):
         for table in sorted(image.rtti(role)):
             add(key, table, "RTTI:" + role)
@@ -162,16 +161,6 @@ def extract(image):
             add("internString", fn, "string convergence")
             add("vmSymbols", symbol, "string convergence")
             add("jass.pool", pool, "string convergence")
-        if "GetUnitTypeId" in natives:
-            fn = int(natives["GetUnitTypeId"][0], 16)
-            ops = list(md.disasm(bytes(image.data[fn:fn+64]), fn))
-            for a, b in zip(ops, ops[1:]):
-                if a.mnemonic == "ret":
-                    break
-                if (a.mnemonic == "call" and a.operands[0].type == cs.CS_OP_IMM
-                        and b.mnemonic == "test" and b.op_str == "eax, eax"
-                        and image.executable(a.operands[0].imm)):
-                    add("units.resolveUnit", a.operands[0].imm, "GetUnitTypeId nullable result")
     slots = r["roles"].get("CWorldFrameWar3", {}).get("code_pointer_run", [])
     return dict(sha=hashlib.sha256(image.data).hexdigest(), width=image.w,
                 frame=[int(s, 16) for s in slots], candidates=candidates)

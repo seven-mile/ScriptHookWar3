@@ -7,7 +7,7 @@ return function(ctx)
         for _, id in ipairs({"hfoo", "hrif", "hpea", "hC01", "hB01", "hM01"}) do
             local x = J("CreateUnit", J("Player", 0), string.unpack(">I4", id), 0, 0, 0)
             if x then
-                local w = war3.weapon1(x)
+                local w = x.attack.weapons[1]
                 game.log(string.format("probe %d %s %s %g %d %d", n, id, J("GetUnitName", x),
                     J("GetUnitState", x, J("ConvertUnitState", 1)), w.base_damage, w.dice))
                 J("RemoveUnit", x)
