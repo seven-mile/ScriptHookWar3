@@ -193,7 +193,7 @@ namespace {
   }
 }
 
-bool mods::ObjectsReady() { return !invalid && incoming.empty(); }
+bool mods::ObjectsReady() { return !invalid && incoming.empty() && classic::restoreVariants(); }
 
 bool mods::ReserveObjects(size_t bytes) {
   auto vm = CallbackVM();

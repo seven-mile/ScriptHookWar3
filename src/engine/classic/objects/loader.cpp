@@ -1,5 +1,7 @@
 #include "pch.h"
 #include "engine/classic/adapter.h"
+#include "engine/classic/ability.h"
+#include "engine/classic/objects/variants.h"
 #include "engine/classic/build.h"
 #include "engine/classic/memory.h"
 #include "lua/object_data.h"
@@ -25,6 +27,7 @@ namespace {
   struct DataWorld {
     objects::Database data, draft, initial;
     objects::ReferenceIndex references;
+    classic::Variants variants;
     classic::Receipt receipt;
     bool switching = false;
     bool fault = false;
@@ -362,6 +365,10 @@ namespace classic {
       auto result = publishRecords(world.source, next, world.map);
       world.fault = result == Publication::Fault;
       if (result != Publication::Applied) return result;
+      if (!world.variants.publish(world.source, world.data, next, world.map[objects::Kind::Ability])) {
+        world.fault = true;
+        return Publication::Fault;
+      }
     }
     world.references.accept(world.data, std::move(next));
     return Publication::Applied;
@@ -373,7 +380,7 @@ namespace classic {
     return !world.source.baseId(world.data, {objects::Kind::Unit, id}).empty();
   }
 
-  bool ordinaryAbility(const std::string& id) {
+  static bool definedAbility(const std::string& id, bool allowItem) {
     if (!world.ready() || world.fault || world.switching) return false;
     const objects::Key key{objects::Kind::Ability, id};
     auto base = world.source.baseId(world.data, key);
@@ -387,8 +394,79 @@ namespace classic {
         "Aatk", "Amov", "AHer", "AInv", "AHbu", "AObu", "AUbu", "AEbu", "ANbu", "AGbu"};
     for (auto special : components)
       if (code == special || base == special) return false;
+    if (allowItem) return true;
     auto item = world.source.get(world.data, key, {"aite"});
     return !item || (item->type == objects::Value::Integer && !std::get<int32_t>(item->data));
+  }
+
+  bool ordinaryAbility(const std::string& id) { return definedAbility(id, false); }
+
+  bool definitionAvailable(size_t a) {
+    return a && g_build->view && g_build->definitions && g_build->publication && g_build->variant.build &&
+           AttachedUnit(a) && definedAbility(objects::rawcode::fromEngine(AbilityId(a)).data(), true) &&
+           world.variants.owns(a);
+  }
+
+  bool readDefinition(size_t a, const std::function<void(const objects::Source&,
+                      objects::Database&, const objects::Fields&)>& read) {
+    if (!definitionAvailable(a)) return false;
+    const auto& live = world.variants.bindings();
+    auto it = live.find(AgentIdentity(a));
+    static const objects::Fields empty;
+    read(world.source, world.data, it == live.end() ? empty : it->second.overlay.fields);
+    return true;
+  }
+
+  static std::string snapshot(const objects::Database& db, const objects::Overrides& overrides) {
+    return objects::snapshot::pack(objects::snapshot::encode(world.packages, world.initial, db, overrides));
+  }
+
+  bool writeDefinition(size_t a, objects::Fields fields) {
+    if (!definitionAvailable(a)) return false;
+    ObjectScope scope;
+    objects::Key key{objects::Kind::Ability, objects::rawcode::fromEngine(AbilityId(a)).data()};
+    objects::SavedAbility saved{AgentIdentity(AbilityOwner(a)), {key, std::move(fields)}};
+    auto overrides = world.variants.bindings();
+    auto tag = AgentIdentity(a);
+    if (saved.overlay.fields.empty()) overrides.erase(tag);
+    else {
+      if (!saved.overlay.valid(world.source, world.data)) return false;
+      overrides[tag] = saved;
+    }
+    auto bytes = snapshot(world.data, overrides);
+    if (bytes.empty() || !mods::ReserveObjects(bytes.size())) return false;
+    if (!world.variants.assign(a, std::move(saved), world.source, world.data, world.map[key.kind])) return false;
+    mods::SaveObjects(bytes);
+    return true;
+  }
+
+  // An agent may have disappeared between the last edit and the game save.
+  // Only reconnect a surviving identity on its original owner and ability chain.
+  bool restoreVariants() {
+    auto& pending = world.variants.incoming();
+    if (pending.empty()) return true;
+    for (auto& [tag, saved] : pending) {
+      auto a = resolveIdentity(tag);
+      if (!a) continue;
+      auto unit = resolveIdentity(saved.owner);
+      if (!unit || AgentClassId(unit) != 0x2b773375) return false;
+      bool found = false;
+      VisitAbilities(unit, [&](size_t member) { found = member == a; return !found; });
+      if (!found || AbilityId(a) != objects::rawcode::toEngine(saved.overlay.key.id) ||
+          !definitionAvailable(a) || !saved.overlay.valid(world.source, world.data)) return false;
+    }
+    ObjectScope scope;
+    for (auto& [tag, saved] : pending) {
+      auto a = resolveIdentity(tag);
+      if (a && !world.variants.assign(a, std::move(saved), world.source, world.data,
+                                      world.map[objects::Kind::Ability])) return false;
+    }
+    pending.clear();
+    return true;
+  }
+
+  void releaseVariants() {
+    if (!world.variants.sweep()) world.fault = true;
   }
 
   bool accessObjects(bool write, const std::function<bool(const objects::Source&, objects::Database&)>& fn,
@@ -414,7 +492,7 @@ namespace classic {
     ObjectScope scope;
     auto raw = objects::snapshot::unpack(bytes);
     if (!raw) return false;
-    auto rows = objects::snapshot::decode(world.packages, *raw);
+    auto rows = objects::snapshot::decode(world.packages, *raw, &world.variants.incoming());
     if (!rows || commit(world.data, *rows) != Publication::Applied) return false;
     log(std::format("object restore {} bytes, {} encoded", raw->size(), bytes.size()));
     return true;
@@ -423,8 +501,7 @@ namespace classic {
   static Publication applyDraft() {
     // Reserve inert slots before touching the native records. A rejection
     // must leave the last published snapshot intact, including on first use.
-    auto bytes = objects::snapshot::pack(
-        objects::snapshot::encode(world.packages, world.initial, world.draft));
+    auto bytes = snapshot(world.draft, world.variants.bindings());
     if (bytes.empty() || !mods::ReserveObjects(bytes.size())) return Publication::Rejected;
     auto result = commit(std::move(world.draft), {});
     if (result == Publication::Applied) mods::SaveObjects(bytes);
@@ -432,7 +509,14 @@ namespace classic {
   }
 
   void flushObjects() {
-    if (!world.receipt || world.switching) return;
+    if (world.switching) return;
+    releaseVariants();
+    if (!world.receipt) return;
+    if (world.fault) {
+      *world.receipt = Publication::Fault;
+      world.receipt.reset();
+      return;
+    }
     ObjectScope scope;
     auto receipt = std::move(world.receipt);
     auto result = applyDraft();

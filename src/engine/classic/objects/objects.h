@@ -1,5 +1,5 @@
 #pragma once
-#include "objects/source.h"
+#include "objects/ability_overlay.h"
 #include "packages/plan.h"
 #include <functional>
 #include <memory>
@@ -20,6 +20,13 @@ namespace classic {
   bool ordinaryAbility(const std::string& id);
   bool publishedUnit(const std::string& id);
   void flushObjects();
+  void releaseVariants();
+  bool restoreVariants();
+  bool definitionAvailable(size_t ability);
+  // Read against the published source. Private writes never join a public draft.
+  bool readDefinition(size_t ability, const std::function<void(const objects::Source&,
+                      objects::Database&, const objects::Fields&)>& read);
+  bool writeDefinition(size_t ability, objects::Fields fields);
   bool restoreObjects(std::string_view bytes);
   // Game thread, outside Lua callbacks. Reevaluate against this World's baseline.
   Publication publish(const packages::Plan& plan, const objects::Database& runtime = {});

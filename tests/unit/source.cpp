@@ -207,6 +207,29 @@ C;K0
   auto empty = snapshot::encode(packagesInOrder, {}, {});
   assert(empty.size() == snapshot::header(packagesInOrder).size() + 3 * (4 + 12));
   auto saved = snapshot::encode(packagesInOrder, initial, liveEdits);
+  {
+    Key spell{Kind::Ability, "Q000"};
+    Field mana{"amcs", 1, 0};
+    Overlay overlay{spell, {{mana, {Value::Integer, 31}}}};
+    Overrides overrides{{0x100000002, {0x200000001, overlay}}, {3, {4, overlay}}};
+    auto bytes = snapshot::encode(packagesInOrder, initial, liveEdits, overrides);
+    Overrides loaded;
+    assert(snapshot::decode(packagesInOrder, bytes, &loaded) == edits && loaded == overrides);
+    assert(!snapshot::decode(packagesInOrder, bytes));
+    for (size_t n = 0; n < bytes.size(); ++n)
+      assert(!snapshot::decode(packagesInOrder, std::string_view(bytes).substr(0, n), &loaded));
+    assert(!snapshot::decode(packagesInOrder, bytes + "x", &loaded));
+    Candidate next;
+    next.edits = liveEdits;
+    next.changes.modified.insert(spell);
+    next.edits[spell].fields[mana] = {Value::Integer, 53};
+    assert(!overlay.affected({}, liveEdits, next));
+    next.edits[spell].fields[{"acdn", 1, 0}] = {Value::Unreal, 12.f};
+    assert(overlay.affected({}, liveEdits, next));
+    next.edits = liveEdits;
+    next.changes.consumers.insert(spell);
+    assert(overlay.affected({}, liveEdits, next));
+  }
   initial[sameItem] = decoded.at(sameItem);
   assert(snapshot::encode(packagesInOrder, initial, initial) == empty);
   liveEdits[sameItem] = initial.at(sameItem);
