@@ -173,6 +173,12 @@ main.lua 返回的 factory 函数在 Session 建立时收到的唯一参数，�
 | `class` | `ability.class -> string` | 四字节原生类 ID，例如背包 AInv。 | `abilities::Code<true>` |
 | `unit` | `ability.unit -> unit \| nil` | 当前挂载单位。已解除挂载时返回 nil，失效句柄报错。 | `abilities::Unit` |
 | `is_attached` | `ability:is_attached() -> boolean` | 检查当前 Agent 身份及在所属单位能力链中的成员关系。失效后返回 false。 | `abilities::Attached` |
+| `disabled` | `ability.disabled -> boolean` | 禁用计数大于零。不能由此推断技能一定可用。 | `abilities::Read<abilities::Field::Disabled>` |
+| `hidden` | `ability.hidden -> boolean` | 隐藏计数大于零。隐藏也可能阻止命令。 | `abilities::Read<abilities::Field::Hidden>` |
+| `disable_count` | `ability.disable_count -> integer` | 游戏和 Mod 共用的禁用计数。 | `abilities::Read<abilities::Field::DisableCount>` |
+| `hide_count` | `ability.hide_count -> integer` | 游戏和 Mod 共用的隐藏计数。 | `abilities::Read<abilities::Field::HideCount>` |
+| `disable` | `ability:disable([with_hide]) -> boolean` | 增加一次禁用计数。传 true 时也增加一次隐藏计数。仅在原生计数按预期改变时返回 true。 | `abilities::Change<true>` |
+| `enable` | `ability:enable([with_hide]) -> boolean` | 用相同参数撤销一层。失效、已卸载或待减计数不足时返回 false。调用者负责配对。 | `abilities::Change<false>` |
 
 ## 物编 API
 

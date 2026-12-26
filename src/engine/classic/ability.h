@@ -3,6 +3,7 @@
 #include "engine/classic/jass/agent.h"
 #include "engine/classic/memory.h"
 #include <cstring>
+#include <climits>
 
 namespace classic {
   inline size_t AbilityOwner(size_t ability) {
@@ -49,5 +50,38 @@ namespace classic {
       return !found;
     });
     return found ? unit : 0;
+  }
+
+  struct AbilityCounts { int disabled, hidden; };
+
+  inline AbilityCounts ReadCounts(size_t a) {
+    return {MemRead<int>(a + AbilityLayout::disableCount), MemRead<int>(a + AbilityLayout::hideCount)};
+  }
+
+  // Use the engine's zero-crossing callbacks. The counters are shared with
+  // other callers, so this can guard bounds but cannot establish ownership.
+  inline bool ChangeAbility(size_t handle, bool disable, bool withHide) {
+    const auto ability = BorrowAgent(handle);
+    if (!ability) return false;
+    const auto identity = AgentIdentity(ability);
+    if (!AttachedUnit(ability)) return false;
+    const auto before = ReadCounts(ability);
+    const auto allowed = [disable](int n) { return disable ? n >= 0 && n < INT_MAX : n > 0; };
+    if (!allowed(before.disabled) || (withHide && !allowed(before.hidden))) return false;
+    const auto& layout = g_build->ability;
+    const auto fn = g_engineBase + (disable ? layout.disable : layout.enable);
+    if (layout.activation == ActivationAbi::ExtraFlag) {
+      using Change = void (__thiscall*)(size_t, int, int, int);
+      reinterpret_cast<Change>(fn)(ability, withHide, 1, 0);
+    } else {
+      using Change = void (__thiscall*)(size_t, int, int);
+      reinterpret_cast<Change>(fn)(ability, withHide, 1);
+    }
+    const auto current = BorrowAgent(handle);
+    if (!current || AgentIdentity(current) != identity) return false;
+    const auto after = ReadCounts(current);
+    const int delta = disable ? 1 : -1;
+    return after.disabled == before.disabled + delta &&
+           (!withHide || after.hidden == before.hidden + delta);
   }
 }

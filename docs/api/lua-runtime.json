@@ -358,6 +358,30 @@
         "is_attached": {
           "signature": "ability:is_attached() -> boolean",
           "summary": "检查当前 Agent 身份及在所属单位能力链中的成员关系。失效后返回 false。"
+        },
+        "disabled": {
+          "signature": "ability.disabled -> boolean",
+          "summary": "禁用计数大于零。不能由此推断技能一定可用。"
+        },
+        "hidden": {
+          "signature": "ability.hidden -> boolean",
+          "summary": "隐藏计数大于零。隐藏也可能阻止命令。"
+        },
+        "disable_count": {
+          "signature": "ability.disable_count -> integer",
+          "summary": "游戏和 Mod 共用的禁用计数。"
+        },
+        "hide_count": {
+          "signature": "ability.hide_count -> integer",
+          "summary": "游戏和 Mod 共用的隐藏计数。"
+        },
+        "disable": {
+          "signature": "ability:disable([with_hide]) -> boolean",
+          "summary": "增加一次禁用计数。传 true 时也增加一次隐藏计数。仅在原生计数按预期改变时返回 true。"
+        },
+        "enable": {
+          "signature": "ability:enable([with_hide]) -> boolean",
+          "summary": "用相同参数撤销一层。失效、已卸载或待减计数不足时返回 false。调用者负责配对。"
         }
       }
     }

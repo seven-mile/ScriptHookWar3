@@ -122,11 +122,16 @@ struct ObjectLayout {
 };
 
 enum class ResolverApi { Manager, Fastcall, Stack };
+enum class ActivationAbi { Standard, ExtraFlag };
 struct AbilityLayout {
   size_t head, resolveLink, resolveOwner;
+  size_t disable, enable;
+  ActivationAbi activation = ActivationAbi::Standard;
   static constexpr size_t next = sizeof(size_t) == 8 ? 0x40 : 0x24;
   static constexpr size_t owner = sizeof(size_t) == 8 ? 0x50 : 0x30;
   static constexpr size_t id = owner + sizeof(size_t);
+  static constexpr size_t disableCount = id + 8;
+  static constexpr size_t hideCount = disableCount + 4;
 };
 struct HandleLayout {
   size_t handleCall, toHandle;

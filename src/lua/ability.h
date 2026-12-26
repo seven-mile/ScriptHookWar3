@@ -11,6 +11,13 @@ namespace abilities {
     return 1;
   }
 
+  inline const jass::Handle& Receiver(lua_State* L) {
+    jass::RequireWorld(L);
+    const auto& h = jass::HandleAt(L, 1);
+    if (!jass::Accepts("ability", h.type)) luaL_argerror(L, 1, "ability expected");
+    return h;
+  }
+
   inline size_t Check(lua_State* L, std::string_view type) {
     jass::RequireWorld(L);
     const auto& h = jass::CheckHandle(L, 1);
@@ -48,10 +55,28 @@ namespace abilities {
   }
 
   inline int Attached(lua_State* L) {
-    jass::RequireWorld(L);
-    const auto& h = jass::HandleAt(L, 1);
-    if (!jass::Accepts("ability", h.type)) return luaL_argerror(L, 1, "ability expected");
+    const auto& h = Receiver(L);
     lua_pushboolean(L, jass::Valid(h) && classic::AttachedUnit(classic::BorrowAgent(h.value)));
+    return 1;
+  }
+
+  enum class Field { Disabled, Hidden, DisableCount, HideCount };
+
+  template<Field field> int Read(lua_State* L) {
+    const auto counts = classic::ReadCounts(Check(L, "ability"));
+    if constexpr (field == Field::Disabled) lua_pushboolean(L, counts.disabled > 0);
+    else if constexpr (field == Field::Hidden) lua_pushboolean(L, counts.hidden > 0);
+    else if constexpr (field == Field::DisableCount) lua_pushinteger(L, counts.disabled);
+    else lua_pushinteger(L, counts.hidden);
+    return 1;
+  }
+
+  template<bool disable> int Change(lua_State* L) {
+    const auto& h = Receiver(L);
+    if (lua_gettop(L) > 2) return luaL_error(L, "expected at most one hide flag");
+    if (!lua_isnoneornil(L, 2)) luaL_checktype(L, 2, LUA_TBOOLEAN);
+    const bool both = lua_toboolean(L, 2) != 0;
+    lua_pushboolean(L, jass::Valid(h) && classic::ChangeAbility(h.value, disable, both));
     return 1;
   }
 
