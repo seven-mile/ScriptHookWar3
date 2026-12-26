@@ -9,13 +9,16 @@ namespace classic {
       return op == 0xe8 || op == 0xe9 ? MemReadOffsetPtr<size_t>(site + 1) : 0;
     }
 
+    // War3 class tags use the compiler's big-endian four-character literal order.
+    static_assert('+w3u' == 0x2b773375);
+
     // The virtual class ID used by native checked casts is independent
     // of the unit/item rawcode and of the JASS return declaration.
     std::string_view WidgetKind(size_t object) {
       switch (AgentClassId(object)) {
-      case 0x2b773375: return "unit";         // +w3u
-      case 0x6974656d: return "item";
-      case 0x2b773364: return "destructable"; // +w3d
+      case '+w3u': return "unit";
+      case 'item': return "item";
+      case '+w3d': return "destructable";
       default: return "widget";
       }
     }

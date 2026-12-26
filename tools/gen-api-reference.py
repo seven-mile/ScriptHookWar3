@@ -146,9 +146,10 @@ def extract(source_text: str) -> dict[str, list[tuple[str, str]]]:
     for owner, key, cpp in re.findall(r'\{"(\w+)", "(\w+)", ([\w:<>]+),', members):
         results.setdefault(owner, []).append((key, cpp))
     source = SOURCE.with_name("components.h").read_text(encoding="utf-8")
-    appearance = source.split("inline int ReadAppearance(", 1)[1].split("inline unsigned Channel(", 1)[0]
-    results["appearance"] = [(key, "components::ReadAppearance")
-                             for key in dict.fromkeys(re.findall(r'key == "(\w+)"', appearance))]
+    for owner, reader in (("appearance", "ReadAppearance"), ("animation", "ReadAnimation")):
+        body = source.split(f"inline int {reader}(", 1)[1].split("\n  }", 1)[0]
+        results[owner] = [(key, f"components::{reader}")
+                          for key in dict.fromkeys(re.findall(r'key == "(\w+)"', body))]
     index = source.split("inline int Index(", 1)[1].split("inline int Write(", 1)[0]
     # The two weapon views inherit the masked operations from the shared branch.
     _, fields = index.split("if (r.view == View::Movement)", 1)

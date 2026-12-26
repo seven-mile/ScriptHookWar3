@@ -18,6 +18,24 @@ namespace classic {
     void model(const char* path) const;
     float scale() const;
     void scale(float value) const;
+    using Vector = std::array<float, 3>;
+    Vector position() const;
+    bool follow() const;
+    bool position(const Vector&) const;
+    Vector rotation() const;
+    bool rotation(const Vector&) const;
+    float rate() const;
+    void rate(size_t handle, float value) const;
+    float effectiveRate() const;
+
+    struct Sequence {
+      const char* name;
+      unsigned milliseconds;
+    };
+    unsigned count() const;
+    Sequence describe(unsigned index) const;
+    void play(unsigned index, bool queue) const;
+
     unsigned base() const;
     unsigned effective() const;
     bool set(unsigned value, unsigned mask) const;

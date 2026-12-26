@@ -103,6 +103,23 @@ unit、item 和 destructable 继承此只读属性。请在 Session 处理函数
 | `alpha` | `appearance.alpha -> integer` | 基础不透明度，0 为全透明，255 为不透明。独立于 RGB。 | `components::ReadAppearance` |
 | `effective_color` | `appearance.effective_color -> table` | 只读，当前 Sprite 的 RGB 副本。受本地可见性和游戏状态影响。 | `components::ReadAppearance` |
 | `effective_alpha` | `appearance.effective_alpha -> integer` | 只读，当前 Sprite 的不透明度。游戏效果可能暂时覆盖基础值。 | `components::ReadAppearance` |
+| `position` | `appearance.position -> table` | 视觉坐标 {x, y, z} 的副本。整体写入世界坐标，各轴范围 ±65536。移动单位会停止位置跟随，使用 follow 恢复。 | `components::ReadAppearance` |
+| `rotation` | `appearance.rotation -> table` | 姿态 {yaw, pitch, roll} 的副本，角度制。整体写入会固定移动单位的朝向。 | `components::ReadAppearance` |
+| `follow` | `appearance:follow() -> boolean` | 为有移动组件的单位重新绑定位置和旋转，下一次原生更新生效。物品、静态单位或不支持的控制器返回 false。 | `components::ReadAppearance` |
+| `animation` | `appearance.animation -> animation` | 当前实例的动画视图，换模型后仍跟随同一实例。 | `components::ReadAppearance` |
+
+## animation — 动画序列
+
+按当前模型解析，游戏可以打断或改写播放队列。详见[实例表现](../modding/appearance.md)。
+
+| 名称 | 签名 | 说明 | C++ 实现 |
+| --- | --- | --- | --- |
+| `owner` | `animation.owner -> unit \| item` | 所属 Agent，只读。 | `components::ReadAnimation` |
+| `rate` | `animation.rate -> number` | 单位基础动画倍率或物品当前倍率，范围 0 到 100。 | `components::ReadAnimation` |
+| `effective_rate` | `animation.effective_rate -> number` | 当前 Sprite 播放倍率，只读。 | `components::ReadAnimation` |
+| `sequences` | `animation:sequences() -> table[]` | 当前模型的序列列表，每项包含零基 index、name 和原速秒数 duration。 | `components::ReadAnimation` |
+| `play` | `animation:play(sequence) -> boolean` | 按零基索引或名称请求播放。找不到序列返回 false，保留原队列。 | `components::ReadAnimation` |
+| `queue` | `animation:queue(sequence) -> boolean` | 按相同规则请求追加。返回 true 只表示找到序列并提交指令。 | `components::ReadAnimation` |
 
 ## movement — 移动视图
 

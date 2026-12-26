@@ -6,7 +6,7 @@
 
 namespace components {
   // A widget caches its views by logical slot, never by native address.
-  enum class View { Appearance, Movement, Defense, Attack, Weapons, First, Second };
+  enum class View { Appearance, Animation, Movement, Defense, Attack, Weapons, First, Second };
   constexpr char meta[] = "shw3.component";
 
   inline int Push(lua_State* L, int owner, View view) {
@@ -130,9 +130,117 @@ namespace components {
     return a;
   }
 
+  inline int Vector(lua_State* L, classic::Appearance::Vector v, bool rotation) {
+    lua_createtable(L, 0, 3);
+    unsigned i = 0;
+    for (auto name : rotation ? std::array{"yaw", "pitch", "roll"} : std::array{"x", "y", "z"}) {
+      lua_pushnumber(L, v[i++]);
+      lua_setfield(L, -2, name);
+    }
+    return 1;
+  }
+
+  inline float Axis(lua_State* L, const char* key, float limit) {
+    lua_pushstring(L, key);
+    lua_rawget(L, 3);
+    auto value = Number(L, -1, -limit, limit);
+    lua_pop(L, 1);
+    return value;
+  }
+
+  inline classic::Appearance Animation(lua_State* L) {
+    const auto r = Check(L);
+    if (r.view != View::Animation) luaL_argerror(L, 1, "animation expected");
+    return Appearance(L, r);
+  }
+
+  inline int Sequences(lua_State* L) {
+    auto a = Animation(L);
+    lua_newtable(L);
+    int next = 1;
+    for (unsigned i = 0, n = a.count(); i < n; ++i) {
+      auto seq = a.describe(i);
+      if (!seq.name) continue;
+      lua_createtable(L, 0, 3);
+      lua_pushinteger(L, i);
+      lua_setfield(L, -2, "index");
+      lua_pushstring(L, seq.name);
+      lua_setfield(L, -2, "name");
+      lua_pushnumber(L, seq.milliseconds / 1000.);
+      lua_setfield(L, -2, "duration");
+      lua_rawseti(L, -2, next++);
+    }
+    return 1;
+  }
+
+  // Models spell numbered variants both "Attack - 1" and "Attack -1".
+  // Prefer an exact sequence name; never let "Attack" pick "Attack Defend".
+  inline bool SameName(std::string_view a, std::string_view b) {
+    auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? c + 32 : int(c); };
+    return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(),
+        [&](char x, char y) { return lower(x) == lower(y); });
+  }
+
+  inline unsigned FindSequence(classic::Appearance a, std::string_view name, unsigned n) {
+    unsigned match = n;
+    if (name.empty()) return n;
+    for (unsigned i = 0; i < n; ++i) {
+      auto seq = a.describe(i);
+      if (!seq.name) continue;
+      std::string_view label(seq.name);
+      if (SameName(name, label)) return i;
+      if (match != n || !SameName(name, label.substr(0, name.size()))) continue;
+      auto suffix = label.substr(name.size());
+      if (!suffix.starts_with(" -")) continue;
+      suffix.remove_prefix(2);
+      while (suffix.starts_with(' ')) suffix.remove_prefix(1);
+      if (!suffix.empty() && suffix.find_first_not_of("0123456789") == suffix.npos) match = i;
+    }
+    return match;
+  }
+
+  template<bool queue> int Play(lua_State* L) {
+    const int args = lua_gettop(L);
+    auto a = Animation(L);
+    // Native playback allocates a queue entry before validating the index.
+    unsigned n = a.count(), index = n;
+    if (args >= 2 && lua_isinteger(L, 2)) {
+      auto id = static_cast<lua_Unsigned>(lua_tointeger(L, 2));
+      if (id < n) index = static_cast<unsigned>(id);
+    } else if (args >= 2 && lua_type(L, 2) == LUA_TSTRING) {
+      index = FindSequence(a, Key(L), n);
+    } else return luaL_argerror(L, 2, "sequence index or name expected");
+    bool valid = index < n && a.describe(index).name;
+    if (valid) a.play(index, queue);
+    lua_pushboolean(L, valid);
+    return 1;
+  }
+
+  inline int ReadAnimation(lua_State* L, classic::Appearance a, std::string_view key) {
+    if (key == "owner") return 1;
+    if (key == "rate") lua_pushnumber(L, a.rate());
+    else if (key == "effective_rate") lua_pushnumber(L, a.effectiveRate());
+    else if (key == "sequences") lua_pushcfunction(L, Sequences);
+    else if (key == "play") lua_pushcfunction(L, Play<false>);
+    else if (key == "queue") lua_pushcfunction(L, Play<true>);
+    else return luaL_error(L, "unknown animation member");
+    return 1;
+  }
+
+  inline int Follow(lua_State* L) {
+    const auto r = Check(L);
+    if (r.view != View::Appearance) return luaL_argerror(L, 1, "appearance expected");
+    lua_pushboolean(L, Appearance(L, r).follow());
+    return 1;
+  }
+
   inline int ReadAppearance(lua_State* L, classic::Appearance a, std::string_view key) {
     if (key == "owner") return 1;
-    if (key == "model") lua_pushstring(L, a.model());
+    if (key == "position") return Vector(L, a.position(), false);
+    if (key == "rotation") return Vector(L, a.rotation(), true);
+    if (key == "animation") return Push(L, -1, View::Animation);
+    if (key == "follow") lua_pushcfunction(L, Follow);
+    else if (key == "model") lua_pushstring(L, a.model());
     else if (key == "scale") lua_pushnumber(L, a.scale());
     else if (key == "alpha" || key == "effective_alpha")
       lua_pushinteger(L, (key == "alpha" ? a.base() : a.effective()) >> 24);
@@ -156,7 +264,14 @@ namespace components {
 
   inline int WriteAppearance(lua_State* L, const Receiver& r) {
     auto key = Key(L);
-    if (key == "model") {
+    if (key == "position" || key == "rotation") {
+      luaL_checktype(L, 3, LUA_TTABLE);
+      auto a = Appearance(L, r);
+      bool ok = key == "position"
+          ? a.position({Axis(L, "x", 65536), Axis(L, "y", 65536), Axis(L, "z", 65536)})
+          : a.rotation({Axis(L, "yaw", 360), Axis(L, "pitch", 90), Axis(L, "roll", 360)});
+      if (!ok) return luaL_error(L, "unsupported native transform controller");
+    } else if (key == "model") {
       luaL_checktype(L, 3, LUA_TSTRING);
       size_t n;
       auto path = lua_tolstring(L, 3, &n);
@@ -187,6 +302,7 @@ namespace components {
 
   inline int Index(lua_State* L) {
     const auto r = Check(L);
+    if (r.view == View::Animation) return ReadAnimation(L, Appearance(L, r), Key(L));
     if (r.view == View::Appearance) return ReadAppearance(L, Appearance(L, r), Key(L));
     if (r.view == View::Weapons) {
       r.attack(L);
@@ -250,6 +366,11 @@ namespace components {
 
   inline int Write(lua_State* L) {
     const auto r = Check(L);
+    if (r.view == View::Animation) {
+      if (Key(L) != "rate") return luaL_error(L, "unknown or read-only animation member");
+      Appearance(L, r).rate(r.handle, Number(L, 3, 0, 100));
+      return 0;
+    }
     if (r.view == View::Appearance) return WriteAppearance(L, r);
     if (r.view == View::Movement) {
       if (Key(L) != "base_speed") return luaL_error(L, "unknown or read-only movement member");
