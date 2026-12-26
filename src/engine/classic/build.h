@@ -22,6 +22,10 @@ struct JassLayout {
   size_t scriptInstance{}, scriptVtable{}, reverseKey{};
   std::variant<ReverseSymbols, IndexedSymbols> symbols{};
 };
+struct HeroLayout {
+  unsigned component, strengthGrowth, agilityGrowth, intelligenceGrowth;
+};
+
 struct VitalLayout {
   unsigned life, mana;
   size_t addLife, addMana, addModifier, resolveProperty;
@@ -179,6 +183,7 @@ struct GameBuild {
   CombatLayout combat;
   MovementLayout movement;
   VitalLayout vitals;
+  HeroLayout hero;
   AbilityLayout ability;
   SpellLayout spell;
   struct VariantLayout {

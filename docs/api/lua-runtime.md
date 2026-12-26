@@ -83,6 +83,7 @@ unit、item 和 destructable 继承此只读属性。请在 Session 处理函数
 | `type_id` | `unit.type_id -> string` | 当前四字节单位类型 ID，只读。与 data.units 的键相同。 | `units::TypeId` |
 | `change_type` | `unit:change_type(id[, options]) -> boolean[, reason]` | 同步转换存活单位，保持实例身份。目标须已发布。同类型直接成功。life、mana 各选 ratio（默认，保留比例）、absolute（保留当前值）、deficit（保留缺口）或 keep（跳过该资源的上限更新）。abilities 选 update（默认，更新普通技能列表）或 keep（跳过列表更新）。无效选项报错。失败原因有 invalid_unit、unknown_type、unsupported（跨英雄类别）、not_applied（调用后未确认原实例变为目标类型）。 | `units::ChangeType` |
 | `dead` | `unit.dead -> boolean` | 原生死亡标志。死亡期间限时恢复仍可使生命值大于零。 | `units::Dead` |
+| `hero` | `unit.hero -> hero \| nil` | 当前英雄组件。没有 AHer 时返回 nil。 | `components::Get<components::View::Hero>` |
 | `life` | `unit.life -> vital` | 当前单位的生命视图。通用 widget 数值读取见 current_life。 | `components::Get<components::View::Life>` |
 | `mana` | `unit.mana -> vital` | 当前单位的魔法视图，即使上限为零也存在。 | `components::Get<components::View::Mana>` |
 | `movement` | `unit.movement -> movement \| nil` | 当前移动组件的视图。无可用组件时为 nil。 | `components::Get<components::View::Movement>` |
@@ -136,6 +137,39 @@ unit、item 和 destructable 继承此只读属性。请在 Session 处理函数
 | `sequences` | `animation:sequences() -> table[]` | 当前模型的序列列表，每项包含零基 index、name 和原速秒数 duration。 | `components::ReadAnimation` |
 | `play` | `animation:play(sequence) -> boolean` | 按零基索引或名称请求播放。找不到序列返回 false，保留原队列。 | `components::ReadAnimation` |
 | `queue` | `animation:queue(sequence) -> boolean` | 按相同规则请求追加。返回 true 只表示找到序列并提交指令。 | `components::ReadAnimation` |
+
+## hero — 英雄
+
+实时组件。等级和经验更新遵循地图规则，详见[英雄培养](../modding/heroes.md)。
+
+| 名称 | 签名 | 说明 | C++ 实现 |
+| --- | --- | --- | --- |
+| `unit` | `hero.unit -> unit` | 所属单位。 | `components::ReadHero` |
+| `ability` | `hero.ability -> ability` | 当前挂载的 AHer 实例。 | `components::ReadHero` |
+| `strength` | `hero.strength -> attribute` | 力量。 | `components::ReadHero` |
+| `agility` | `hero.agility -> attribute` | 敏捷。 | `components::ReadHero` |
+| `intelligence` | `hero.intelligence -> attribute` | 智力。 | `components::ReadHero` |
+| `level` | `hero.level -> integer` | 读写等级。写入正整数，默认不播放特效。地图决定最高等级。 | `components::ReadHero` |
+| `experience` | `hero.experience -> integer` | 读写累计经验，目标不能低于当前经验。降低等级请写 level。 | `components::ReadHero` |
+| `skill_points` | `hero.skill_points -> integer` | 可用技能点，只读。 | `components::ReadHero` |
+| `set_level` | `hero:set_level(level [, show_effects])` | 升级时可选播放特效，降级由游戏回退经验和技能。 | `components::ReadHero` |
+| `set_experience` | `hero:set_experience(xp [, show_effects])` | 设定不低于当前值的整数经验，特效默认关闭。 | `components::ReadHero` |
+| `add_experience` | `hero:add_experience(amount [, show_effects])` | 增加非负整数经验，特效默认关闭。 | `components::ReadHero` |
+| `add_skill_points` | `hero:add_skill_points(delta) -> boolean` | 按整数增减技能点，结果不可为负，返回游戏报告的成功标志。 | `components::ReadHero` |
+
+## attribute — 英雄三围
+
+力量、敏捷、智力共用此视图。游戏负责派生更新，敏捷没有对应的生命或魔法策略。
+
+| 名称 | 签名 | 说明 | C++ 实现 |
+| --- | --- | --- | --- |
+| `unit` | `attribute.unit -> unit` | 所属单位。 | `components::ReadAttribute` |
+| `base` | `attribute.base -> integer` | 当前等级下不含额外加成的属性。写入非负整数，默认 delta。 | `components::ReadAttribute` |
+| `total` | `attribute.total -> integer` | 包含能力贡献的合计值，只读。 | `components::ReadAttribute` |
+| `bonus` | `attribute.bonus -> integer` | total 减 base，包含装备等额外贡献，只读。 | `components::ReadAttribute` |
+| `growth` | `attribute.growth -> number` | 英雄实例当前的每级成长系数，只读。 | `components::ReadAttribute` |
+| `set_base` | `attribute:set_base(value [, policy])` | 设基础值。delta 让当前生命或魔法跟随上限差额，ratio 保持比例。 | `components::ReadAttribute` |
+| `add_base` | `attribute:add_base(delta [, policy])` | 增减基础值，策略同 set_base。结果必须是非负整数。 | `components::ReadAttribute` |
 
 ## vital — 生命与魔法
 

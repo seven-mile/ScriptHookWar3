@@ -149,6 +149,7 @@
     <ClInclude Include="src\engine\classic\appearance.h" />
     <ClCompile Include="src\engine\classic\appearance.cpp" />
     <ClInclude Include="src\engine\classic\movement.h" />
+    <ClInclude Include="src\engine\classic\hero.h" />
     <ClInclude Include="src\engine\classic\vital.h" />
     <ClInclude Include="src\engine\classic\selection.h" />
     <ClCompile Include="src\engine\classic\session.cpp" />

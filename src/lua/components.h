@@ -3,11 +3,15 @@
 #include "engine/classic/appearance.h"
 #include "engine/classic/movement.h"
 #include "engine/classic/vital.h"
+#include "engine/classic/hero.h"
 #include "lua/ability.h"
 
 namespace components {
   // A widget caches its views by logical slot, never by native address.
-  enum class View { Appearance, Animation, Life, Mana, Movement, Defense, Attack, Weapons, First, Second };
+  enum class View {
+    Appearance, Animation, Life, Mana, Movement, Defense, Attack, Weapons, First, Second,
+    Hero, Strength, Agility, Intelligence
+  };
   constexpr char meta[] = "shw3.component";
 
   inline int Push(lua_State* L, int owner, View view) {
@@ -35,7 +39,8 @@ namespace components {
   template<View view> int Get(lua_State* L) {
     jass::RequireWorld(L);
     const auto& unit = jass::CheckHandle(L, 1);
-    if ((view == View::Appearance && !classic::Appearance{classic::BorrowAgent(unit.value)}.sprite()) ||
+    if ((view == View::Hero && !classic::Hero::borrow(unit.value).ability) ||
+        (view == View::Appearance && !classic::Appearance{classic::BorrowAgent(unit.value)}.sprite()) ||
         (view == View::Attack && !classic::Attack::borrow(unit.value)) ||
         (view == View::Movement && !classic::Movement::borrow(unit.value))) {
       lua_pushnil(L);
@@ -408,8 +413,118 @@ namespace components {
     return 1;
   }
 
+  inline bool IsAttribute(View view) {
+    return view == View::Strength || view == View::Agility || view == View::Intelligence;
+  }
+
+  inline classic::Hero Hero(lua_State* L, const Receiver& r) {
+    if (r.view != View::Hero && !IsAttribute(r.view)) luaL_argerror(L, 1, "hero expected");
+    auto h = classic::Hero::borrow(r.handle);
+    if (!h.ability) luaL_error(L, "hero component unavailable");
+    return h;
+  }
+
+  inline classic::Hero::Attribute Attribute(lua_State* L, const Receiver& r) {
+    auto h = Hero(L, r);
+    if (r.view == View::Strength) return h.strength();
+    if (r.view == View::Agility) return h.agility();
+    if (r.view != View::Intelligence) luaL_argerror(L, 1, "hero attribute expected");
+    return h.intelligence();
+  }
+
+  inline int HeroInteger(lua_State* L, int index, int64_t lower, int64_t upper = INT_MAX) {
+    luaL_checktype(L, index, LUA_TNUMBER);
+    const auto n = luaL_checkinteger(L, index);
+    if (n < INT_MIN || n > INT_MAX || n < lower || n > upper)
+      luaL_argerror(L, index, "hero value outside supported range");
+    return static_cast<int>(n);
+  }
+
+  inline void SetExperience(lua_State* L, classic::Hero h, int index, bool effects) {
+    const auto xp = HeroInteger(L, index, 0);
+    if (xp < h.experience()) luaL_argerror(L, index, "experience cannot decrease; lower hero.level instead");
+    h.setExperience(xp, effects);
+  }
+
+  template<bool add> int ChangeBase(lua_State* L) {
+    bool delta = true;
+    if (!lua_isnoneornil(L, 3)) {
+      luaL_checktype(L, 3, LUA_TSTRING);
+      size_t n;
+      const char* s = lua_tolstring(L, 3, &n);
+      const std::string_view policy(s, n);
+      if (policy == "ratio") delta = false;
+      else if (policy != "delta") return luaL_argerror(L, 3, "expected delta or ratio");
+    }
+    const auto a = Attribute(L, Check(L));
+    const int old = add ? a.value(false) : 0;
+    const int amount = HeroInteger(L, 2, INT_MIN);
+    const auto target = int64_t(old) + amount;
+    if (target < 0 || target > INT_MAX) return luaL_argerror(L, 2, "invalid base attribute");
+    a.set(static_cast<int>(target), delta);
+    return 0;
+  }
+
+  enum class Progress { Level, Experience, Gain, Points };
+
+  template<Progress op> int Advance(lua_State* L) {
+    bool show = false;
+    if (op != Progress::Points && !lua_isnoneornil(L, 3)) {
+      luaL_checktype(L, 3, LUA_TBOOLEAN);
+      show = lua_toboolean(L, 3);
+    }
+    const auto r = Check(L);
+    if (r.view != View::Hero) return luaL_argerror(L, 1, "hero expected");
+    const auto h = Hero(L, r);
+    if constexpr (op == Progress::Level)
+      h.setLevel(HeroInteger(L, 2, 1), show);
+    else if constexpr (op == Progress::Experience)
+      SetExperience(L, h, 2, show);
+    else if constexpr (op == Progress::Gain)
+      h.addExperience(HeroInteger(L, 2, 0, int64_t(INT_MAX) - h.experience()), show);
+    else {
+      const int64_t points = h.skillPoints();
+      lua_pushboolean(L, h.addSkillPoints(HeroInteger(L, 2, -points, INT_MAX - points)));
+      return 1;
+    }
+    return 0;
+  }
+
+  inline int ReadHero(lua_State* L, const Receiver& r, std::string_view key) {
+    const auto h = Hero(L, r);
+    if (key == "unit") return 1;
+    if (key == "ability") return jass::PushAgent(L, h.ability, "ability");
+    if (key == "strength") return Push(L, -1, View::Strength);
+    if (key == "agility") return Push(L, -1, View::Agility);
+    if (key == "intelligence") return Push(L, -1, View::Intelligence);
+    if (key == "level") lua_pushinteger(L, h.level());
+    else if (key == "experience") lua_pushinteger(L, h.experience());
+    else if (key == "skill_points") lua_pushinteger(L, h.skillPoints());
+    else if (key == "set_level") lua_pushcfunction(L, Advance<Progress::Level>);
+    else if (key == "set_experience") lua_pushcfunction(L, Advance<Progress::Experience>);
+    else if (key == "add_experience") lua_pushcfunction(L, Advance<Progress::Gain>);
+    else if (key == "add_skill_points") lua_pushcfunction(L, Advance<Progress::Points>);
+    else return luaL_error(L, "unknown hero member");
+    return 1;
+  }
+
+  inline int ReadAttribute(lua_State* L, const Receiver& r, std::string_view key) {
+    const auto a = Attribute(L, r);
+    if (key == "unit") return 1;
+    if (key == "base") lua_pushinteger(L, a.value(false));
+    else if (key == "total") lua_pushinteger(L, a.value(true));
+    else if (key == "bonus") lua_pushinteger(L, int64_t(a.value(true)) - a.value(false));
+    else if (key == "growth") lua_pushnumber(L, a.growth);
+    else if (key == "set_base") lua_pushcfunction(L, ChangeBase<false>);
+    else if (key == "add_base") lua_pushcfunction(L, ChangeBase<true>);
+    else return luaL_error(L, "unknown hero attribute member");
+    return 1;
+  }
+
   inline int Index(lua_State* L) {
     const auto r = Check(L);
+    if (r.view == View::Hero) return ReadHero(L, r, Key(L));
+    if (IsAttribute(r.view)) return ReadAttribute(L, r, Key(L));
     if (r.view == View::Life || r.view == View::Mana) return ReadVital(L, Vital(L, r), Key(L));
     if (r.view == View::Animation) return ReadAnimation(L, Appearance(L, r), Key(L));
     if (r.view == View::Appearance) return ReadAppearance(L, Appearance(L, r), Key(L));
@@ -475,6 +590,19 @@ namespace components {
 
   inline int Write(lua_State* L) {
     const auto r = Check(L);
+    if (r.view == View::Hero) {
+      const auto h = Hero(L, r);
+      const auto key = Key(L);
+      if (key == "level") h.setLevel(HeroInteger(L, 3, 1), false);
+      else if (key == "experience") SetExperience(L, h, 3, false);
+      else return luaL_error(L, "unknown or read-only hero member");
+      return 0;
+    }
+    if (IsAttribute(r.view)) {
+      if (Key(L) != "base") return luaL_error(L, "unknown or read-only hero attribute");
+      Attribute(L, r).set(HeroInteger(L, 3, 0), true);
+      return 0;
+    }
     if (r.view == View::Life || r.view == View::Mana) {
       auto v = Vital(L, r);
       const auto key = Key(L);
