@@ -134,6 +134,8 @@
     <ClInclude Include="src\engine\classic\objects\assets.h" />
     <ClCompile Include="src\engine\classic\objects\loader.cpp" />
     <ClCompile Include="src\engine\classic\objects\source_view.cpp" />
+    <ClCompile Include="src\engine\classic\objects\variant_native.cpp" />
+    <ClInclude Include="src\engine\classic\objects\variant_native.h" />
     <ClCompile Include="src\engine\classic\objects\publication.cpp" />
     <ClCompile Include="src\engine\classic\objects\publication_native.cpp" />
     <ClCompile Include="src\engine\classic\objects\map_host.cpp" />

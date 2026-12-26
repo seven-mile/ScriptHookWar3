@@ -3,6 +3,7 @@
 #include "engine/classic/memory.h"
 #include "engine/classic/objects/objects.h"
 #include "objects/map_wire.h"
+#include "engine/classic/objects/variant_native.h"
 #include <array>
 #include <memory>
 #include <utility>
@@ -117,6 +118,17 @@ namespace classic {
       View* current = nullptr;
     };
     Binding binding;
+
+    // Keep one Reader per World. Its last input must outlive the binding.
+    struct Input {
+      std::string bytes;
+      Local file;
+    };
+    struct Scratch {
+      std::unique_ptr<Input> input;
+      Local metadata, reader;
+    };
+    Scratch* scratch = nullptr;
   } // namespace
 
   bool activateSource(const objects::Source& source, const objects::Database& edits,
@@ -143,7 +155,49 @@ namespace classic {
     return true;
   }
 
+  bool buildVariant(VariantRecord& record, int key, const objects::Source& source,
+                    const objects::Database& edits, const std::string& map) {
+    constexpr auto k = objects::Kind::Ability;
+    const auto& layout = *g_build->view;
+    Routes routes;
+    if (!routes.locate(layout)) return false;
+    const auto live = routes.read();
+    if (!live.owner[k] || !live.reader[k] || !live.metadata[k]) return false;
+    auto owner = *reinterpret_cast<const SourceViewLayout::Owner*>(live.owner[k]);
+    auto vtable = g_engineBase + g_build->objects.files[k];
+    if (!owner.file || MemRead(owner.file) != vtable || owner.metadata != live.metadata[k])
+      return false;
+
+    auto input = std::make_unique<Input>();
+    input->file.init(layout.fileCtor);
+    memcpy(input->file.bytes, &vtable, sizeof vtable);
+    if (!buildFile(source, edits, k, map, input->bytes, input->file.bytes)) return false;
+    if (!scratch) {
+      scratch = new Scratch{};
+      scratch->metadata.init(layout.metadataCtor[metadataKind(k)]);
+      scratch->reader.init(layout.readerCtor[k]);
+    }
+    auto reader = scratch->reader.address();
+    auto metadata = scratch->metadata.address();
+    if (MemRead(reader) != MemRead(live.reader[k]) || MemRead(metadata) != MemRead(live.metadata[k]))
+      return false;
+    owner.file = input->file.address();
+    owner.metadata = metadata;
+    native<void(__thiscall*)(size_t, int, size_t)>(layout.bind)(reader, 0, owner.file);
+    scratch->input = std::move(input);
+    auto roots = live;
+    roots.reader[k] = reader;
+    roots.metadata[k] = metadata;
+    roots.owner[k] = reinterpret_cast<size_t>(&owner);
+    routes.set(roots);
+    const bool ok = record.rebuild(key);
+    routes.set(live);
+    return ok;
+  }
+
   void restoreSource() {
+    delete scratch;
+    scratch = nullptr;
     if (!binding.current) return;
     binding.routes.set(binding.baseline);
     while (auto view = binding.current) {
