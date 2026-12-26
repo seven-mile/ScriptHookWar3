@@ -177,6 +177,16 @@ main.lua 返回的 factory 函数在 Session 建立时收到的唯一参数，�
 | `unit` | `ability.unit -> unit \| nil` | 当前挂载单位。已解除挂载时返回 nil，失效句柄报错。 | `abilities::Unit` |
 | `is_attached` | `ability:is_attached() -> boolean` | 检查当前 Agent 身份及在所属单位能力链中的成员关系。失效后返回 false。 | `abilities::Attached` |
 | `remove` | `ability:remove() -> boolean` | 请求游戏移除该普通技能。要求仍挂载且同一单位上的物编 ID 唯一。永久性不阻止显式移除。 | `abilities::Modify<abilities::Edit::Remove>` |
+| `level` | `ability.level -> integer` | 当前实例等级，从 1 开始。 | `abilities::GetStat<abilities::Stat::Level>` |
+| `set_level` | `ability:set_level(level) -> integer \| nil` | 按原生升级或降级流程设置正整数等级，返回游戏限制后的实际值。要求普通技能已挂载且 ID 唯一，失败返回 nil。 | `abilities::Apply<abilities::Operation::Level>` |
+| `mana_cost` | `ability.mana_cost -> integer \| nil` | 当前等级的原生耗魔读数。以下法术字段仅对已挂载且可识别的 CAbilitySpell 实例返回值。 | `abilities::GetStat<abilities::Stat::Mana>` |
+| `cooldown` | `ability.cooldown -> number \| nil` | 当前等级配置的冷却秒数。 | `abilities::GetStat<abilities::Stat::Duration>` |
+| `cooldown_remaining` | `ability.cooldown_remaining -> number \| nil` | 当前法术的剩余冷却秒数，未冷却时为 0。 | `abilities::GetStat<abilities::Stat::Remaining>` |
+| `start_cooldown` | `ability:start_cooldown(seconds) -> boolean` | 启动或替换当前倒计时。接受 0 到 86400 秒，0 等同于结束。仅限可修改的普通法术。 | `abilities::Apply<abilities::Operation::Start>` |
+| `end_cooldown` | `ability:end_cooldown() -> boolean` | 结束当前法术的倒计时。成功表示已调用原生操作。 | `abilities::Apply<abilities::Operation::End>` |
+| `can_override_costs` | `ability.can_override_costs -> boolean \| nil` | 该实例是否支持原生私有耗魔和冷却时长。当前仅在 1.31.1 两端开放，非法术返回 nil。 | `abilities::GetStat<abilities::Stat::Overrides>` |
+| `set_mana_cost` | `ability:set_mana_cost(amount) -> boolean` | 覆盖当前等级的耗魔，接受非负 32 位有符号整数。首次写入使该实例使用私有定义。不支持或未确认写入时返回 false。 | `abilities::Apply<abilities::Operation::Mana>` |
+| `set_cooldown` | `ability:set_cooldown(seconds) -> boolean` | 覆盖当前等级配置的冷却时长，接受 0 到 86400 秒。与耗魔共用私有定义，不重排当前倒计时。不支持或未确认写入时返回 false。 | `abilities::Apply<abilities::Operation::Duration>` |
 | `permanence_count` | `ability.permanence_count -> integer` | 原生永久计数。正值可使普通技能跨越单位类型转换，计数由游戏与所有 Mod 共享。 | `abilities::Permanence` |
 | `add_permanence` | `ability:add_permanence() -> boolean` | 给当前普通技能实例增加一层永久性。失效、已卸载、不支持或计数越界时返回 false。 | `abilities::Modify<abilities::Edit::AddPermanence>` |
 | `remove_permanence` | `ability:remove_permanence() -> boolean` | 撤销一层永久性。计数为零时返回 false。降到零不会立刻卸载技能。 | `abilities::Modify<abilities::Edit::RemovePermanence>` |

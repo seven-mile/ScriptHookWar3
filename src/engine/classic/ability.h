@@ -82,14 +82,83 @@ namespace classic {
     return unit && AgentIdentity(unit) == identity && UniqueAbility(unit, id, match) ? match : 0;
   }
 
-  inline bool RemoveAbility(size_t a) {
+  inline size_t UniqueOwnerHandle(size_t a) {
     const auto unit = AttachedUnit(a);
     const auto id = AbilityId(a);
     size_t match;
-    if (!unit || !Ordinary(id) || !UniqueAbility(unit, id, match) || match != a) return false;
+    if (!unit || !Ordinary(id) || !UniqueAbility(unit, id, match) || match != a) return 0;
     const auto handle = AgentToHandle(unit);
-    return handle && BorrowAgent(handle) == unit && CallFn<bool>("UnitRemoveAbility", handle, id);
+    return handle && BorrowAgent(handle) == unit ? handle : 0;
   }
+
+  inline bool RemoveAbility(size_t a) {
+    const auto handle = UniqueOwnerHandle(a);
+    return handle && CallFn<bool>("UnitRemoveAbility", handle, AbilityId(a));
+  }
+
+  inline int AbilityLevel(size_t a) {
+    return MemRead<int>(a + AbilityLayout::level) + 1;
+  }
+
+  inline int SetAbilityLevel(size_t a, int level) {
+    const auto handle = UniqueOwnerHandle(a);
+    if (!handle) return 0;
+    const auto id = AbilityId(a);
+    const auto identity = AgentIdentity(a);
+    // The engine clamps to its level count and runs each upgrade/downgrade.
+    if (!CallFn<int>("SetUnitAbilityLevel", handle, id, level)) return 0;
+    const auto unit = BorrowAgent(handle);
+    size_t match;
+    if (!unit || !UniqueAbility(unit, id, match) || !match || AgentIdentity(match) != identity)
+      return 0;
+    return AbilityLevel(match);
+  }
+
+  // Dispatch through the instance so modal spells keep their overrides.
+  // Never treat a generic ability (including Attack or Move) as a spell.
+  struct Spell {
+    size_t object;
+    const SpellLayout& layout = g_build->spell;
+
+    template<class R, class... Args> R call(size_t slot, Args... args) const {
+      using Fn = R(__thiscall*)(size_t, Args...);
+      return reinterpret_cast<Fn>(MemRead(MemRead(object) + slot * sizeof(size_t)))(object, args...);
+    }
+
+    explicit operator bool() const {
+      return object && MemRead(MemRead(object) + layout.remainingSlot * sizeof(size_t)) ==
+                           g_engineBase + layout.remaining;
+    }
+    bool canOverrideCosts() const { return layout.costSetterSlot && Ordinary(AbilityId(object)); }
+    int mana() const { return call<int>(layout.manaSlot()); }
+    float duration() const {
+      float seconds = 0;
+      call<float*>(layout.durationSlot(), &seconds, AbilityLevel(object) - 1);
+      return seconds;
+    }
+    float remaining() const {
+      float seconds = 0;
+      call<float*>(layout.remainingSlot, &seconds, 0);
+      return seconds;
+    }
+    // First write copies the native definition, including other levels.
+    bool setMana(int amount) const {
+      if (!layout.costSetterSlot) return false;
+      call<void>(layout.costSetterSlot, AbilityLevel(object) - 1, amount);
+      return mana() == amount;
+    }
+    bool setDuration(float seconds) const {
+      if (!layout.costSetterSlot) return false;
+      const auto slot = layout.costSetterSlot + 1;
+      call<void>(slot, AbilityLevel(object) - 1, &seconds);
+      return duration() == seconds;
+    }
+    void start(float seconds) const {
+      if (seconds == 0) end();
+      else call<void>(layout.startSlot, &seconds);
+    }
+    void end() const { call<void>(layout.endSlot()); }
+  };
 
   inline int Permanence(size_t a) {
     return MemRead<int>(a + AbilityLayout::permanenceCount);

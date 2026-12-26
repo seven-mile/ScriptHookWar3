@@ -123,6 +123,15 @@ struct ObjectLayout {
 
 enum class ResolverApi { Manager, Fastcall, Stack };
 enum class ActivationAbi { Standard, ExtraFlag };
+struct SpellLayout {
+  // The remaining-time getter is shared by the CAbilitySpell family.
+  size_t remaining, remainingSlot, startSlot;
+  // Private per-level records must survive a save/load round trip.
+  size_t costSetterSlot = 0;
+  size_t durationSlot() const { return remainingSlot + 4; }
+  size_t endSlot() const { return startSlot + 1; }
+  size_t manaSlot() const { return startSlot + 12; }
+};
 struct AbilityLayout {
   size_t head, resolveLink, resolveOwner;
   size_t disable, enable, notifyOwner;
@@ -134,6 +143,7 @@ struct AbilityLayout {
   static constexpr size_t permanenceCount = id + 4;
   static constexpr size_t disableCount = permanenceCount + 4;
   static constexpr size_t hideCount = disableCount + 4;
+  static constexpr size_t level = sizeof(size_t) == 8 ? 0x74 : 0x50;
 };
 struct HandleLayout {
   size_t handleCall, toHandle;
@@ -162,6 +172,7 @@ struct GameBuild {
   CombatLayout combat;
   MovementLayout movement;
   AbilityLayout ability;
+  SpellLayout spell;
   size_t changeType;
   size_t selection;
   HandleLayout handles;

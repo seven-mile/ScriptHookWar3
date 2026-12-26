@@ -56,6 +56,56 @@ namespace abilities {
     return 1;
   }
 
+  enum class Stat { Level, Mana, Duration, Remaining, Overrides };
+
+  template<Stat stat> int GetStat(lua_State* L) {
+    const auto a = Check(L, "ability");
+    const classic::Spell spell{a};
+    if constexpr (stat == Stat::Level) lua_pushinteger(L, classic::AbilityLevel(a));
+    else if (!spell || !classic::AttachedUnit(a)) lua_pushnil(L);
+    else if constexpr (stat == Stat::Overrides)
+      lua_pushboolean(L, spell.canOverrideCosts());
+    else if constexpr (stat == Stat::Mana) lua_pushinteger(L, spell.mana());
+    else if constexpr (stat == Stat::Duration) lua_pushnumber(L, spell.duration());
+    else lua_pushnumber(L, spell.remaining());
+    return 1;
+  }
+
+  enum class Operation { Level, Start, End, Mana, Duration };
+
+  template<Operation op> int Apply(lua_State* L) {
+    const auto& h = Receiver(L);
+    if (lua_gettop(L) != (op == Operation::End ? 1 : 2)) return luaL_error(L, "wrong argument count");
+    int value = 0;
+    float seconds = 0;
+    if constexpr (op == Operation::Level || op == Operation::Mana) {
+      const auto n = luaL_checkinteger(L, 2);
+      if (n < (op == Operation::Level ? 1 : 0) || n > INT_MAX)
+        return luaL_argerror(L, 2, "integer outside native range");
+      value = static_cast<int>(n);
+    } else if constexpr (op != Operation::End) {
+      seconds = static_cast<float>(luaL_checknumber(L, 2));
+      if (!(seconds >= 0 && seconds <= 86400)) return luaL_argerror(L, 2, "invalid cooldown");
+    }
+    const auto a = jass::Valid(h) ? classic::BorrowAgent(h.value) : 0;
+    const classic::Spell spell{a};
+    bool ok = false;
+    if constexpr (op == Operation::Level) {
+      const auto level = a ? classic::SetAbilityLevel(a, value) : 0;
+      if (level) lua_pushinteger(L, level);
+      else lua_pushnil(L);
+      return 1;
+    } else if (spell && classic::AttachedUnit(a) && classic::Ordinary(classic::AbilityId(a))) {
+      ok = true;
+      if constexpr (op == Operation::Start) spell.start(seconds);
+      if constexpr (op == Operation::End) spell.end();
+      if constexpr (op == Operation::Mana) ok = spell.setMana(value);
+      if constexpr (op == Operation::Duration) ok = spell.setDuration(seconds);
+    }
+    lua_pushboolean(L, ok);
+    return 1;
+  }
+
   inline int Permanence(lua_State* L) {
     lua_pushinteger(L, classic::Permanence(Check(L, "ability")));
     return 1;
