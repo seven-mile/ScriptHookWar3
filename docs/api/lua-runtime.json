@@ -382,6 +382,14 @@
         "enable": {
           "signature": "ability:enable([with_hide]) -> boolean",
           "summary": "用相同参数撤销一层。失效、已卸载或待减计数不足时返回 false。调用者负责配对。"
+        },
+        "hide": {
+          "signature": "ability:hide() -> boolean",
+          "summary": "只增加一层隐藏计数。隐藏可能阻止命令。失效、已卸载或计数越界时返回 false。"
+        },
+        "show": {
+          "signature": "ability:show() -> boolean",
+          "summary": "只减少一层隐藏计数。失效、已卸载或无隐藏层时返回 false。成功不保证按钮可见。"
         }
       }
     }

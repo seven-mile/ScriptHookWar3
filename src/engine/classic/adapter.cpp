@@ -52,7 +52,9 @@ namespace {
   bool Validate(size_t base, const GameBuild& b) {
     const Probe probe{base, b};
     const auto& c = b.combat;
-    if (!probe.calls(c.addSpeed + c.factorCall, c.speedFactor)) return false;
+    if (!probe.calls(c.addSpeed + c.factorCall, c.speedFactor) ||
+        !probe.calls(b.ability.notifyOwner + AbilityLayout::notifyOwnerCall, b.ability.resolveOwner))
+      return false;
     for (auto entry : {c.addDice, c.addBase, c.addBonus, c.addSpeed, c.addArmor,
                        b.movement.flatBonus, b.movement.addSpeed,
                        b.ability.resolveLink, b.ability.resolveOwner, b.ability.disable, b.ability.enable}) {

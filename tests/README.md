@@ -145,3 +145,15 @@ msbuild ScriptHookWar3.sln /p:Configuration=Release /p:Platform=$arch "/p:ForceI
 2. 两把攻击之爪产生两个 AIt6。取下其中一把后，旧快照仍有两项，只有一项保持挂载。反复替换 AHbz，旧实例不得解除新实例上的禁用。
 3. 日志应依次出现 `ability depth` 的 0、1、2、1、0 和 `ability complete`。五次攻击命令均被接受，只有首尾两个阶段要求观察到来自该单位的正伤害，其余三段必须为零次。
 4. 手动试玩时安装原样的示例包，选择存活步兵，成对输入 `-disarm` 和 `-rearm`。每次显示最新的能力与计数。
+
+再用 [visibility.lua](clients/visibility.lua) 替换 main.lua 重开一局。脚本只选中步兵一次，交错叠加和撤销隐藏与禁用，检查计数不足时拒绝操作。六端日志应依次出现以下结果。最后两列为移动和举盾命令的返回值。
+
+```text
+sample base 0 0 true true
+sample hidden 0 1 false false
+sample disabled 1 0 false false
+sample clear 0 0 true true
+visibility complete
+```
+
+同时观察命令面板的按钮消失、变灰和恢复。最后脚本只隐藏第二个 AIt6，检查第一个实例不受影响、两把攻击之爪合计仍加 12 点攻击。

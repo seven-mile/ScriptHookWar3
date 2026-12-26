@@ -179,6 +179,8 @@ main.lua 返回的 factory 函数在 Session 建立时收到的唯一参数，�
 | `hide_count` | `ability.hide_count -> integer` | 游戏和 Mod 共用的隐藏计数。 | `abilities::Read<abilities::Field::HideCount>` |
 | `disable` | `ability:disable([with_hide]) -> boolean` | 增加一次禁用计数。传 true 时也增加一次隐藏计数。仅在原生计数按预期改变时返回 true。 | `abilities::Change<true>` |
 | `enable` | `ability:enable([with_hide]) -> boolean` | 用相同参数撤销一层。失效、已卸载或待减计数不足时返回 false。调用者负责配对。 | `abilities::Change<false>` |
+| `hide` | `ability:hide() -> boolean` | 只增加一层隐藏计数。隐藏可能阻止命令。失效、已卸载或计数越界时返回 false。 | `abilities::Visibility<true>` |
+| `show` | `ability:show() -> boolean` | 只减少一层隐藏计数。失效、已卸载或无隐藏层时返回 false。成功不保证按钮可见。 | `abilities::Visibility<false>` |
 
 ## 物编 API
 

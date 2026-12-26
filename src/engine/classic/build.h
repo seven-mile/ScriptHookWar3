@@ -125,7 +125,8 @@ enum class ResolverApi { Manager, Fastcall, Stack };
 enum class ActivationAbi { Standard, ExtraFlag };
 struct AbilityLayout {
   size_t head, resolveLink, resolveOwner;
-  size_t disable, enable;
+  size_t disable, enable, notifyOwner;
+  static constexpr size_t notifyOwnerCall = sizeof(size_t) == 8 ? 9 : 3;
   ActivationAbi activation = ActivationAbi::Standard;
   static constexpr size_t next = sizeof(size_t) == 8 ? 0x40 : 0x24;
   static constexpr size_t owner = sizeof(size_t) == 8 ? 0x50 : 0x30;

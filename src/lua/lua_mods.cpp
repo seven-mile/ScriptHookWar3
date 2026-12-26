@@ -180,6 +180,8 @@ namespace {
         {"ability", "hide_count", abilities::Read<abilities::Field::HideCount>, false},
         {"ability", "disable", abilities::Change<true>, true},
         {"ability", "enable", abilities::Change<false>, true},
+        {"ability", "hide", abilities::Visibility<true>, true},
+        {"ability", "show", abilities::Visibility<false>, true},
         {"ability", "unit", abilities::Unit, false},
         {"ability", "is_attached", abilities::Attached, true},
         {"unit", "movement", components::Get<components::View::Movement>, false},

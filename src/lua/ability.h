@@ -75,8 +75,16 @@ namespace abilities {
     const auto& h = Receiver(L);
     if (lua_gettop(L) > 2) return luaL_error(L, "expected at most one hide flag");
     if (!lua_isnoneornil(L, 2)) luaL_checktype(L, 2, LUA_TBOOLEAN);
-    const bool both = lua_toboolean(L, 2) != 0;
-    lua_pushboolean(L, jass::Valid(h) && classic::ChangeAbility(h.value, disable, both));
+    using Mode = classic::AbilityChange;
+    const auto mode = lua_toboolean(L, 2) ? Mode::DisableAndHide : Mode::Disable;
+    lua_pushboolean(L, jass::Valid(h) && classic::ChangeAbility(h.value, mode, disable));
+    return 1;
+  }
+
+  template<bool hide> int Visibility(lua_State* L) {
+    const auto& h = Receiver(L);
+    if (lua_gettop(L) != 1) return luaL_error(L, "hide and show take no arguments");
+    lua_pushboolean(L, jass::Valid(h) && classic::ChangeAbility(h.value, classic::AbilityChange::Hide, hide));
     return 1;
   }
 

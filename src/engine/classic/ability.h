@@ -58,30 +58,42 @@ namespace classic {
     return {MemRead<int>(a + AbilityLayout::disableCount), MemRead<int>(a + AbilityLayout::hideCount)};
   }
 
+  enum class AbilityChange { Disable, DisableAndHide, Hide };
+
   // Use the engine's zero-crossing callbacks. The counters are shared with
   // other callers, so this can guard bounds but cannot establish ownership.
-  inline bool ChangeAbility(size_t handle, bool disable, bool withHide) {
+  inline bool ChangeAbility(size_t handle, AbilityChange change, bool increase) {
     const auto ability = BorrowAgent(handle);
     if (!ability) return false;
     const auto identity = AgentIdentity(ability);
     if (!AttachedUnit(ability)) return false;
     const auto before = ReadCounts(ability);
-    const auto allowed = [disable](int n) { return disable ? n >= 0 && n < INT_MAX : n > 0; };
-    if (!allowed(before.disabled) || (withHide && !allowed(before.hidden))) return false;
+    const bool disable = change != AbilityChange::Hide;
+    const bool hide = change != AbilityChange::Disable;
+    const auto allowed = [increase](int n) { return increase ? n >= 0 && n < INT_MAX : n > 0; };
+    if ((disable && !allowed(before.disabled)) || (hide && !allowed(before.hidden))) return false;
+    const int delta = increase ? 1 : -1;
     const auto& layout = g_build->ability;
-    const auto fn = g_engineBase + (disable ? layout.disable : layout.enable);
-    if (layout.activation == ActivationAbi::ExtraFlag) {
-      using Change = void (__thiscall*)(size_t, int, int, int);
-      reinterpret_cast<Change>(fn)(ability, withHide, 1, 0);
+    if (!disable) {
+      // The standalone operation is inlined on some clients. Apply it to
+      // this instance, without looking up the first ability with the same ID.
+      MemWrite<int>(ability + AbilityLayout::hideCount, before.hidden + delta);
+      using Notify = void (__thiscall*)(size_t);
+      reinterpret_cast<Notify>(g_engineBase + layout.notifyOwner)(ability);
     } else {
-      using Change = void (__thiscall*)(size_t, int, int);
-      reinterpret_cast<Change>(fn)(ability, withHide, 1);
+      const auto fn = g_engineBase + (increase ? layout.disable : layout.enable);
+      if (layout.activation == ActivationAbi::ExtraFlag) {
+        using Change = void (__thiscall*)(size_t, int, int, int);
+        reinterpret_cast<Change>(fn)(ability, hide, 1, 0);
+      } else {
+        using Change = void (__thiscall*)(size_t, int, int);
+        reinterpret_cast<Change>(fn)(ability, hide, 1);
+      }
     }
     const auto current = BorrowAgent(handle);
     if (!current || AgentIdentity(current) != identity) return false;
     const auto after = ReadCounts(current);
-    const int delta = disable ? 1 : -1;
-    return after.disabled == before.disabled + delta &&
-           (!withHide || after.hidden == before.hidden + delta);
+    return after.disabled == before.disabled + (disable ? delta : 0) &&
+           after.hidden == before.hidden + (hide ? delta : 0);
   }
 }
