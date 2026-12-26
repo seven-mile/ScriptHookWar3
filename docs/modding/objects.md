@@ -134,6 +134,40 @@ end)
 
 `edit` 同步运行闭包，返回第一个结果。每次赋值立即改变本次编辑中的值。上例的 `read` 也能立即查到新类型。这时游戏可能仍不认识这个 ID。**等到完成回调收到 `applied` 才能用它创建单位、下训练订单或消耗融合材料。** 完成回调可省略，第二个参数就是编辑闭包的返回值。没有返回值时为 nil。
 
+### 原地转换单位
+
+`unit.type_id` 是当前类型的四字节字符串。已有目标类型时，可以在事件处理函数中直接做进化。下面的步兵受了 50 点伤，转换后仍缺 50 点生命。
+
+```lua
+local function evolve(u)
+    if u:is_valid() and u.type_id == "hfoo" then
+        return u:change_type("hkni", {life = "deficit"})
+    end
+end
+```
+
+转换同步执行。相同 ID 直接成功，不会刷新物编。生命和魔法默认按比例调整，也可以分别指定策略，详见 [unit API](../api/lua-runtime.md#unit--单位)。目标必须已发布。新类型在完成回调中使用，先重新检查材料的存活、归属和类型，再转换宿主，成功后才消耗另一方。[融合示例](../../examples/fusion/main.lua)保留火枪手，兵营也能训练相同类型。发布和转换各自生效，后者失败不会撤回兵营配方。
+
+**同一 Session 内，单位仍是原来的 Lua 表键。** 转换后重新查询组件和技能。原技能可能仍在，也可能已被替换或移除。用 `ability:is_attached()` 检查挂载情况。读档会创建新 Session，需要重新找到单位。示例使用整数状态记录解锁，动态定义随物编快照恢复。
+
+临时变身可以记录原类型，在效果结束时按条件切回。下面的函数只适合本次 Session 内由 Mod 自己管理的单次效果。
+
+```lua
+local function transform(u, form)
+    local original = u.type_id
+    if not u:change_type(form, {abilities = "keep"}) then return end
+    return function()
+        if u:is_valid() and u.type_id == form then
+            return u:change_type(original, {abilities = "keep"})
+        end
+    end
+end
+```
+
+- `abilities = "keep"` 跳过普通技能列表的更新。默认的 `"update"` 可能移除临时技能，更换背包还可能导致物品离开单位。切换英雄类型时，原英雄的成长状态和可学技能可能保留。框架拒绝英雄与非英雄互转。
+- 成功表示原实例已是目标类型。装备、光环等效果可能需要后续游戏更新才稳定。切回原类型也不会恢复此前的物品、技能或命令。多个效果重叠时，Mod 还需自行判定是否应当切回。
+- **反复转换建议每个形态派生一次，保持其定义不变。** 游戏可能按新旧定义的差额更新实例。如果旧类型的最大生命已从 900 改为 1166，旧单位仍有 900 上限，转换到另一个 1166 类型时差额为零，它可能仍只有 900。用 `:clone()` 分配新 ID 即可，不必为每次变身创建类型。
+
 ### 事务和生命周期
 
 - `read` 在 factory 或活动处理函数中可用。同一时刻只能打开一个视图。不能嵌套调用 `read` 和 `edit`，也不能通过只读视图赋值、派生或复制。

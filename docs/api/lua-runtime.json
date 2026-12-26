@@ -101,6 +101,14 @@
       "title": "unit — 单位",
       "summary": "从 Selection 或 JASS 取得的同一单位共享视图。",
       "entries": {
+        "type_id": {
+          "signature": "unit.type_id -> string",
+          "summary": "当前四字节单位类型 ID，只读。与 data.units 的键相同。"
+        },
+        "change_type": {
+          "signature": "unit:change_type(id[, options]) -> boolean[, reason]",
+          "summary": "同步转换存活单位，保持实例身份。目标须已发布。同类型直接成功。life、mana 各选 ratio（默认，保留比例）、absolute（保留当前值）、deficit（保留缺口）或 keep（跳过该资源的上限更新）。abilities 选 update（默认，更新普通技能列表）或 keep（跳过列表更新）。无效选项报错。失败原因有 invalid_unit、unknown_type、unsupported（跨英雄类别）、not_applied（调用后未确认原实例变为目标类型）。"
+        },
         "movement": {
           "signature": "unit.movement -> movement | nil",
           "summary": "当前移动组件的视图。无可用组件时为 nil。"

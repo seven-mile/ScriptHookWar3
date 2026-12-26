@@ -87,6 +87,15 @@ msbuild ScriptHookWar3.sln /p:Configuration=Release /p:Platform=$arch "/p:ForceI
 2. 真实战役另用本地自定义战役副本。运行生成器两次，分别加 `--literal` 和 `--literal --second`。外层放第一组 war3campaign 文件，两章各放对应的 war3map 文件，保留既有 WTS。测试用 Demo03.w3m、Demo04.w3m，移除对战地图的 MeleeInitVictoryDefeat 自动胜负判定。用 [chapters.lua](clients/chapters.lua) 替换包副本的 main.lua。确保测试 Profile 的该战役没有同名 shw3-six.w3z。
 3. 1.27a 从自定义战役菜单进入第一章。ChangeLevel 自动切到第二章并存档。第一次攻击 71 → 99 → 71，第二次 72 → 99 → 72。此环境下 SaveGameExists 成功但直接 LoadGame 返回章节菜单。将 `Profile1/CustomSaves/<战役名>/Save/shw3-six.w3z` 原样复制到 `Profile1` 下未占用的文件名，从单人装载菜单选择副本。等 chapter complete 后用 `python tests/clients/check-campaign.py LOG --chapters both` 校验。重启客户端从同一菜单读同一副本，用 `--chapters cold` 校验新日志。两次恢复都须再次完成 72 → 99 → 72。只验证开局存档，未测试保存已发布的临时修改。
 
+## 原地类型转换
+
+融合测试还检查发布前转换返回 `unknown_type`，发布后选中的单位仍可命中原火枪手的 Lua 表键。
+
+另建只含 [change-type.lua](clients/change-type.lua) 的单机测试包，文件名为 main.lua，清单只需 id 和 version。把 TEST_SAVE 换成每端独立且未使用的存档名。脚本占用实验单位的自定义值 6717，仅在隔离地图上运行。
+
+- 首次进入应依次出现 `policies passed`、`diverged 13`、`object restore`、`restored 12`、`change_type complete`。验证生命和魔法 4×4 组合、普通技能的保留与移除、两个动态类型反复切换、已研究科技和装备加成。第 12 轮存档，切到另一形态后原地读档，再切到 18 轮并卸下装备。
+- 退出游戏后原样重开测试地图，已有存档时脚本自动加载。预期从 `object restore` 开始再次通过后续检查。不要复用其他版本的存档。
+
 ## 融合存档
 
 使用上面的六端测试地图和空闲的 `Save\shw3-forge.w3z`，只安装 [object-save](clients/object-save) 为 mods/forge。将[融合配方](../examples/fusion/lua/recipe.lua)复制为 mods/forge/lua/recipe.lua。不要覆盖已有存档。使用新的 SHW3_SESSION_LOG 路径。

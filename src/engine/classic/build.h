@@ -161,6 +161,7 @@ struct GameBuild {
   CombatLayout combat;
   MovementLayout movement;
   AbilityLayout ability;
+  size_t changeType;
   size_t selection;
   HandleLayout handles;
   AgentLayout agents;
