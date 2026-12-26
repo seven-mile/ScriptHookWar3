@@ -32,6 +32,9 @@ return function(ctx)
                 local list = data.units.hbar.trains
                 return list[#list].id
             end)
+            local ok, why = b:change_type(rawcode)
+            assert(not ok and why == "unknown_type" and b.type_id == "hrif")
+            local hosts = {[b] = true}
             assert(ctx.objects.edit(function(data)
                 local u = data.units[rawcode]
                 assert(u.name == "Iron Ranger")
@@ -43,6 +46,8 @@ return function(ctx)
             end, function(status, hp)
                 assert(status == "applied" and #selection.units() == 1)
                 local unit = assert(selection.focus())
+                assert(hosts[unit] and unit.type_id == rawcode)
+                assert(unit:change_type(rawcode))
                 assert(J("GetUnitTypeId", unit) == id(rawcode))
                 assert(J("GetUnitName", unit) == "Iron Ranger")
                 assert(math.floor(J("GetWidgetLife", unit) + 0.5) == hp)
