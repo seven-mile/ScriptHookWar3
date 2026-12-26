@@ -11,6 +11,7 @@
 namespace classic {
   namespace {
     using Ptr = size_t;
+    using Layout = GameBuild::AppearanceLayout;
     constexpr auto word = sizeof(Ptr);
     enum Slot {
       SetRotation = 6, SetPosition, SetScale = 9, SetRate, SetRGB = 12, SetAlpha,
@@ -173,11 +174,11 @@ namespace classic {
     return 0;
   }
 
-  Ptr Appearance::sprite() const { return widget ? MemRead(widget + GameBuild::AppearanceLayout::sprite) : 0; }
+  Ptr Appearance::sprite() const { return widget ? MemRead(widget + Layout::sprite) : 0; }
 
   const char* Appearance::model() const {
     auto path = MemRead(sprite() + g_build->appearance.pathWord * word);
-    return path ? MemRead<const char*>(path + 7 * word) : nullptr;
+    return path ? MemRead<const char*>(path + Layout::pathText) : nullptr;
   }
 
   void Appearance::model(const char* path) const {
@@ -201,16 +202,16 @@ namespace classic {
     // Unit setters disconnect a native controller. Only take over a static
     // channel or the ordinary CUnit binding we know how to recreate.
     bool canReplace(Ptr widget, Ptr s, const Channel& channel) {
-      if (AgentClassId(widget) != 0x2b773375) return true;
-      auto binding = s + channel.offset + 4 * word;
-      auto fn = MemRead(binding);
+      if (AgentClassId(widget) != '+w3u') return true;
+      auto controller = s + channel.offset;
+      auto fn = MemRead(controller + Channel::function);
       if (!fn) return true;
-      return fn == g_engineBase + channel.callback && MemRead(binding + word) == widget &&
-             MemRead<float>(binding + 2 * word) == 0 && MemRead(widget + g_build->movement.component);
+      return fn == g_engineBase + channel.callback && MemRead(controller + Channel::context) == widget &&
+             MemRead<float>(controller + Channel::time) == 0 && MemRead(widget + g_build->movement.component);
     }
 
     void resume(Ptr widget, Ptr s, const Channel& channel, unsigned index) {
-      if (MemRead(s + channel.offset + 4 * word)) return;
+      if (MemRead(s + channel.offset + Channel::function)) return;
       auto fn = g_engineBase + channel.bind;
       auto callback = g_engineBase + channel.callback;
       if (g_build->animation.fast)
@@ -221,12 +222,12 @@ namespace classic {
   }
 
   bool Appearance::follow() const {
-    if (AgentClassId(widget) != 0x2b773375 || !MemRead(widget + g_build->movement.component)) return false;
+    if (AgentClassId(widget) != '+w3u' || !MemRead(widget + g_build->movement.component)) return false;
     auto s = sprite();
     auto& abi = g_build->animation;
     if (!canReplace(widget, s, abi.position) || !canReplace(widget, s, abi.rotation)) return false;
-    resume(widget, s, abi.position, 1);
-    resume(widget, s, abi.rotation, 4);
+    resume(widget, s, abi.position, abi.positionId);
+    resume(widget, s, abi.rotation, abi.rotationId);
     return true;
   }
 
@@ -279,19 +280,19 @@ namespace classic {
   }
 
   float Appearance::rate() const {
-    return AgentClassId(widget) == 0x2b773375 ?
+    return AgentClassId(widget) == '+w3u' ?
         MemRead<float>(widget + g_build->animation.unitRate) : effectiveRate();
   }
 
   void Appearance::rate(size_t handle, float value) const {
-    if (AgentClassId(widget) == 0x2b773375)
+    if (AgentClassId(widget) == '+w3u')
       return CallFn<void>("SetUnitTimeScale", handle, value);
     auto s = sprite();
     method<void(__thiscall*)(Ptr, float)>(s, SetRate)(s, value);
   }
 
   unsigned Appearance::count() const {
-    auto model = MemRead(sprite() + 8 * word);
+    auto model = MemRead(sprite() + Layout::model);
     if (!model) return 0;
     auto& abi = g_build->animation;
     auto f = g_engineBase + abi.count;
@@ -300,7 +301,7 @@ namespace classic {
   }
 
   Appearance::Sequence Appearance::describe(unsigned index) const {
-    auto model = MemRead(sprite() + 8 * word);
+    auto model = MemRead(sprite() + Layout::model);
     if (!model) return {};
     struct Info {
       unsigned id;
@@ -326,7 +327,7 @@ namespace classic {
   }
 
   unsigned Appearance::base() const {
-    if (AgentClassId(widget) == 0x6974656d) return itemBase(widget, lookup(widget));
+    if (AgentClassId(widget) == 'item') return itemBase(widget, lookup(widget));
     return MemRead<unsigned>(widget + g_build->appearance.unitTint);
   }
 
@@ -339,7 +340,7 @@ namespace classic {
   }
 
   bool Appearance::set(unsigned value, unsigned mask) const {
-    if (AgentClassId(widget) == 0x6974656d) {
+    if (AgentClassId(widget) == 'item') {
       objects::ItemTint next{itemType(widget), 0, mask};
       if (auto old = lookup(widget)) next.mask |= old->mask;
       next.argb = ((base() & ~mask) | value) & next.mask;

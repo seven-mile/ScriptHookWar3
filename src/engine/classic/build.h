@@ -181,6 +181,7 @@ struct GameBuild {
     unsigned unitTint, itemType, itemTint, pathWord, modelSlot;
     bool fastSample;
     static constexpr unsigned sprite = sizeof(size_t) == 8 ? 0x48 : 0x28;
+    static constexpr size_t model = 8 * sizeof(size_t), pathText = 7 * sizeof(size_t);
   } appearance;
   struct AnimationLayout {
     size_t count, describe, play;
@@ -188,7 +189,11 @@ struct GameBuild {
     struct Channel {
       unsigned offset;
       size_t callback, bind;
+      // Relative to the controller, shared across builds. Only its base moves.
+      static constexpr size_t function = 4 * sizeof(size_t), context = 5 * sizeof(size_t),
+                              time = 6 * sizeof(size_t);
     } position, rotation;
+    static constexpr unsigned positionId = 1, rotationId = 4;
     bool fast;
   } animation;
   struct AttachmentLayout {

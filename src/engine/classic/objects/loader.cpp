@@ -465,13 +465,13 @@ namespace classic {
     if (pending.empty() && world.pendingTints.empty()) return true;
     for (auto& [tag, tint] : world.pendingTints) {
       auto item = resolveIdentity(tag);
-      if (item && (AgentClassId(item) != 0x6974656d || itemType(item) != tint.type)) return false;
+      if (item && (AgentClassId(item) != 'item' || itemType(item) != tint.type)) return false;
     }
     for (auto& [tag, saved] : pending) {
       auto a = resolveIdentity(tag);
       if (!a) continue;
       auto unit = resolveIdentity(saved.owner);
-      if (!unit || AgentClassId(unit) != 0x2b773375) return false;
+      if (!unit || AgentClassId(unit) != '+w3u') return false;
       bool found = false;
       VisitAbilities(unit, [&](size_t member) { found = member == a; return !found; });
       if (!found || AbilityId(a) != objects::rawcode::toEngine(saved.overlay.key.id) ||
