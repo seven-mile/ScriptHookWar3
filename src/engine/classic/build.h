@@ -171,6 +171,11 @@ struct GameBuild {
   MovementLayout movement;
   AbilityLayout ability;
   SpellLayout spell;
+  struct VariantLayout {
+    size_t build, insert;
+    bool stackId, taggedEnd, nativeCopy;
+    static constexpr size_t cached = sizeof(size_t) == 8 ? 0x78 : 0x54;
+  } variant;
   size_t changeType;
   size_t selection;
   HandleLayout handles;

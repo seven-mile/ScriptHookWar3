@@ -64,6 +64,14 @@ unit、item 和 destructable 继承此只读属性。请在 Session 处理函数
 | --- | --- | --- | --- |
 | `life` | `widget.life -> number` | GetWidgetLife 当前读数。 | `Life` |
 
+## item — 物品
+
+物品实例继承 widget。物编类型可通过 data.items[item] 查询。
+
+| 名称 | 签名 | 说明 | C++ 实现 |
+| --- | --- | --- | --- |
+| `type_id` | `item.type_id -> string` | 当前四字节物品类型 ID，只读。与 data.items 的键相同。 | `ItemTypeId` |
+
 ## unit — 单位
 
 从 Selection 或 JASS 取得的同一单位共享视图。
@@ -172,13 +180,14 @@ main.lua 返回的 factory 函数在 Session 建立时收到的唯一参数，�
 
 | 名称 | 签名 | 说明 | C++ 实现 |
 | --- | --- | --- | --- |
-| `id` | `ability.id -> string` | 四字节物编 ID，例如步兵背包 Aihn。 | `abilities::Code<false>` |
+| `type_id` | `ability.type_id -> string` | 四字节技能类型 ID，只读。派生技能使用自己的 ID，原生实现类见 ability.class。 | `abilities::Code<false>` |
 | `class` | `ability.class -> string` | 四字节原生类 ID，例如背包 AInv。 | `abilities::Code<true>` |
 | `unit` | `ability.unit -> unit \| nil` | 当前挂载单位。已解除挂载时返回 nil，失效句柄报错。 | `abilities::Unit` |
 | `is_attached` | `ability:is_attached() -> boolean` | 检查当前 Agent 身份及在所属单位能力链中的成员关系。失效后返回 false。 | `abilities::Attached` |
 | `remove` | `ability:remove() -> boolean` | 请求游戏移除该普通技能。要求仍挂载且同一单位上的物编 ID 唯一。永久性不阻止显式移除。 | `abilities::Modify<abilities::Edit::Remove>` |
 | `level` | `ability.level -> integer` | 当前实例等级，从 1 开始。 | `abilities::GetStat<abilities::Stat::Level>` |
 | `set_level` | `ability:set_level(level) -> integer \| nil` | 按原生升级或降级流程设置正整数等级，返回游戏限制后的实际值。要求普通技能已挂载且 ID 唯一，失败返回 nil。 | `abilities::Apply<abilities::Operation::Level>` |
+| `definition` | `ability.definition -> definition \| nil` | 已挂载技能的实例定义视图。通过 levels[n] 读写有数值编码的 AbilityData 等级字段，赋 nil 恢复继承。内建组件、原生私有副本或无法解析的定义返回 nil。 | `objects::abilityDefinition` |
 | `mana_cost` | `ability.mana_cost -> integer \| nil` | 当前等级的原生耗魔读数。以下法术字段仅对已挂载且可识别的 CAbilitySpell 实例返回值。 | `abilities::GetStat<abilities::Stat::Mana>` |
 | `cooldown` | `ability.cooldown -> number \| nil` | 当前等级配置的冷却秒数。 | `abilities::GetStat<abilities::Stat::Duration>` |
 | `cooldown_remaining` | `ability.cooldown_remaining -> number \| nil` | 当前法术的剩余冷却秒数，未冷却时为 0。 | `abilities::GetStat<abilities::Stat::Remaining>` |
@@ -200,15 +209,17 @@ main.lua 返回的 factory 函数在 Session 建立时收到的唯一参数，�
 
 [物编指南](../modding/objects.md) · [装备示例](../../examples/equipment/data.lua)
 
-Data Stage 直接使用 `data`。Session 在 `ctx.objects.read` 或 `ctx.objects.edit` 的闭包内使用参数 `data`，后者只允许写入运行期支持的家族。集合用四字符 ID 查询，找不到返回 nil，`pairs` 按 ID 遍历。对象以 `.id` 取 ID。下表的 schema 指 `data.schema.<目录>`，list 指引用列表。低层 `objects` 和其返回的 ref 仅在 Data Stage 可用。
+Data Stage 直接使用 `data`。Session 在 `ctx.objects.read` 或 `ctx.objects.edit` 的闭包内使用参数 `data`，后者只允许写入运行期支持的家族。集合用四字符 ID 查询。Session 也接受同家族实例，按当前 type_id 查询公开定义。找不到返回 nil，`pairs` 按 ID 遍历。对象以 `.id` 取 ID。下表的 schema 指 `data.schema.<目录>`，list 指引用列表。低层 `objects` 和其返回的 ref 仅在 Data Stage 可用。
 
 | 签名 | 说明 |
 | --- | --- |
-| `data.units[id] -> unit definition?` | 单位定义。支持载图和对局编辑，sells 是物品列表。 |
-| `data.abilities[id] -> ability definition?` | 技能定义。支持载图和对局编辑。levels 从 1 开始。 |
-| `data.items[id] -> item definition?` | 物品定义。支持载图和对局编辑。abilities 是技能列表。 |
+| `data.units[id | unit] -> unit definition?` | 单位定义。支持载图和对局编辑，sells 是物品列表。 |
+| `data.abilities[id | ability] -> ability definition?` | 技能定义。支持载图和对局编辑。levels 从 1 开始。 |
+| `data.items[id | item] -> item definition?` | 物品定义。支持载图和对局编辑。abilities 是技能列表。 |
 | `schema:field(id) -> descriptor?` | 按字段 ID 查询描述副本。 |
 | `schema:fields() -> descriptor[]` | 枚举该目录的字段描述副本。 |
+| `definition:edit(function(d) ... end)` | 同步编辑同一实例定义，回调中用 d 读取暂存值。正常返回后构造一次，回调失败丢弃这批修改。 |
+| `definition:reset()` | 清除此技能实例的所有覆盖，重新绑定最新公开定义。不会重新施加已生效的效果。 |
 | `object:derive([id]) -> object` | 从游戏基础原型派生。载图时必须提供 ID。 |
 | `object:clone([id]) -> object` | 复制当前有效覆盖。载图时必须提供 ID。 |
 | `list:append(object)` | 追加同目标家族的引用，可重复。 |

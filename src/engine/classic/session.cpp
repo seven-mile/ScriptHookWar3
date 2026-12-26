@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "engine/classic/objects/variant_native.h"
 #include "engine/classic/adapter.h"
 #include "engine/classic/build.h"
 #include "engine/classic/memory.h"
@@ -85,6 +86,7 @@ namespace {
     // Game destroys every remaining VM, clears instance 5 and releases
     // JASS globals. No native calls are valid in the cleanup handlers.
     SessionTrace("reset");
+    classic::releaseVariants();
     classic::restoreSource();
     const auto result = reset();
     // A load can build slots before the first frame, then reset again.
@@ -114,6 +116,7 @@ bool InstallSessionHooks(size_t base, const GameBuild& build) {
   }
   if (DetourUpdateThread(GetCurrentThread()) != NO_ERROR ||
       !AttachCallbackHooks(base, build) ||
+      !classic::attachVariants(base, build) ||
       (build.objects.load && !AttachObjectLoader(base, build)) ||
       DetourAttach(reinterpret_cast<PVOID*>(&internString),
                    reinterpret_cast<PVOID>(OnInternString)) != NO_ERROR ||

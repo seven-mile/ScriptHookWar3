@@ -134,6 +134,40 @@ end)
 
 `edit` 同步运行闭包，返回第一个结果。每次赋值立即改变本次编辑中的值。上例的 `read` 也能立即查到新类型。这时游戏可能仍不认识这个 ID。**等到完成回调收到 `applied` 才能用它创建单位、下训练订单或消耗融合材料。** 完成回调可省略，第二个参数就是编辑闭包的返回值。没有返回值时为 nil。
 
+### 实例和公开定义
+
+**从实例出发的定义写入只影响该实例。从 `data` 出发的写入修改公开类型。** 即使把一个实例当作集合的键，这条规则也不变。
+
+| 实例 | 当前类型的四字符 ID | 公开物编行 |
+|---|---|---|
+| 单位 `u` | `u.type_id` | `data.units[u]` |
+| 物品 `it` | `it.type_id` | `data.items[it]` |
+| 技能 `spell` | `spell.type_id` | `data.abilities[spell]` |
+
+在 Session 的游戏处理函数中，`data.units[u]` 和 `data.units[u.type_id]` 在同一次查询中返回同一行。集合按查询时的类型解析，变身后重新查询会拿到新类型。传入错误家族或过期实例会报错。找不到对应物编行时返回 `nil`。
+
+```lua
+local def = assert(spell.definition)
+def.levels[1].mana_cost = 30
+
+ctx.objects.edit(function(data)
+    local row = assert(data.abilities[spell])
+    assert(row.id == spell.type_id)
+    row.levels[1].mana_cost = 100
+    row.levels[1].cooldown = 8
+end, function(status)
+    if status ~= "applied" or not spell:is_valid() then return end
+    -- 只固定了耗魔，冷却仍跟随公开定义
+    assert(def.levels[1].mana_cost == 30)
+    assert(def.levels[1].cooldown == 8)
+    def.levels[1].mana_cost = nil  -- 重新继承，读回 100
+end)
+```
+
+物编行用 `.id`，实例用 `.type_id`。旧脚本里的 `ability.id` 请改为 `ability.type_id`。`ability.class` 仍表示原生实现类。两个技能可以具有相同类型和不同覆盖，按实例保存 Lua 状态时用句柄本身作表键。
+
+目前只有技能提供[实例定义视图](native.md#只改一个技能实例)。单位、物品可以作为集合查询键，尚未提供 `.definition`。定义与运行状态也分开，例如编辑冷却时长不会改变正在倒数的剩余时间。
+
 ### 原地转换单位
 
 `unit.type_id` 是当前类型的四字节字符串。已有目标类型时，可以在事件处理函数中直接做进化。下面的步兵受了 50 点伤，转换后仍缺 50 点生命。

@@ -53,7 +53,7 @@ namespace objects {
   struct Value {
     enum Type { Integer, Real, Unreal, String } type;
     std::variant<int32_t, float, std::string> data;
-    bool operator==(const Value&) const = default;
+    auto operator<=>(const Value&) const = default;
   };
   struct Definition {
     std::string base; // Empty for edits to a stock record.

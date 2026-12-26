@@ -134,6 +134,12 @@
     <ClInclude Include="src\engine\classic\objects\assets.h" />
     <ClCompile Include="src\engine\classic\objects\loader.cpp" />
     <ClCompile Include="src\engine\classic\objects\source_view.cpp" />
+    <ClCompile Include="src\engine\classic\objects\variant_native.cpp" />
+    <ClCompile Include="src\engine\classic\objects\variants.cpp" />
+    <ClInclude Include="src\engine\classic\objects\variant_native.h" />
+    <ClInclude Include="src\engine\classic\objects\variants.h" />
+    <ClInclude Include="src\objects\ability_overlay.h" />
+    <ClInclude Include="src\objects\overlay.h" />
     <ClCompile Include="src\engine\classic\objects\publication.cpp" />
     <ClCompile Include="src\engine\classic\objects\publication_native.cpp" />
     <ClCompile Include="src\engine\classic\objects\map_host.cpp" />
@@ -155,6 +161,7 @@
     <ClCompile Include="src\lua\lua_mods.cpp" />
     <ClInclude Include="src\lua\lua_mods.h" />
     <ClCompile Include="src\lua\object_data.cpp" />
+    <ClCompile Include="src\lua\ability_definition.cpp" />
     <ClInclude Include="src\lua\object_data.h" />
     <None Include="src\lua\object_model.inc" />
     <ClInclude Include="src\lua\package_api.h" />

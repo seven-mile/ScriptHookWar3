@@ -215,7 +215,7 @@ namespace classic::publication {
     return 0;
   }
   Ptr find(Kind kind, int id) {
-    return lookup(definitions().tables[kind], layout->definitionLinkWord, id);
+    return lookup(definitions().tables[kind], PublicationLayout::definitionLinkWord, id);
   }
   // 1.31 embeds the Profile after {next, key} in a chained map. Looking up
   // by scan here avoids a get-or-create miss for a secondary name cache.

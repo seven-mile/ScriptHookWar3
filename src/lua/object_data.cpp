@@ -1,4 +1,5 @@
 #include "objects/schema.h"
+#include "objects/rawcode.h"
 #include "lua/object_data.h"
 #include "lua/package_api.h"
 #include <algorithm>
@@ -110,7 +111,7 @@ namespace objects {
         throw Error("dynamic rawcode space exhausted");
       }
     };
-    int apply(lua_State* L, Evaluation& eval) {
+    int apply(lua_State* L, Evaluation& eval, const Fields* overrides = nullptr) {
       auto& db = eval.db;
       auto op = text(L, 1);
       if (op == "schema") {
@@ -200,6 +201,7 @@ namespace objects {
           throw Error("this family has no indexed fields");
         if (op == "get") {
           auto found = eval.source.get(db, k, f);
+          if (overrides && overrides->contains(f)) found = overrides->at(f);
           if (!found)
             return 0;
           const auto& v = *found;
@@ -255,7 +257,7 @@ namespace objects {
     }
     constexpr char api[] = R"LUA(
 local call = ...
-local catalog = {}
+local catalog, instance = {}, nil
 local methods = {}
 local function ref(kind,id) return setmetatable({kind=kind,id=id},{__index=methods}) end
 objects = {unit=function(id) return ref(0,id) end, ability=function(id) return ref(1,id) end}
@@ -319,13 +321,13 @@ end
       }
     }
   } // namespace
-  bool access(lua_State* L, const Source& source, Database& draft, bool writable) {
+  static bool modelFactory(lua_State* L) {
     // The model stays local to this call. In particular we never expose
     // setmetatable, the legacy raw setter, or a global data table to Session.
     static constexpr char model[] =
-        "local catalog={}\nreturn function(call,setmetatable,fn) local data\n"
+        "local catalog={}\nreturn function(call,setmetatable,fn,instance) local data\n"
 #include "lua/object_model.inc"
-        "return fn(data) end";
+        "if instance then return object(refs.abilities,instance) end return fn(data) end";
     // One immutable Source per Session VM. Only the private schema catalog
     // survives a call. Proxies and the expiring command slot remain local.
     if (lua_rawgetp(L, LUA_REGISTRYINDEX, model) == LUA_TNIL) {
@@ -335,17 +337,24 @@ end
       lua_pushvalue(L, -1);
       lua_rawsetp(L, LUA_REGISTRYINDEX, model);
     }
+    return true;
+  }
+
+  static int metatable(lua_State* L) {
+    lua_settop(L, 2);
+    lua_setmetatable(L, 1);
+    return 1;
+  }
+
+  bool access(lua_State* L, const Source& source, Database& draft, bool writable) {
+    if (!modelFactory(L)) return false;
     Evaluation eval{draft, source, true, writable};
     auto slot = static_cast<Evaluation**>(lua_newuserdatauv(L, sizeof(Evaluation*), 0));
     *slot = &eval;
     lua_insert(L, -2); // keep the slot rooted even if the closure is collected
     lua_pushvalue(L, -2);
     lua_pushcclosure(L, command, 1);
-    lua_pushcfunction(L, [](lua_State* l) {
-      lua_settop(l, 2);
-      lua_setmetatable(l, 1);
-      return 1;
-    });
+    lua_pushcfunction(L, metatable);
     lua_pushvalue(L, 1);
     const int status = lua_pcall(L, 3, 1, 0);
     *slot = nullptr;
@@ -365,6 +374,28 @@ end
       }
     }
     return true;
+  }
+
+  int readProperty(lua_State* L, const Source& source, Database& db, const Fields& fields) {
+    Evaluation eval{db, source, true, false};
+    return apply(L, eval, &fields);
+  }
+
+  void editProperty(lua_State* L, Fields& fields, bool unset) {
+    Field f{code(L, 4), indexOf(L, 5), indexOf(L, 6)};
+    if (unset) fields.erase(f);
+    else fields[f] = value(L);
+  }
+
+  // Consume a private command closure and push one instance-scoped view.
+  int definitionView(lua_State* L, uint32_t id) {
+    if (!modelFactory(L)) return lua_error(L);
+    lua_insert(L, -2);
+    lua_pushcfunction(L, metatable);
+    lua_pushnil(L);
+    lua_pushlstring(L, rawcode::fromEngine(id).data(), rawcode::width);
+    lua_call(L, 4, 1);
+    return 1;
   }
 
   bool hasSources(const fs::path& root) { return packages::present(root); }

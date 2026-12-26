@@ -152,6 +152,14 @@ namespace {
       return 1;
     }
 
+    static int ItemTypeId(lua_State* l) {
+      State(l);
+      const auto& h = jass::CheckHandle(l, 1);
+      const auto id = objects::rawcode::fromEngine(CallFn<int>("GetItemTypeId", h.value));
+      lua_pushlstring(l, id.data(), objects::rawcode::width);
+      return 1;
+    }
+
     static int HandleIndex(lua_State* l) {
       const auto& h = jass::HandleAt(l, 1);
       size_t n;
@@ -170,11 +178,13 @@ namespace {
         {"player", "gold", PlayerGold, true},
         {"player", "unit_count", PlayerUnits, true},
         {"widget", "life", Life, false},
+        {"item", "type_id", ItemTypeId, false},
         {"unit", "type_id", units::TypeId, false},
         {"unit", "change_type", units::ChangeType, true},
         {"unit", "add_ability", abilities::Add, true},
         {"ability", "remove", abilities::Modify<abilities::Edit::Remove>, true},
         {"ability", "level", abilities::GetStat<abilities::Stat::Level>, false},
+        {"ability", "definition", objects::abilityDefinition, false},
         {"ability", "mana_cost", abilities::GetStat<abilities::Stat::Mana>, false},
         {"ability", "cooldown", abilities::GetStat<abilities::Stat::Duration>, false},
         {"ability", "cooldown_remaining", abilities::GetStat<abilities::Stat::Remaining>, false},
@@ -187,7 +197,7 @@ namespace {
         {"unit", "ability", abilities::List<abilities::Query::First>, true},
         {"unit", "abilities", abilities::List<abilities::Query::All>, true},
         {"unit", "abilities_of_class", abilities::List<abilities::Query::Class>, true},
-        {"ability", "id", abilities::Code<false>, false},
+        {"ability", "type_id", abilities::Code<false>, false},
         {"ability", "class", abilities::Code<true>, false},
         {"ability", "disabled", abilities::Read<abilities::Field::Disabled>, false},
         {"ability", "hidden", abilities::Read<abilities::Field::Hidden>, false},
