@@ -14,7 +14,7 @@ return function(ctx)
     end
     local function check(a, level, mana, duration)
         assert(a.level == level and a.mana_cost == mana and a.cooldown == duration)
-        assert(J("GetUnitAbilityLevel", a.unit, id(a.id)) == level)
+        assert(J("GetUnitAbilityLevel", a.unit, id(a.type_id)) == level)
     end
     local function begin()
         ctx.objects.edit(function(data)
@@ -49,11 +49,11 @@ return function(ctx)
         assert(spell:end_cooldown() and spell.cooldown_remaining == 0)
         assert(spell:start_cooldown(45) and spell:start_cooldown(32))
         assert(host:change_type("Hamg", {abilities = "keep"}))
-        assert(host:ability(spell.id) == spell and math.abs(spell.cooldown_remaining - 32) < 0.05)
+        assert(host:ability(spell.type_id) == spell and math.abs(spell.cooldown_remaining - 32) < 0.05)
         game.log("spell cast and change")
         phase = nil
         ctx.objects.edit(function(data)
-            local levels = data.abilities[spell.id].levels
+            local levels = data.abilities[spell.type_id].levels
             levels[1].mana_cost, levels[1].cooldown = 51, 26.5
             levels[2].mana_cost = 82
         end, function(status)

@@ -71,7 +71,7 @@ if not u or u.kind ~= "unit" then return end
 
 for _, a in ipairs(u:abilities()) do
     game.log(string.format("%s (%s)  %d / %d",
-        a.id, a.class, a.disable_count, a.hide_count))
+        a.type_id, a.class, a.disable_count, a.hide_count))
 end
 ```
 
@@ -159,9 +159,8 @@ end
 要修改所有使用同一 ID 的技能，用[物编事务](objects.md#在对局中读写)。下一次发布后，未覆盖的字段会跟随公开定义。
 
 ```lua
-local id, level = spell.id, spell.level
 ctx.objects.edit(function(data)
-    local row = data.abilities[id].levels[level]
+    local row = data.abilities[spell].levels[spell.level]
     row.mana_cost, row.cooldown = 25, 8
 end)
 ```

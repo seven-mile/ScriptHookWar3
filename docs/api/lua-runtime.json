@@ -97,6 +97,16 @@
         }
       }
     },
+    "item": {
+      "title": "item — 物品",
+      "summary": "物品实例继承 widget。物编类型可通过 data.items[item] 查询。",
+      "entries": {
+        "type_id": {
+          "signature": "item.type_id -> string",
+          "summary": "当前四字节物品类型 ID，只读。与 data.items 的键相同。"
+        }
+      }
+    },
     "unit": {
       "title": "unit — 单位",
       "summary": "从 Selection 或 JASS 取得的同一单位共享视图。",
@@ -355,9 +365,9 @@
       "title": "ability — 能力实例",
       "summary": "仅在 Session 的游戏处理函数中使用。组件视图跟随单位的当前槽位，能力句柄绑定具体 Agent 代次。",
       "entries": {
-        "id": {
-          "signature": "ability.id -> string",
-          "summary": "四字节物编 ID，例如步兵背包 Aihn。"
+        "type_id": {
+          "signature": "ability.type_id -> string",
+          "summary": "四字节技能类型 ID，只读。派生技能使用自己的 ID，原生实现类见 ability.class。"
         },
         "class": {
           "signature": "ability.class -> string",
@@ -455,18 +465,18 @@
     }
   },
   "objects": {
-    "summary": "[物编指南](../modding/objects.md) · [装备示例](../../examples/equipment/data.lua)\n\nData Stage 直接使用 `data`。Session 在 `ctx.objects.read` 或 `ctx.objects.edit` 的闭包内使用参数 `data`，后者只允许写入运行期支持的家族。集合用四字符 ID 查询，找不到返回 nil，`pairs` 按 ID 遍历。对象以 `.id` 取 ID。下表的 schema 指 `data.schema.<目录>`，list 指引用列表。低层 `objects` 和其返回的 ref 仅在 Data Stage 可用。",
+    "summary": "[物编指南](../modding/objects.md) · [装备示例](../../examples/equipment/data.lua)\n\nData Stage 直接使用 `data`。Session 在 `ctx.objects.read` 或 `ctx.objects.edit` 的闭包内使用参数 `data`，后者只允许写入运行期支持的家族。集合用四字符 ID 查询。Session 也接受同家族实例，按当前 type_id 查询公开定义。找不到返回 nil，`pairs` 按 ID 遍历。对象以 `.id` 取 ID。下表的 schema 指 `data.schema.<目录>`，list 指引用列表。低层 `objects` 和其返回的 ref 仅在 Data Stage 可用。",
     "entries": {
       "data.units": {
-        "signature": "data.units[id] -> unit definition?",
+        "signature": "data.units[id | unit] -> unit definition?",
         "summary": "单位定义。支持载图和对局编辑，sells 是物品列表。"
       },
       "data.abilities": {
-        "signature": "data.abilities[id] -> ability definition?",
+        "signature": "data.abilities[id | ability] -> ability definition?",
         "summary": "技能定义。支持载图和对局编辑。levels 从 1 开始。"
       },
       "data.items": {
-        "signature": "data.items[id] -> item definition?",
+        "signature": "data.items[id | item] -> item definition?",
         "summary": "物品定义。支持载图和对局编辑。abilities 是技能列表。"
       },
       "schema:field": {

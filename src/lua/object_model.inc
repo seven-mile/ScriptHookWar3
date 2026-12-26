@@ -213,9 +213,17 @@ object=function(kind,id)
     end
     return t[id]
 end
+local instanceKind = {[refs.units]="unit", [refs.abilities]="ability", [refs.items]="item"}
 local function collection(kind)
     return setmetatable({},{
-        __index=function(_,id) return object(kind,id) end,
+        __index=function(_,id)
+            if type(id)=="userdata" then
+                local expected=instanceKind[kind]
+                assert(id:is_a(expected),"expected "..expected.." instance")
+                id=id.type_id
+            end
+            return object(kind,id)
+        end,
         __newindex=function() error("use derive or clone") end,
         __pairs=function()
             local ids,i=call("ids",kind),0

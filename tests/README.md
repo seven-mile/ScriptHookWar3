@@ -150,7 +150,7 @@ msbuild ScriptHookWar3.sln /p:Configuration=Release /p:Platform=$arch "/p:ForceI
 
 单独安装 [ability-definition.lua](clients/ability-definition.lua) 为测试包 main.lua，替换 TEST_SAVE，使用未占用的存档名和单位自定义值 9311 至 9313。第一次启动完成存档和原地读档，第二次用新客户端加载该档。两轮均应出现 `definition early` 和 `definition complete`，只有第一次出现 `definition equipment`。
 
-测试使用同一个动态水元素技能，显式固定两个实例的耗魔并保留第三个公开对照。检查批量编辑内回读、撤销单字段、实际施法、公开传播、技能升级和移除重建。相同 ID 的两件攻击之爪持有不同定义，读档后检查实际加成没有被强制刷新。断言通过不意味着所有技能会在定义改变时刷新。
+测试检查单位、物品、技能的 `type_id`，并验证用实例和字符串查询得到同一公开行。测试使用同一个动态水元素技能，显式固定两个实例的耗魔并保留第三个公开对照。检查批量编辑内回读、撤销单字段、实际施法、公开传播、技能升级和移除重建。相同 ID 的两件攻击之爪持有不同定义，读档后检查实际加成没有被强制刷新。断言通过不意味着所有技能会在定义改变时刷新。
 
 ## 法术实例状态
 
