@@ -403,18 +403,6 @@
           "signature": "ability:end_cooldown() -> boolean",
           "summary": "结束当前法术的倒计时。成功表示已调用原生操作。"
         },
-        "can_override_costs": {
-          "signature": "ability.can_override_costs -> boolean | nil",
-          "summary": "该实例是否支持原生私有耗魔和冷却时长。当前仅在 1.31.1 两端开放，非法术返回 nil。"
-        },
-        "set_mana_cost": {
-          "signature": "ability:set_mana_cost(amount) -> boolean",
-          "summary": "覆盖当前等级的耗魔，接受非负 32 位有符号整数。首次写入使该实例使用私有定义。不支持或未确认写入时返回 false。"
-        },
-        "set_cooldown": {
-          "signature": "ability:set_cooldown(seconds) -> boolean",
-          "summary": "覆盖当前等级配置的冷却时长，接受 0 到 86400 秒。与耗魔共用私有定义，不重排当前倒计时。不支持或未确认写入时返回 false。"
-        },
         "permanence_count": {
           "signature": "ability.permanence_count -> integer",
           "summary": "原生永久计数。正值可使普通技能跨越单位类型转换，计数由游戏与所有 Mod 共享。"

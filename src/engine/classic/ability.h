@@ -129,7 +129,6 @@ namespace classic {
       return object && MemRead(MemRead(object) + layout.remainingSlot * sizeof(size_t)) ==
                            g_engineBase + layout.remaining;
     }
-    bool canOverrideCosts() const { return layout.costSetterSlot && Ordinary(AbilityId(object)); }
     int mana() const { return call<int>(layout.manaSlot()); }
     float duration() const {
       float seconds = 0;
@@ -140,18 +139,6 @@ namespace classic {
       float seconds = 0;
       call<float*>(layout.remainingSlot, &seconds, 0);
       return seconds;
-    }
-    // First write copies the native definition, including other levels.
-    bool setMana(int amount) const {
-      if (!layout.costSetterSlot) return false;
-      call<void>(layout.costSetterSlot, AbilityLevel(object) - 1, amount);
-      return mana() == amount;
-    }
-    bool setDuration(float seconds) const {
-      if (!layout.costSetterSlot) return false;
-      const auto slot = layout.costSetterSlot + 1;
-      call<void>(slot, AbilityLevel(object) - 1, &seconds);
-      return duration() == seconds;
     }
     void start(float seconds) const {
       if (seconds == 0) end();

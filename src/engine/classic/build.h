@@ -126,8 +126,6 @@ enum class ActivationAbi { Standard, ExtraFlag };
 struct SpellLayout {
   // The remaining-time getter is shared by the CAbilitySpell family.
   size_t remaining, remainingSlot, startSlot;
-  // Private per-level records must survive a save/load round trip.
-  size_t costSetterSlot = 0;
   size_t durationSlot() const { return remainingSlot + 4; }
   size_t endSlot() const { return startSlot + 1; }
   size_t manaSlot() const { return startSlot + 12; }

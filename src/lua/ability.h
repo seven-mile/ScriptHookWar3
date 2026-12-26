@@ -56,31 +56,29 @@ namespace abilities {
     return 1;
   }
 
-  enum class Stat { Level, Mana, Duration, Remaining, Overrides };
+  enum class Stat { Level, Mana, Duration, Remaining };
 
   template<Stat stat> int GetStat(lua_State* L) {
     const auto a = Check(L, "ability");
     const classic::Spell spell{a};
     if constexpr (stat == Stat::Level) lua_pushinteger(L, classic::AbilityLevel(a));
     else if (!spell || !classic::AttachedUnit(a)) lua_pushnil(L);
-    else if constexpr (stat == Stat::Overrides)
-      lua_pushboolean(L, spell.canOverrideCosts());
     else if constexpr (stat == Stat::Mana) lua_pushinteger(L, spell.mana());
     else if constexpr (stat == Stat::Duration) lua_pushnumber(L, spell.duration());
     else lua_pushnumber(L, spell.remaining());
     return 1;
   }
 
-  enum class Operation { Level, Start, End, Mana, Duration };
+  enum class Operation { Level, Start, End };
 
   template<Operation op> int Apply(lua_State* L) {
     const auto& h = Receiver(L);
     if (lua_gettop(L) != (op == Operation::End ? 1 : 2)) return luaL_error(L, "wrong argument count");
     int value = 0;
     float seconds = 0;
-    if constexpr (op == Operation::Level || op == Operation::Mana) {
+    if constexpr (op == Operation::Level) {
       const auto n = luaL_checkinteger(L, 2);
-      if (n < (op == Operation::Level ? 1 : 0) || n > INT_MAX)
+      if (n < 1 || n > INT_MAX)
         return luaL_argerror(L, 2, "integer outside native range");
       value = static_cast<int>(n);
     } else if constexpr (op != Operation::End) {
@@ -99,8 +97,6 @@ namespace abilities {
       ok = true;
       if constexpr (op == Operation::Start) spell.start(seconds);
       if constexpr (op == Operation::End) spell.end();
-      if constexpr (op == Operation::Mana) ok = spell.setMana(value);
-      if constexpr (op == Operation::Duration) ok = spell.setDuration(seconds);
     }
     lua_pushboolean(L, ok);
     return 1;

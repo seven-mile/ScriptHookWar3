@@ -31,12 +31,7 @@ return function(ctx)
             assert(spell:add_permanence())
             check(spell, 1, 37, 13.25)
             assert(spell.cooldown_remaining == 0)
-            local private = spell.can_override_costs
-            assert(spell:set_mana_cost(11) == private)
-            assert(spell:set_cooldown(17.5) == private)
-            check(spell, 1, private and 11 or 37, private and 17.5 or 13.25)
             check(other, 1, 37, 13.25)
-            game.log("spell private " .. tostring(private))
             assert(J("IssueImmediateOrder", host, "waterelemental"))
             ticks, phase = 0, "casting"
         end)
@@ -64,11 +59,10 @@ return function(ctx)
         end, function(status)
             assert(status == "applied")
             check(other, 1, 51, 26.5)
-            local private = spell.can_override_costs
-            check(spell, 1, private and 11 or 51, private and 17.5 or 26.5)
+            check(spell, 1, 51, 26.5)
             assert(spell.cooldown_remaining > 30)
             assert(spell:set_level(2) == 2)
-            assert(spell.mana_cost == (private and 73 or 82))
+            assert(spell.mana_cost == 82)
             game.log("spell second " .. spell.mana_cost)
             assert(spell:set_level(1) == 1)
             phase = "save"
@@ -86,8 +80,7 @@ return function(ctx)
         J("DestroyGroup", g)
         local k = string.pack(">I4", state.key)
         spell, other = host:ability(k), peer:ability(k)
-        local private = spell.can_override_costs
-        check(spell, 1, private and 11 or 51, private and 17.5 or 26.5)
+        check(spell, 1, 51, 26.5)
         check(other, 1, 51, 26.5)
         assert(spell.cooldown_remaining > 28 and other.cooldown_remaining == 0)
         game.log("spell restored")
@@ -112,11 +105,6 @@ return function(ctx)
             phase = nil
             J("LoadGame", save, false)
         elseif phase == "restored" then
-            local remaining = spell.cooldown_remaining
-            if spell.can_override_costs then
-                assert(spell:set_cooldown(9))
-                assert(math.abs(spell.cooldown_remaining - remaining) < 0.05)
-            end
             assert(spell:set_level(10) == 3)
             assert(spell:start_cooldown(0.15))
             phase = "expiry"
