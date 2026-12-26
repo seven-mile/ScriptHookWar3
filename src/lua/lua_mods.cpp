@@ -169,6 +169,13 @@ namespace {
         {"player", "gold", PlayerGold, true},
         {"player", "unit_count", PlayerUnits, true},
         {"widget", "life", Life, false},
+        {"unit", "ability", abilities::List<abilities::Query::First>, true},
+        {"unit", "abilities", abilities::List<abilities::Query::All>, true},
+        {"unit", "abilities_of_class", abilities::List<abilities::Query::Class>, true},
+        {"ability", "id", abilities::Code<false>, false},
+        {"ability", "class", abilities::Code<true>, false},
+        {"ability", "unit", abilities::Unit, false},
+        {"ability", "is_attached", abilities::Attached, true},
         {"unit", "movement", components::Get<components::View::Movement>, false},
         {"unit", "attack", components::Get<components::View::Attack>, false},
         {"unit", "defense", components::Get<components::View::Defense>, false},
@@ -556,7 +563,7 @@ namespace {
   }
 }
 
-void components::RequireWorld(lua_State* L) {
+void jass::RequireWorld(lua_State* L) {
   Vm::State(L);
 }
 

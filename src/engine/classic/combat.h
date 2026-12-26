@@ -1,5 +1,5 @@
 #pragma once
-#include "engine/classic/build.h"
+#include "engine/classic/ability.h"
 #include "engine/classic/jass/agent.h"
 #include "engine/classic/memory.h"
 #include <iterator>
@@ -26,13 +26,15 @@ namespace classic {
     }
 
   public:
+    size_t ability() const { return ptr; }
+
     static std::optional<Attack> borrow(size_t handle) {
       const auto unit = BorrowAgent(handle);
       if (!unit) return std::nullopt;
       const auto& c = g_build->combat;
       const auto p = MemRead(unit + c.attack);
       if (!p || MemRead(p) != g_engineBase + c.attackVtable ||
-          MemRead(p + c.owner) != unit) return std::nullopt;
+          AbilityOwner(p) != unit) return std::nullopt;
       return Attack(p);
     }
 

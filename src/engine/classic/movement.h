@@ -1,5 +1,5 @@
 #pragma once
-#include "engine/classic/build.h"
+#include "engine/classic/ability.h"
 #include "engine/classic/jass/agent.h"
 #include "engine/classic/memory.h"
 
@@ -10,13 +10,15 @@ namespace classic {
     Movement(size_t u, size_t p) : unit(u), ptr(p) {}
 
   public:
+    size_t ability() const { return ptr; }
+
     static std::optional<Movement> borrow(size_t handle) {
       const auto u = BorrowAgent(handle);
       if (!u) return std::nullopt;
       const auto& layout = g_build->movement;
       const auto move = MemRead(u + layout.component);
       if (!move || MemRead(move) != g_engineBase + layout.vtable ||
-          MemRead(move + layout.owner) != u) return std::nullopt;
+          AbilityOwner(move) != u) return std::nullopt;
       return Movement(u, move);
     }
 

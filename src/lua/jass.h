@@ -9,6 +9,9 @@
 #include <string_view>
 
 namespace jass {
+  // Recheck the Session when invoking a captured instance method.
+  void RequireWorld(lua_State* L);
+
   constexpr char handleMeta[] = "shw3.handle";
   constexpr char codeMeta[] = "shw3.code";
   constexpr int maxArgs = 64;

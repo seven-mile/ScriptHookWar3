@@ -73,6 +73,9 @@ unit、item 和 destructable 继承此只读属性。请在 Session 处理函数
 | `movement` | `unit.movement -> movement \| nil` | 当前移动组件的视图。无可用组件时为 nil。 | `components::Get<components::View::Movement>` |
 | `attack` | `unit.attack -> attack \| nil` | 攻击视图。没有可用攻击组件时返回 nil。 | `components::Get<components::View::Attack>` |
 | `defense` | `unit.defense -> defense` | 单位的防御视图。 | `components::Get<components::View::Defense>` |
+| `ability` | `unit:ability(id) -> ability \| nil` | 按四字节物编 ID 精确匹配，返回当前能力链上的第一个实例。 | `abilities::List<abilities::Query::First>` |
+| `abilities` | `unit:abilities([id]) -> ability[]` | 当前能力实例的数组快照，可按四字节 ID 过滤。允许重复 ID，顺序不保证稳定。 | `abilities::List<abilities::Query::All>` |
+| `abilities_of_class` | `unit:abilities_of_class(class) -> ability[]` | 按四字节原生类 ID 精确匹配全部实例。 | `abilities::List<abilities::Query::Class>` |
 
 ## movement — 移动视图
 
@@ -86,6 +89,7 @@ unit、item 和 destructable 继承此只读属性。请在 Session 处理函数
 | `speed_multiplier` | `movement.speed_multiplier -> number` | 只读。含光环、减速等效果的当前合计倍率，1 表示原速。 | `components::Index` |
 | `add_speed` | `movement:add_speed(delta)` | 向当前倍率加上 [-100, 100] 内的有限数值。0.125 表示增加 12.5 个百分点。 | `components::Index` |
 | `speed` | `movement.speed -> number` | GetUnitMoveSpeed 的当前有效读数，不表示实际位移。 | `components::Index` |
+| `ability` | `movement.ability -> ability` | 此刻提供该组件的具体能力实例。 | `components::Index` |
 
 ## player — 玩家引用方法
 
@@ -122,6 +126,7 @@ main.lua 返回的 factory 函数在 Session 建立时收到的唯一参数，�
 | `add_base_damage` | `attack:add_base_damage(delta: integer)` | 增减基础通道，含英雄主属性贡献。 | `components::Index` |
 | `add_bonus_damage` | `attack:add_bonus_damage(delta: integer)` | 增减额外通道，与装备和技能相加。 | `components::Index` |
 | `add_dice` | `attack:add_dice(delta: integer)` | 增减骰数，结果不能为负。 | `components::Index` |
+| `ability` | `attack.ability -> ability` | 此刻提供该组件的具体能力实例。 | `components::Index` |
 
 ## weapon — 武器槽
 
@@ -157,6 +162,17 @@ main.lua 返回的 factory 函数在 Session 建立时收到的唯一参数，�
 | `armor_type` | `defense.armor_type -> string \| nil` | 物编防御类型名，未识别时为 nil。 | `components::Index` |
 | `invulnerable` | `defense.invulnerable -> boolean` | 当前无敌标志。 | `components::Index` |
 | `add_armor` | `defense:add_armor(delta: number)` | 增减护甲，单次 ±1000000。 | `components::Index` |
+
+## ability — 能力实例
+
+仅在 Session 的游戏处理函数中使用。组件视图跟随单位的当前槽位，能力句柄绑定具体 Agent 代次。
+
+| 名称 | 签名 | 说明 | C++ 实现 |
+| --- | --- | --- | --- |
+| `id` | `ability.id -> string` | 四字节物编 ID，例如步兵背包 Aihn。 | `abilities::Code<false>` |
+| `class` | `ability.class -> string` | 四字节原生类 ID，例如背包 AInv。 | `abilities::Code<true>` |
+| `unit` | `ability.unit -> unit \| nil` | 当前挂载单位。已解除挂载时返回 nil，失效句柄报错。 | `abilities::Unit` |
+| `is_attached` | `ability:is_attached() -> boolean` | 检查当前 Agent 身份及在所属单位能力链中的成员关系。失效后返回 false。 | `abilities::Attached` |
 
 ## 物编 API
 

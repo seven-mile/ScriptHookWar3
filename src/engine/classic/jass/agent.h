@@ -12,6 +12,9 @@ namespace classic {
 
   // Verify call sites once per Session VM, after native registration.
   bool AgentBindingsMatch();
+  uint32_t AgentClassId(size_t object);
+  size_t AgentToHandle(size_t object);
+  uint64_t AgentIdentity(size_t object);
   size_t AgentManager();
   // Borrow only for the current synchronous adapter operation.
   size_t BorrowAgent(size_t handle);
