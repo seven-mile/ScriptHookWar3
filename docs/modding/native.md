@@ -40,13 +40,13 @@ War3 会复用句柄数值。对 JASS Agent（包括 timer、group 和 trigger�
 
 ## 从句柄读取实例
 
-取得句柄后就能访问对应类型的成员。用 `kind` 判断具体类型，用 `is_a` 判断能否作为某个类型使用。例如单位、地面物品和可破坏物都有 `widget.life`。未知成员会报错，请先判断类型。
+取得句柄后就能访问对应类型的成员。用 `kind` 判断具体类型，用 `is_a` 判断能否作为某个类型使用。例如单位、地面物品和可破坏物都有 `widget.current_life`。未知成员会报错，请先判断类型。
 
 ```lua
 -- 放在 Session 计时器或动作中
 local obj = selection.focus()
 if not obj or not obj:is_valid() then return end
-if obj:is_a("widget") then game.log(tostring(obj.life)) end
+if obj:is_a("widget") then game.log(tostring(obj.current_life)) end
 if obj.kind ~= "unit" then return end
 
 local move = obj.movement

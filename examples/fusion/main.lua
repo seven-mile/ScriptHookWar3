@@ -10,7 +10,7 @@ return function(ctx)
     end
     local function valid(u, kind)
         return u:is_valid() and u.type_id == kind and J("GetOwningPlayer", u) == player
-            and J("GetWidgetLife", u) > 0.405
+            and not u.dead
     end
     local function fuse()
         if busy then return end

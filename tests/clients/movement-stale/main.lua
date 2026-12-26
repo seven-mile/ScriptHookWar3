@@ -8,7 +8,7 @@ return function(ctx)
             unit = J("CreateUnit", p, 0x68666f6f, -800, -800, 0)
             view = assert(unit.movement)
             J("KillUnit", unit)
-            assert(unit:is_valid() and unit.life <= 0.405)
+            assert(unit:is_valid() and unit.dead)
             J("RemoveUnit", unit)
         elseif step == 16 then
             assert(not unit:is_valid())

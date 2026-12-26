@@ -56,6 +56,7 @@ namespace {
         !probe.calls(b.ability.notifyOwner + AbilityLayout::notifyOwnerCall, b.ability.resolveOwner))
       return false;
     for (auto entry : {c.addDice, c.addBase, c.addBonus, c.addSpeed, c.addArmor,
+                       b.vitals.addLife, b.vitals.addMana, b.vitals.addModifier, b.vitals.resolveProperty,
                        b.animation.position.callback, b.animation.position.bind,
                        b.animation.rotation.callback, b.animation.rotation.bind,
                        b.attachment.resolve, b.attachment.create, b.attachment.rebind,

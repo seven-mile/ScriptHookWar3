@@ -62,7 +62,7 @@ unit、item 和 destructable 继承此只读属性。请在 Session 处理函数
 
 | 名称 | 签名 | 说明 | C++ 实现 |
 | --- | --- | --- | --- |
-| `life` | `widget.life -> number` | GetWidgetLife 当前读数。 | `Life` |
+| `current_life` | `widget.current_life -> number` | GetWidgetLife 当前读数。 | `Life` |
 
 ## item — 物品
 
@@ -82,6 +82,9 @@ unit、item 和 destructable 继承此只读属性。请在 Session 处理函数
 | `appearance` | `unit.appearance -> appearance \| nil` | 当前实例的表现视图。没有 Sprite 时返回 nil。 | `components::Get<components::View::Appearance>` |
 | `type_id` | `unit.type_id -> string` | 当前四字节单位类型 ID，只读。与 data.units 的键相同。 | `units::TypeId` |
 | `change_type` | `unit:change_type(id[, options]) -> boolean[, reason]` | 同步转换存活单位，保持实例身份。目标须已发布。同类型直接成功。life、mana 各选 ratio（默认，保留比例）、absolute（保留当前值）、deficit（保留缺口）或 keep（跳过该资源的上限更新）。abilities 选 update（默认，更新普通技能列表）或 keep（跳过列表更新）。无效选项报错。失败原因有 invalid_unit、unknown_type、unsupported（跨英雄类别）、not_applied（调用后未确认原实例变为目标类型）。 | `units::ChangeType` |
+| `dead` | `unit.dead -> boolean` | 原生死亡标志。死亡期间限时恢复仍可使生命值大于零。 | `units::Dead` |
+| `life` | `unit.life -> vital` | 当前单位的生命视图。通用 widget 数值读取见 current_life。 | `components::Get<components::View::Life>` |
+| `mana` | `unit.mana -> vital` | 当前单位的魔法视图，即使上限为零也存在。 | `components::Get<components::View::Mana>` |
 | `movement` | `unit.movement -> movement \| nil` | 当前移动组件的视图。无可用组件时为 nil。 | `components::Get<components::View::Movement>` |
 | `attack` | `unit.attack -> attack \| nil` | 攻击视图。没有可用攻击组件时返回 nil。 | `components::Get<components::View::Attack>` |
 | `defense` | `unit.defense -> defense` | 单位的防御视图。 | `components::Get<components::View::Defense>` |
@@ -133,6 +136,20 @@ unit、item 和 destructable 继承此只读属性。请在 Session 处理函数
 | `sequences` | `animation:sequences() -> table[]` | 当前模型的序列列表，每项包含零基 index、name 和原速秒数 duration。 | `components::ReadAnimation` |
 | `play` | `animation:play(sequence) -> boolean` | 按零基索引或名称请求播放。找不到序列返回 false，保留原队列。 | `components::ReadAnimation` |
 | `queue` | `animation:queue(sequence) -> boolean` | 按相同规则请求追加。返回 true 只表示找到序列并提交指令。 | `components::ReadAnimation` |
+
+## vital — 生命与魔法
+
+所有单位共享相同的接口。死亡期间只读。数字上限为 2^24 点，详见[生命与魔法](../modding/vitals.md)。
+
+| 名称 | 签名 | 说明 | C++ 实现 |
+| --- | --- | --- | --- |
+| `unit` | `vital.unit -> unit` | 视图所属的单位。 | `components::ReadVital` |
+| `current` | `vital.current -> number` | 读写原生当前值，写入非负数，超出上限时限幅。将生命写为 0 可杀死无敌单位。 | `components::ReadVital` |
+| `max` | `vital.max -> number` | 上限。写整数等价于 set_max(value, "current")。生命至少 1，魔法至少 0。 | `components::ReadVital` |
+| `regeneration` | `vital.regeneration -> number` | 只读瞬时速率，单位为点/游戏秒。新旧贡献在同一更新内可能暂时重叠。 | `components::ReadVital` |
+| `set_max` | `vital:set_max(value: integer [, policy])` | 设定上限。current 保留当前值（默认），ratio 保留比例，delta 将差额应用到当前值。 | `components::ReadVital` |
+| `add_max` | `vital:add_max(delta: integer [, policy])` | 按 set_max 的策略增减上限。取整和限幅可能使反向操作无法还原当前值。 | `components::ReadVital` |
+| `add_regeneration` | `vital:add_regeneration(rate, duration)` | 每游戏秒增加正数点恢复，持续时间为正数且不超过 86400 游戏秒。可叠加，原生计时，死亡不取消。无返回值。 | `components::ReadVital` |
 
 ## movement — 移动视图
 
