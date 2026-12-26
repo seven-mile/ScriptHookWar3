@@ -216,6 +216,16 @@ C;K0
     Overrides loaded;
     assert(snapshot::decode(packagesInOrder, bytes, &loaded) == edits && loaded == overrides);
     assert(!snapshot::decode(packagesInOrder, bytes));
+    ItemTints colors{{0x1000000ab, {0x70686561, 0xab000000, 0xff000000}}};
+    auto mixed = snapshot::encode(packagesInOrder, initial, liveEdits, overrides, colors);
+    ItemTints restored;
+    assert(snapshot::decode(packagesInOrder, mixed, &loaded, &restored) == edits);
+    assert(restored == colors && loaded == overrides);
+    assert(!snapshot::decode(packagesInOrder, mixed, &loaded));
+    for (size_t n = 0; n < mixed.size(); ++n)
+      assert(!snapshot::decode(packagesInOrder, std::string_view(mixed).substr(0, n), &loaded, &restored));
+    colors.begin()->second.mask = 0;
+    assert(snapshot::encode(packagesInOrder, initial, liveEdits, overrides, colors).empty());
     auto familyAt = saved.size() + sizeof(uint32_t); // public sections + instance count
     assert(bytes.substr(familyAt, 4) == ".w3a");
     for (auto wrong : {".w3u", ".w3t", ".xyz"}) {

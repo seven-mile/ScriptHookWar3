@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "engine/classic/appearance.h"
 #include "engine/classic/adapter.h"
 #include "engine/classic/ability.h"
 #include "engine/classic/objects/variants.h"
@@ -29,6 +30,7 @@ namespace {
     objects::Database data, draft, initial;
     objects::ReferenceIndex references;
     classic::Variants variants;
+    objects::ItemTints tints, pendingTints;
     classic::Receipt receipt;
     bool switching = false;
     bool fault = false;
@@ -419,7 +421,22 @@ namespace classic {
   }
 
   static std::string snapshot(const objects::Database& db, const objects::Overrides& overrides) {
-    return objects::snapshot::pack(objects::snapshot::encode(world.packages, world.initial, db, overrides));
+    return objects::snapshot::pack(objects::snapshot::encode(world.packages, world.initial, db, overrides, world.tints));
+  }
+
+  const objects::ItemTints& itemTints() { return world.tints; }
+
+  bool saveTint(uint64_t tag, objects::ItemTint tint) {
+    if (!world.ready() || world.switching || world.fault) return false;
+    ObjectScope scope;
+    auto next = world.tints;
+    next[tag] = tint;
+    auto bytes = objects::snapshot::pack(objects::snapshot::encode(
+        world.packages, world.initial, world.data, world.variants.bindings(), next));
+    if (bytes.empty() || !mods::ReserveObjects(bytes.size())) return false;
+    world.tints.swap(next);
+    mods::SaveObjects(bytes);
+    return true;
   }
 
   bool writeDefinition(size_t a, objects::Fields fields) {
@@ -445,7 +462,11 @@ namespace classic {
   // Only reconnect a surviving identity on its original owner and ability chain.
   bool restoreVariants() {
     auto& pending = world.variants.incoming();
-    if (pending.empty()) return true;
+    if (pending.empty() && world.pendingTints.empty()) return true;
+    for (auto& [tag, tint] : world.pendingTints) {
+      auto item = resolveIdentity(tag);
+      if (item && (AgentClassId(item) != 0x6974656d || itemType(item) != tint.type)) return false;
+    }
     for (auto& [tag, saved] : pending) {
       auto a = resolveIdentity(tag);
       if (!a) continue;
@@ -464,10 +485,18 @@ namespace classic {
                                       world.map[objects::Kind::Ability])) return false;
     }
     pending.clear();
+    for (auto& [tag, tint] : world.pendingTints) {
+      if (auto item = resolveIdentity(tag)) {
+        world.tints.emplace(tag, tint);
+        refreshAppearance(item);
+      }
+    }
+    world.pendingTints.clear();
     return true;
   }
 
   void releaseVariants() {
+    std::erase_if(world.tints, [](const auto& entry) { return !resolveIdentity(entry.first); });
     if (!world.variants.sweep()) world.fault = true;
   }
 
@@ -494,7 +523,7 @@ namespace classic {
     ObjectScope scope;
     auto raw = objects::snapshot::unpack(bytes);
     if (!raw) return false;
-    auto rows = objects::snapshot::decode(world.packages, *raw, &world.variants.incoming());
+    auto rows = objects::snapshot::decode(world.packages, *raw, &world.variants.incoming(), &world.pendingTints);
     if (!rows || commit(world.data, *rows) != Publication::Applied) return false;
     log(std::format("object restore {} bytes, {} encoded", raw->size(), bytes.size()));
     return true;

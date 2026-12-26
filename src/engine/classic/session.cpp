@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "engine/classic/appearance.h"
 #include "engine/classic/objects/variant_native.h"
 #include "engine/classic/adapter.h"
 #include "engine/classic/build.h"
@@ -116,6 +117,7 @@ bool InstallSessionHooks(size_t base, const GameBuild& build) {
   }
   if (DetourUpdateThread(GetCurrentThread()) != NO_ERROR ||
       !AttachCallbackHooks(base, build) ||
+      !classic::attachAppearance(base, build) ||
       !classic::attachVariants(base, build) ||
       (build.objects.load && !AttachObjectLoader(base, build)) ||
       DetourAttach(reinterpret_cast<PVOID*>(&internString),

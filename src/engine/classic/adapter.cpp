@@ -56,6 +56,7 @@ namespace {
         !probe.calls(b.ability.notifyOwner + AbilityLayout::notifyOwnerCall, b.ability.resolveOwner))
       return false;
     for (auto entry : {c.addDice, c.addBase, c.addBonus, c.addSpeed, c.addArmor,
+                       b.appearance.itemRefresh, b.appearance.position, b.appearance.environment,
                        b.spell.remaining, b.changeType, b.movement.flatBonus, b.movement.addSpeed,
                        b.ability.resolveLink, b.ability.resolveOwner, b.ability.disable, b.ability.enable}) {
       if (!entry || !probe.readableCode(entry, 1)) return false;

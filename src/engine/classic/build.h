@@ -176,6 +176,12 @@ struct GameBuild {
     bool stackId, taggedEnd, nativeCopy;
     static constexpr size_t cached = sizeof(size_t) == 8 ? 0x78 : 0x54;
   } variant;
+  struct AppearanceLayout {
+    size_t itemRefresh, position, environment;
+    unsigned unitTint, itemType, itemTint, pathWord, modelSlot;
+    bool fastSample;
+    static constexpr unsigned sprite = sizeof(size_t) == 8 ? 0x48 : 0x28;
+  } appearance;
   size_t changeType;
   size_t selection;
   HandleLayout handles;

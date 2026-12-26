@@ -209,6 +209,8 @@ namespace {
         {"ability", "show", abilities::Visibility<false>, true},
         {"ability", "unit", abilities::Unit, false},
         {"ability", "is_attached", abilities::Attached, true},
+        {"unit", "appearance", components::Get<components::View::Appearance>, false},
+        {"item", "appearance", components::Get<components::View::Appearance>, false},
         {"unit", "movement", components::Get<components::View::Movement>, false},
         {"unit", "attack", components::Get<components::View::Attack>, false},
         {"unit", "defense", components::Get<components::View::Defense>, false},
