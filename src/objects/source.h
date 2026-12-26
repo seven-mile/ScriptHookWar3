@@ -32,6 +32,7 @@ namespace objects {
     static bool applicable(Kind, const Row&);
     bool load(const Read& read, const Backend* backend = nullptr);
     bool occupied(const Database&, const std::string& id) const;
+    std::string baseId(const Database& edits, const Key& key) const;
     Definition effective(const Database& edits, const Key& key) const;
     std::optional<Value> stock(Key key, const Field& field) const;
     std::optional<Value> get(const Database& edits, Key key, const Field& field) const;
