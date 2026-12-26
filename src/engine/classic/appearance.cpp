@@ -86,7 +86,6 @@ namespace classic {
   }
 
   namespace {
-    constexpr uint32_t image = 0x2b45496d, positioned = 0x2b454950;
     using Point = GameBuild::AttachmentLayout;
     template<class R, class... Args> R attachmentCall(size_t rva, Args... args) {
       auto fn = g_engineBase + rva;
@@ -97,28 +96,28 @@ namespace classic {
 
     int slot(Ptr host, const uint32_t* tags, unsigned count) {
       auto sprite = Appearance{host}.sprite();
-      if (!sprite || !MemRead(sprite + 8 * word)) return -1;
+      if (!sprite || !MemRead(sprite + Layout::model)) return -1;
       return attachmentCall<int>(g_build->attachment.resolve, sprite, tags, count, 0);
     }
 
     bool linked(Ptr effect, Ptr host, int index) {
       auto child = Appearance{effect}.sprite();
-      return child && MemRead(child + 9 * word) == Appearance{host}.sprite() &&
-             MemRead<int16_t>(child + 10 * word + 6) == index;
+      return child && MemRead(child + Point::parentSprite) == Appearance{host}.sprite() &&
+             MemRead<int16_t>(child + Point::pointIndex) == index;
     }
   }
 
   std::string_view attachmentKind(Ptr agent) {
     if (agent) switch (AgentClassId(agent)) {
-      case 0x2b773375: return "unit";
-      case 0x6974656d: return "item";
-      case image: case positioned: return "effect";
+      case '+w3u': return "unit";
+      case 'item': return "item";
+      case '+EIm': case '+EIP': return "effect";
     }
     return {};
   }
 
   Ptr effectTarget(Ptr effect) {
-    if (!effect || AgentClassId(effect) != image) return 0;
+    if (!effect || AgentClassId(effect) != '+EIm') return 0;
     auto host = resolveIdentity(MemRead<uint64_t>(effect + Point::target));
     return attachmentKind(host).empty() ? 0 : host;
   }

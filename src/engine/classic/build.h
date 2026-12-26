@@ -199,6 +199,8 @@ struct GameBuild {
   struct AttachmentLayout {
     size_t resolve, create, rebind;
     bool fast;
+    // Child Sprite fields, distinct from the saved CEffectImage labels below.
+    static constexpr size_t parentSprite = 9 * sizeof(size_t), pointIndex = 10 * sizeof(size_t) + 6;
     static constexpr unsigned capacity = 10, tags = sizeof(size_t) == 8 ? 0x88 : 0x50;
     static constexpr unsigned target = tags + capacity * sizeof(uint32_t);
   } attachment;
