@@ -179,6 +179,7 @@ main.lua 返回的 factory 函数在 Session 建立时收到的唯一参数，�
 | `remove` | `ability:remove() -> boolean` | 请求游戏移除该普通技能。要求仍挂载且同一单位上的物编 ID 唯一。永久性不阻止显式移除。 | `abilities::Modify<abilities::Edit::Remove>` |
 | `level` | `ability.level -> integer` | 当前实例等级，从 1 开始。 | `abilities::GetStat<abilities::Stat::Level>` |
 | `set_level` | `ability:set_level(level) -> integer \| nil` | 按原生升级或降级流程设置正整数等级，返回游戏限制后的实际值。要求普通技能已挂载且 ID 唯一，失败返回 nil。 | `abilities::Apply<abilities::Operation::Level>` |
+| `definition` | `ability.definition -> definition \| nil` | 已挂载技能的实例定义视图。通过 levels[n] 读写有数值编码的 AbilityData 等级字段，赋 nil 恢复继承。内建组件、原生私有副本或无法解析的定义返回 nil。 | `objects::abilityDefinition` |
 | `mana_cost` | `ability.mana_cost -> integer \| nil` | 当前等级的原生耗魔读数。以下法术字段仅对已挂载且可识别的 CAbilitySpell 实例返回值。 | `abilities::GetStat<abilities::Stat::Mana>` |
 | `cooldown` | `ability.cooldown -> number \| nil` | 当前等级配置的冷却秒数。 | `abilities::GetStat<abilities::Stat::Duration>` |
 | `cooldown_remaining` | `ability.cooldown_remaining -> number \| nil` | 当前法术的剩余冷却秒数，未冷却时为 0。 | `abilities::GetStat<abilities::Stat::Remaining>` |
@@ -209,6 +210,8 @@ Data Stage 直接使用 `data`。Session 在 `ctx.objects.read` 或 `ctx.objects
 | `data.items[id] -> item definition?` | 物品定义。支持载图和对局编辑。abilities 是技能列表。 |
 | `schema:field(id) -> descriptor?` | 按字段 ID 查询描述副本。 |
 | `schema:fields() -> descriptor[]` | 枚举该目录的字段描述副本。 |
+| `definition:edit(function(d) ... end)` | 同步编辑同一实例定义，回调中用 d 读取暂存值。正常返回后构造一次，回调失败丢弃这批修改。 |
+| `definition:reset()` | 清除此技能实例的所有覆盖，重新绑定最新公开定义。不会重新施加已生效的效果。 |
 | `object:derive([id]) -> object` | 从游戏基础原型派生。载图时必须提供 ID。 |
 | `object:clone([id]) -> object` | 复制当前有效覆盖。载图时必须提供 ID。 |
 | `list:append(object)` | 追加同目标家族的引用，可重复。 |

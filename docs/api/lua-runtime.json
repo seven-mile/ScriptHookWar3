@@ -383,6 +383,10 @@
           "signature": "ability:set_level(level) -> integer | nil",
           "summary": "按原生升级或降级流程设置正整数等级，返回游戏限制后的实际值。要求普通技能已挂载且 ID 唯一，失败返回 nil。"
         },
+        "definition": {
+          "signature": "ability.definition -> definition | nil",
+          "summary": "已挂载技能的实例定义视图。通过 levels[n] 读写有数值编码的 AbilityData 等级字段，赋 nil 恢复继承。内建组件、原生私有副本或无法解析的定义返回 nil。"
+        },
         "mana_cost": {
           "signature": "ability.mana_cost -> integer | nil",
           "summary": "当前等级的原生耗魔读数。以下法术字段仅对已挂载且可识别的 CAbilitySpell 实例返回值。"
@@ -472,6 +476,14 @@
       "schema:fields": {
         "signature": "schema:fields() -> descriptor[]",
         "summary": "枚举该目录的字段描述副本。"
+      },
+      "definition:edit": {
+        "signature": "definition:edit(function(d) ... end)",
+        "summary": "同步编辑同一实例定义，回调中用 d 读取暂存值。正常返回后构造一次，回调失败丢弃这批修改。"
+      },
+      "definition:reset": {
+        "signature": "definition:reset()",
+        "summary": "清除此技能实例的所有覆盖，重新绑定最新公开定义。不会重新施加已生效的效果。"
       },
       "object:derive": {
         "signature": "object:derive([id]) -> object",

@@ -175,6 +175,7 @@ namespace {
         {"unit", "add_ability", abilities::Add, true},
         {"ability", "remove", abilities::Modify<abilities::Edit::Remove>, true},
         {"ability", "level", abilities::GetStat<abilities::Stat::Level>, false},
+        {"ability", "definition", objects::abilityDefinition, false},
         {"ability", "mana_cost", abilities::GetStat<abilities::Stat::Mana>, false},
         {"ability", "cooldown", abilities::GetStat<abilities::Stat::Duration>, false},
         {"ability", "cooldown_remaining", abilities::GetStat<abilities::Stat::Remaining>, false},

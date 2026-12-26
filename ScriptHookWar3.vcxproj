@@ -160,6 +160,7 @@
     <ClCompile Include="src\lua\lua_mods.cpp" />
     <ClInclude Include="src\lua\lua_mods.h" />
     <ClCompile Include="src\lua\object_data.cpp" />
+    <ClCompile Include="src\lua\ability_definition.cpp" />
     <ClInclude Include="src\lua\object_data.h" />
     <None Include="src\lua\object_model.inc" />
     <ClInclude Include="src\lua\package_api.h" />

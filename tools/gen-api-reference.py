@@ -172,7 +172,7 @@ def object_api() -> tuple[set[str], str]:
 
     refs = section(model, r"local\s+refs\s*=\s*{", "}")
     names = {"data." + key for key in re.findall(r"(\w+)\s*=", refs)}
-    for owner, label in (("ops", "object"), ("methods", "list")):
+    for owner, label in (("ops", "object"), ("methods", "list"), ("privateOps", "definition")):
         names.update(label + ":" + key for key in re.findall(rf"function {owner}:(\w+)\(", model))
     catalog = section(model, r"schema\[key\]\s*=\s*{", r"\n\s*}")
     names.update("schema:" + key for key in re.findall(r"(\w+)\s*=\s*function\s*\(", catalog))

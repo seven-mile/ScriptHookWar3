@@ -60,7 +60,7 @@ local itemAliases={abilities="iabi", gold_cost="igol", lumber_cost="ilum", model
 local aliases={[refs.units]=unitAliases,[refs.abilities]=spellAliases,[refs.items]=itemAliases}
 local cache={}
 for _,kind in pairs(refs) do cache[kind]={} end
-local state={}
+local state=instance and setmetatable({}, {__mode="k"}) or {}
 local object
 local function encode(kind,v)
     local target=state[v]
@@ -140,6 +140,15 @@ function ops:clone(id)
     id=call("clone",s.kind,s.id,id)
     return object(s.kind,id)
 end
+local privateOps={}
+function privateOps:edit(fn)
+    assert(state[self] and self==state[self].root,"expected this definition")
+    return call("edit",fn,self)
+end
+function privateOps:reset()
+    assert(state[self] and self==state[self].root,"expected this definition")
+    return call("reset")
+end
 local mt={}
 local function view(s,alias,level)
     local o=setmetatable({},mt)
@@ -150,7 +159,9 @@ function mt:__index(key)
     local s=state[self]
     if self==s.root then
         if key=="id" then return s.id end
-        if ops[key] then return ops[key] end
+        if instance then
+            if privateOps[key] then return privateOps[key] end
+        elseif ops[key] then return ops[key] end
         if key=="levels" and s.kind==refs.abilities then
             return setmetatable({},{
                 __index=function(_,n)
@@ -163,18 +174,24 @@ function mt:__index(key)
     end
     local m,nested=resolve(s,key)
     if nested then return view(s,nested,s.level) end
+    if instance and m.references then error("definition references are not editable") end
     if m.references then
         return listView(m,function() return read(s,m) end,function(v) write(s,m,v) end)
     end
     local value=read(s,m)
     if value==nil then return nil end
     if m.type=="bool" then return value~=0 end
-    if refs[m.target] then return object(refs[m.target],value) end
+    if not instance and refs[m.target] then return object(refs[m.target],value) end
     return value
 end
 function mt:__newindex(key,v)
     local s=state[self]
     local m=assert(resolve(s,key),"assign a field")
+    if instance then
+        assert(s.level>0 and m.slk=="AbilityData" and
+               (m.wire=="int" or m.wire=="real" or m.wire=="unreal"),"expected numeric ability level field")
+        if v==nil then return call("unset",s.kind,s.id,m.id,s.level,m.column) end
+    end
     if m.references then
         assert(type(v)=="table" and not state[v],"expected reference list")
         local ids={}
