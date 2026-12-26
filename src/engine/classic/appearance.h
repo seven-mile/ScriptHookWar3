@@ -9,6 +9,17 @@ namespace classic {
   uint32_t itemType(size_t item);
   void refreshAppearance(size_t widget);
 
+  struct Attachment {
+    std::array<uint32_t, GameBuild::AttachmentLayout::capacity> tags{};
+    unsigned count{};
+    bool parse(std::string_view point);
+    bool available(size_t host) const;
+    size_t create(size_t host, const char* path) const;
+  };
+  std::string_view attachmentKind(size_t agent);
+  size_t effectTarget(size_t effect);
+  bool reattach(size_t effect);
+
   // A synchronous borrow. Never cache a Sprite in a Lua view.
   struct Appearance {
     size_t widget;

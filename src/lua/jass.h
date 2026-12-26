@@ -119,6 +119,21 @@ namespace jass {
     return h;
   }
 
+  inline int PushAgent(lua_State* L, size_t object, std::string_view type) {
+    const auto value = classic::AgentToHandle(object);
+    if (!value || classic::BorrowAgent(value) != object)
+      return luaL_error(L, "cannot resolve agent handle");
+    jass::PushHandle(L, value, type);
+    return 1;
+  }
+
+  inline size_t CheckAgent(lua_State* L, std::string_view type) {
+    jass::RequireWorld(L);
+    const auto& h = jass::CheckHandle(L, 1);
+    if (!jass::Accepts(type, h.type)) luaL_argerror(L, 1, "invalid agent receiver");
+    return classic::BorrowAgent(h.value);
+  }
+
   // Some handle subtypes encode an enumeration directly (red is zero).
   // Preserve the type even for enum values returned by ordinary getters.
   inline bool IsEnum(std::string_view tag) {

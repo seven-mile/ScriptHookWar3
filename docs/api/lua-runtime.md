@@ -106,7 +106,20 @@ unit、item 和 destructable 继承此只读属性。请在 Session 处理函数
 | `position` | `appearance.position -> table` | 视觉坐标 {x, y, z} 的副本。整体写入世界坐标，各轴范围 ±65536。移动单位会停止位置跟随，使用 follow 恢复。 | `components::ReadAppearance` |
 | `rotation` | `appearance.rotation -> table` | 姿态 {yaw, pitch, roll} 的副本，角度制。整体写入会固定移动单位的朝向。 | `components::ReadAppearance` |
 | `follow` | `appearance:follow() -> boolean` | 为有移动组件的单位重新绑定位置和旋转，下一次原生更新生效。物品、静态单位或不支持的控制器返回 false。 | `components::ReadAppearance` |
+| `has_attachment` | `appearance:has_attachment(point) -> boolean` | 当前对象能否解析指定的模型挂点，例如 overhead 或 hand,right。 | `components::ReadAppearance` |
+| `attach` | `appearance:attach(point, model) -> effect \| nil` | 创建并绑定原生特效。挂点缺失或无法确认绑定时返回 nil。 | `components::ReadAppearance` |
 | `animation` | `appearance.animation -> animation` | 当前实例的动画视图，换模型后仍跟随同一实例。 | `components::ReadAppearance` |
+
+## effect — 原生特效
+
+与 JASS 共用同一个特效句柄。用 DestroyEffect 请求销毁。详见[挂点与特效](../modding/appearance.md#挂点与特效)。
+
+| 名称 | 签名 | 说明 | C++ 实现 |
+| --- | --- | --- | --- |
+| `target` | `effect.target -> unit \| item \| effect \| nil` | 原始挂载目标。无目标、目标已失效或类型不支持时为 nil。不能用来判断是否仍在跟随。 | `components::Target` |
+| `reattach` | `effect:reattach() -> boolean` | 按保存的标签重新绑定到原目标的当前模型。目标或挂点不可用时返回 false。 | `components::Reattach` |
+| `has_attachment` | `effect:has_attachment(point) -> boolean` | 查询特效自身的挂点。支持地面特效和挂载特效。 | `components::Attach<false>` |
+| `attach` | `effect:attach(point, model) -> effect \| nil` | 在该特效上挂载子特效。行为同 appearance:attach。 | `components::Attach<true>` |
 
 ## animation — 动画序列
 
