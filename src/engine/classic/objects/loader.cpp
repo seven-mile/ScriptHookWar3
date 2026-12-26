@@ -5,6 +5,7 @@
 #include "engine/classic/build.h"
 #include "engine/classic/memory.h"
 #include "lua/object_data.h"
+#include "objects/ability_overlay.h"
 #include "objects/snapshot.h"
 #include "objects/snapshot_codec.h"
 #include "engine/classic/objects/objects.h"
@@ -425,12 +426,12 @@ namespace classic {
     if (!definitionAvailable(a)) return false;
     ObjectScope scope;
     objects::Key key{objects::Kind::Ability, objects::rawcode::fromEngine(AbilityId(a)).data()};
-    objects::SavedAbility saved{AgentIdentity(AbilityOwner(a)), {key, std::move(fields)}};
+    objects::SavedOverlay saved{AgentIdentity(AbilityOwner(a)), {key, std::move(fields)}};
     auto overrides = world.variants.bindings();
     auto tag = AgentIdentity(a);
     if (saved.overlay.fields.empty()) overrides.erase(tag);
     else {
-      if (!saved.overlay.valid(world.source, world.data)) return false;
+      if (!objects::validAbilityOverlay(saved.overlay, world.source, world.data)) return false;
       overrides[tag] = saved;
     }
     auto bytes = snapshot(world.data, overrides);
@@ -453,7 +454,8 @@ namespace classic {
       bool found = false;
       VisitAbilities(unit, [&](size_t member) { found = member == a; return !found; });
       if (!found || AbilityId(a) != objects::rawcode::toEngine(saved.overlay.key.id) ||
-          !definitionAvailable(a) || !saved.overlay.valid(world.source, world.data)) return false;
+          !definitionAvailable(a) ||
+          !objects::validAbilityOverlay(saved.overlay, world.source, world.data)) return false;
     }
     ObjectScope scope;
     for (auto& [tag, saved] : pending) {

@@ -1,5 +1,5 @@
 #pragma once
-#include "objects/ability_overlay.h"
+#include "objects/overlay.h"
 #include "packages/plan.h"
 #include <functional>
 #include <memory>

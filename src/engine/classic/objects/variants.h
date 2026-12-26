@@ -1,6 +1,6 @@
 #pragma once
 #include "engine/classic/objects/variant_native.h"
-#include "objects/ability_overlay.h"
+#include "objects/overlay.h"
 
 namespace classic {
   class Variants {
@@ -16,7 +16,7 @@ namespace classic {
     const auto& bindings() const { return live; }
     auto& incoming() { return pending; }
     bool owns(size_t ability) const;
-    bool assign(size_t ability, objects::SavedAbility saved, const objects::Source& source,
+    bool assign(size_t ability, objects::SavedOverlay saved, const objects::Source& source,
                 const objects::Database& db, const std::string& map);
     bool publish(const objects::Source&, const objects::Database&, const objects::Candidate&,
                  const std::string& map);

@@ -30,7 +30,7 @@ namespace classic {
 
   // Bind only after construction succeeds. An individual edit never mutates
   // the record still borrowed by another instance.
-  bool Variants::assign(size_t a, objects::SavedAbility saved, const objects::Source& source,
+  bool Variants::assign(size_t a, objects::SavedOverlay saved, const objects::Source& source,
                         const objects::Database& db, const std::string& map) {
     auto tag = AgentIdentity(a);
     auto prev = live.find(tag);

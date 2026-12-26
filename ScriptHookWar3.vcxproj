@@ -139,6 +139,7 @@
     <ClInclude Include="src\engine\classic\objects\variant_native.h" />
     <ClInclude Include="src\engine\classic\objects\variants.h" />
     <ClInclude Include="src\objects\ability_overlay.h" />
+    <ClInclude Include="src\objects\overlay.h" />
     <ClCompile Include="src\engine\classic\objects\publication.cpp" />
     <ClCompile Include="src\engine\classic\objects\publication_native.cpp" />
     <ClCompile Include="src\engine\classic\objects\map_host.cpp" />

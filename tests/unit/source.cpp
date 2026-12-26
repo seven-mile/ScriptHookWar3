@@ -216,6 +216,23 @@ C;K0
     Overrides loaded;
     assert(snapshot::decode(packagesInOrder, bytes, &loaded) == edits && loaded == overrides);
     assert(!snapshot::decode(packagesInOrder, bytes));
+    auto familyAt = saved.size() + sizeof(uint32_t); // public sections + instance count
+    assert(bytes.substr(familyAt, 4) == ".w3a");
+    for (auto wrong : {".w3u", ".w3t", ".xyz"}) {
+      auto bad = bytes;
+      bad.replace(familyAt, 4, wrong);
+      assert(!snapshot::decode(packagesInOrder, bad, &loaded));
+      assert(loaded == overrides);
+    }
+    Overlay item{sameItem, {{{"igol"}, {Value::Integer, 42}}}};
+    assert(snapshot::encode(packagesInOrder, initial, liveEdits, {{3, {4, item}}}).empty());
+    Candidate itemChange;
+    itemChange.changes.modified.insert(sameItem);
+    itemChange.edits[sameItem].fields[{"igol"}] = {Value::Integer, 84};
+    Database before{{sameItem, Definition{"", item.fields}}};
+    assert(!item.affected({}, before, itemChange));
+    itemChange.edits[sameItem].fields[{"ilum"}] = {Value::Integer, 1};
+    assert(item.affected({}, before, itemChange));
     for (size_t n = 0; n < bytes.size(); ++n)
       assert(!snapshot::decode(packagesInOrder, std::string_view(bytes).substr(0, n), &loaded));
     assert(!snapshot::decode(packagesInOrder, bytes + "x", &loaded));

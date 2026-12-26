@@ -1,6 +1,6 @@
 #pragma once
 #include "objects/map_wire.h"
-#include "objects/ability_overlay.h"
+#include "objects/overlay.h"
 #include "packages/plan.h"
 #include <algorithm>
 #include <span>
@@ -39,15 +39,20 @@ namespace objects::snapshot {
       out += file;
     }
     if (!overrides.empty()) {
-      // Store sparse edits as single-row W3A sections. The surrounding
+      // Store sparse edits as single-row family files. The surrounding
       // snapshot compressor shares repeated payloads across instances.
       wire::Word(out, uint32_t(overrides.size()));
       for (auto& [tag, saved] : overrides) {
         auto& [key, fields] = saved.overlay;
+        // The file extension is stable across enum reordering. Only abilities
+        // currently have a restore contract (the extra tag identifies their unit).
+        if (key.kind != Kind::Ability || fields.empty()) return {};
+        out += family(key.kind).extension;
         std::string file;
         for (auto word : {2, 0, 0}) wire::Word(file, word);
         Database row{{key, Definition{"", fields}}};
-        if (!wire::Merge(file, wire::encode(Source{}, row, Kind::Ability), Kind::Ability)) return {};
+        if (!wire::Merge(file, wire::encode(Source{}, row, key.kind), key.kind) ||
+            file.size() > UINT32_MAX) return {};
         for (auto id : {tag, saved.owner}) {
           wire::Word(out, uint32_t(id));
           wire::Word(out, uint32_t(id >> 32));
@@ -87,6 +92,9 @@ namespace objects::snapshot {
       if (!count) return {};
       Overrides result;
       while (!bytes.empty()) {
+        auto type = std::ranges::find(families, bytes.substr(0, 4), &Family::extension);
+        if (type == families.end() || type->kind != Kind::Ability) return {};
+        bytes.remove_prefix(4);
         uint64_t tag, owner;
         uint32_t size;
         if (bytes.size() < 20) return {};
@@ -98,10 +106,10 @@ namespace objects::snapshot {
         std::string file(bytes.substr(0, size));
         bytes.remove_prefix(size);
         Database single;
-        if (!wire::Merge(file, {}, Kind::Ability, nullptr, &single) || single.size() != 1) return {};
+        if (!wire::Merge(file, {}, type->kind, nullptr, &single) || single.size() != 1) return {};
         auto& [key, row] = *single.begin();
         if (!row.base.empty() || row.fields.empty() ||
-            !result.emplace(tag, SavedAbility{owner, {key, std::move(row.fields)}}).second) return {};
+            !result.emplace(tag, SavedOverlay{owner, {key, std::move(row.fields)}}).second) return {};
       }
       if (result.size() != count) return {};
       *overrides = std::move(result);
