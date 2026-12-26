@@ -191,6 +191,19 @@ namespace objects {
     }
     return true;
   }
+  std::string Source::baseId(const Database& edits, const Key& key) const {
+    auto base = key.id;
+    for (const auto* layer : {&edits, &map}) {
+      auto it = layer->find(key);
+      if (it != layer->end() && !it->second.base.empty()) {
+        base = it->second.base;
+        break;
+      }
+    }
+    auto known = ids.find(key.kind);
+    return known != ids.end() && known->second.contains(base) ? base : std::string{};
+  }
+
   Definition Source::effective(const Database& edits, const Key& key) const {
     Definition out;
     if (auto i = map.find(key); i != map.end())

@@ -75,6 +75,7 @@ unit、item 和 destructable 继承此只读属性。请在 Session 处理函数
 | `movement` | `unit.movement -> movement \| nil` | 当前移动组件的视图。无可用组件时为 nil。 | `components::Get<components::View::Movement>` |
 | `attack` | `unit.attack -> attack \| nil` | 攻击视图。没有可用攻击组件时返回 nil。 | `components::Get<components::View::Attack>` |
 | `defense` | `unit.defense -> defense` | 单位的防御视图。 | `components::Get<components::View::Defense>` |
+| `add_ability` | `unit:add_ability(id) -> ability \| nil` | 给现有单位添加已发布的普通技能，返回新挂载的实例。重复 ID、未知或不支持的类型、失效单位或未确认新增时返回 nil。 | `abilities::Add` |
 | `ability` | `unit:ability(id) -> ability \| nil` | 按四字节物编 ID 精确匹配，返回当前能力链上的第一个实例。 | `abilities::List<abilities::Query::First>` |
 | `abilities` | `unit:abilities([id]) -> ability[]` | 当前能力实例的数组快照，可按四字节 ID 过滤。允许重复 ID，顺序不保证稳定。 | `abilities::List<abilities::Query::All>` |
 | `abilities_of_class` | `unit:abilities_of_class(class) -> ability[]` | 按四字节原生类 ID 精确匹配全部实例。 | `abilities::List<abilities::Query::Class>` |
@@ -175,6 +176,10 @@ main.lua 返回的 factory 函数在 Session 建立时收到的唯一参数，�
 | `class` | `ability.class -> string` | 四字节原生类 ID，例如背包 AInv。 | `abilities::Code<true>` |
 | `unit` | `ability.unit -> unit \| nil` | 当前挂载单位。已解除挂载时返回 nil，失效句柄报错。 | `abilities::Unit` |
 | `is_attached` | `ability:is_attached() -> boolean` | 检查当前 Agent 身份及在所属单位能力链中的成员关系。失效后返回 false。 | `abilities::Attached` |
+| `remove` | `ability:remove() -> boolean` | 请求游戏移除该普通技能。要求仍挂载且同一单位上的物编 ID 唯一。永久性不阻止显式移除。 | `abilities::Modify<abilities::Edit::Remove>` |
+| `permanence_count` | `ability.permanence_count -> integer` | 原生永久计数。正值可使普通技能跨越单位类型转换，计数由游戏与所有 Mod 共享。 | `abilities::Permanence` |
+| `add_permanence` | `ability:add_permanence() -> boolean` | 给当前普通技能实例增加一层永久性。失效、已卸载、不支持或计数越界时返回 false。 | `abilities::Modify<abilities::Edit::AddPermanence>` |
+| `remove_permanence` | `ability:remove_permanence() -> boolean` | 撤销一层永久性。计数为零时返回 false。降到零不会立刻卸载技能。 | `abilities::Modify<abilities::Edit::RemovePermanence>` |
 | `disabled` | `ability.disabled -> boolean` | 禁用计数大于零。不能由此推断技能一定可用。 | `abilities::Read<abilities::Field::Disabled>` |
 | `hidden` | `ability.hidden -> boolean` | 隐藏计数大于零。隐藏也可能阻止命令。 | `abilities::Read<abilities::Field::Hidden>` |
 | `disable_count` | `ability.disable_count -> integer` | 游戏和 Mod 共用的禁用计数。 | `abilities::Read<abilities::Field::DisableCount>` |

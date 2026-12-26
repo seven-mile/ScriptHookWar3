@@ -13,6 +13,23 @@ int main() {
   assert(rawcode::toWire("hfoo") == 0x6f6f6668);
   assert(rawcode::fromWire(rawcode::toWire("AHhb")) == "AHhb");
   assert(rawcode::toWire("") == 0);
+  {
+    Source source;
+    source.ids[Kind::Ability].insert("AHbz");
+    source.tables["AbilityData"]["AHbz"]["levels"] = "3";
+    source.tables["AbilityMetaData"]["alev"] = {{"field", "levels"}, {"slk", "AbilityData"}, {"type", "int"}};
+    const Key copy{Kind::Ability, "Q000"};
+    Database draft, parsed;
+    draft[copy].base = "AHbz";
+    assert(source.baseId({}, copy).empty() && source.baseId(draft, copy) == "AHbz");
+    std::string file;
+    for (auto word : {2, 0, 0}) wire::Word(file, word);
+    assert(wire::Merge(file, wire::encode(source, draft, copy.kind), copy.kind));
+    assert(wire::Merge(file, {}, copy.kind, nullptr, &parsed));
+    assert(std::get<int32_t>(parsed.at(copy).fields.at({"alev"}).data) == 3);
+    assert(draft.at(copy).fields.empty());
+    assert(snapshot::decode({}, snapshot::encode({}, {}, draft)) == draft);
+  }
   Source s;
   auto read = [](const std::string& path) -> std::string {
     if (path == "Units\\UnitMetaData.slk")

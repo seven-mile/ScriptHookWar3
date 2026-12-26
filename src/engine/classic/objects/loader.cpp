@@ -370,13 +370,25 @@ namespace classic {
   bool publishedUnit(const std::string& id) {
     // Never consult the pending draft or create a negative native cache entry.
     if (!world.ready() || world.fault || world.switching) return false;
-    const objects::Key key{objects::Kind::Unit, id};
-    // Profile-only rows (e.g. HERO) may also appear in the edit tables.
-    const auto derived = [&](const objects::Database& rows) {
-      const auto it = rows.find(key);
-      return it != rows.end() && !it->second.base.empty();
-    };
-    return world.source.ids.at(key.kind).contains(id) || derived(world.source.map) || derived(world.data);
+    return !world.source.baseId(world.data, {objects::Kind::Unit, id}).empty();
+  }
+
+  bool ordinaryAbility(const std::string& id) {
+    if (!world.ready() || world.fault || world.switching) return false;
+    const objects::Key key{objects::Kind::Ability, id};
+    auto base = world.source.baseId(world.data, key);
+    if (base.empty()) return false;
+    // Equipment owns its own abilities. Special unit components require
+    // additional initialization. Check the stock class even for aliases.
+    const auto& row = world.source.tables.at("AbilityData").at(base);
+    auto it = row.find("code");
+    const auto& code = it == row.end() ? base : it->second;
+    static constexpr std::string_view components[]{
+        "Aatk", "Amov", "AHer", "AInv", "AHbu", "AObu", "AUbu", "AEbu", "ANbu", "AGbu"};
+    for (auto special : components)
+      if (code == special || base == special) return false;
+    auto item = world.source.get(world.data, key, {"aite"});
+    return !item || (item->type == objects::Value::Integer && !std::get<int32_t>(item->data));
   }
 
   bool accessObjects(bool write, const std::function<bool(const objects::Source&, objects::Database&)>& fn,

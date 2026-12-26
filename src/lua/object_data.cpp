@@ -164,17 +164,8 @@ namespace objects {
       }
       auto k = key(L, 2);
       if (op == "identity") {
-        auto base = k.id;
-        for (auto layer : {static_cast<const Database*>(&db), &eval.source.map}) {
-          auto it = layer->find(k);
-          if (it != layer->end() && !it->second.base.empty()) {
-            base = it->second.base;
-            break;
-          }
-        }
-        auto known = eval.source.ids.find(k.kind);
-        if (known == eval.source.ids.end() || !known->second.contains(base))
-          return 0;
+        auto base = eval.source.baseId(db, k);
+        if (base.empty()) return 0;
         lua_pushstring(L, base.c_str());
         if (k.kind == Kind::Ability) {
           auto& row = eval.source.tables.at("AbilityData").at(base);

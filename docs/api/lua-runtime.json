@@ -121,6 +121,10 @@
           "signature": "unit.defense -> defense",
           "summary": "单位的防御视图。"
         },
+        "add_ability": {
+          "signature": "unit:add_ability(id) -> ability | nil",
+          "summary": "给现有单位添加已发布的普通技能，返回新挂载的实例。重复 ID、未知或不支持的类型、失效单位或未确认新增时返回 nil。"
+        },
         "ability": {
           "signature": "unit:ability(id) -> ability | nil",
           "summary": "按四字节物编 ID 精确匹配，返回当前能力链上的第一个实例。"
@@ -366,6 +370,22 @@
         "is_attached": {
           "signature": "ability:is_attached() -> boolean",
           "summary": "检查当前 Agent 身份及在所属单位能力链中的成员关系。失效后返回 false。"
+        },
+        "remove": {
+          "signature": "ability:remove() -> boolean",
+          "summary": "请求游戏移除该普通技能。要求仍挂载且同一单位上的物编 ID 唯一。永久性不阻止显式移除。"
+        },
+        "permanence_count": {
+          "signature": "ability.permanence_count -> integer",
+          "summary": "原生永久计数。正值可使普通技能跨越单位类型转换，计数由游戏与所有 Mod 共享。"
+        },
+        "add_permanence": {
+          "signature": "ability:add_permanence() -> boolean",
+          "summary": "给当前普通技能实例增加一层永久性。失效、已卸载、不支持或计数越界时返回 false。"
+        },
+        "remove_permanence": {
+          "signature": "ability:remove_permanence() -> boolean",
+          "summary": "撤销一层永久性。计数为零时返回 false。降到零不会立刻卸载技能。"
         },
         "disabled": {
           "signature": "ability.disabled -> boolean",

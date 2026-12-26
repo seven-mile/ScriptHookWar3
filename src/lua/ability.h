@@ -25,19 +25,49 @@ namespace abilities {
     return classic::BorrowAgent(h.value);
   }
 
+  inline uint32_t Rawcode(lua_State* L) {
+    luaL_checktype(L, 2, LUA_TSTRING);
+    if (lua_rawlen(L, 2) != objects::rawcode::width) luaL_argerror(L, 2, "expected four-byte rawcode");
+    return objects::rawcode::toEngine({lua_tostring(L, 2), objects::rawcode::width});
+  }
+
+  inline int Add(lua_State* L) {
+    jass::RequireWorld(L);
+    const auto& h = jass::HandleAt(L, 1);
+    if (!jass::Accepts("unit", h.type)) return luaL_argerror(L, 1, "unit expected");
+    if (lua_gettop(L) != 2) return luaL_error(L, "expected one rawcode");
+    const auto id = Rawcode(L);
+    if (jass::Valid(h)) {
+      if (auto a = classic::AddAbility(h.value, id)) return Push(L, a);
+    }
+    lua_pushnil(L);
+    return 1;
+  }
+
+  enum class Edit { Remove, AddPermanence, RemovePermanence };
+
+  template<Edit op> int Modify(lua_State* L) {
+    const auto& h = Receiver(L);
+    if (lua_gettop(L) != 1) return luaL_error(L, "expected no arguments");
+    const auto a = jass::Valid(h) ? classic::BorrowAgent(h.value) : 0;
+    const bool ok = a && (op == Edit::Remove ? classic::RemoveAbility(a)
+                                            : classic::ChangePermanence(a, op == Edit::AddPermanence));
+    lua_pushboolean(L, ok);
+    return 1;
+  }
+
+  inline int Permanence(lua_State* L) {
+    lua_pushinteger(L, classic::Permanence(Check(L, "ability")));
+    return 1;
+  }
+
   enum class Query { First, All, Class };
 
   template<Query query> int List(lua_State* L) {
     const auto unit = Check(L, "unit");
     if (lua_gettop(L) > 2) return luaL_error(L, "expected at most one rawcode");
     const bool filter = query != Query::All || !lua_isnoneornil(L, 2);
-    uint32_t id{};
-    if (filter) {
-      luaL_checktype(L, 2, LUA_TSTRING);
-      if (lua_rawlen(L, 2) != 4) return luaL_argerror(L, 2, "expected four-byte rawcode");
-      std::memcpy(&id, lua_tostring(L, 2), sizeof id);
-      id = _byteswap_ulong(id);
-    }
+    const auto id = filter ? Rawcode(L) : 0;
     int n = 0;
     if constexpr (query != Query::First) lua_newtable(L);
     const bool ok = classic::VisitAbilities(unit, [&](size_t a) {

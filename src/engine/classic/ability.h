@@ -2,6 +2,9 @@
 #include "engine/classic/build.h"
 #include "engine/classic/jass/agent.h"
 #include "engine/classic/memory.h"
+#include "engine/classic/jass/call.h"
+#include "engine/classic/objects/objects.h"
+#include "objects/rawcode.h"
 #include <cstring>
 #include <climits>
 
@@ -50,6 +53,56 @@ namespace classic {
       return !found;
     });
     return found ? unit : 0;
+  }
+
+  inline bool Ordinary(uint32_t id) {
+    auto code = objects::rawcode::fromEngine(id);
+    return ordinaryAbility({code.data(), objects::rawcode::width});
+  }
+
+  // ID-based natives are only unambiguous for a single exact match.
+  inline bool UniqueAbility(size_t unit, uint32_t id, size_t& match) {
+    match = 0;
+    bool duplicate = false;
+    return VisitAbilities(unit, [&](size_t a) {
+      if (AbilityId(a) != id) return true;
+      if (match) duplicate = true;
+      match = a;
+      return !duplicate;
+    }) && !duplicate;
+  }
+
+  inline size_t AddAbility(size_t handle, uint32_t id) {
+    auto unit = BorrowAgent(handle);
+    size_t match;
+    if (!unit || !Ordinary(id) || !UniqueAbility(unit, id, match) || match) return 0;
+    const auto identity = AgentIdentity(unit);
+    if (!CallFn<bool>("UnitAddAbility", handle, id)) return 0;
+    unit = BorrowAgent(handle);
+    return unit && AgentIdentity(unit) == identity && UniqueAbility(unit, id, match) ? match : 0;
+  }
+
+  inline bool RemoveAbility(size_t a) {
+    const auto unit = AttachedUnit(a);
+    const auto id = AbilityId(a);
+    size_t match;
+    if (!unit || !Ordinary(id) || !UniqueAbility(unit, id, match) || match != a) return false;
+    const auto handle = AgentToHandle(unit);
+    return handle && BorrowAgent(handle) == unit && CallFn<bool>("UnitRemoveAbility", handle, id);
+  }
+
+  inline int Permanence(size_t a) {
+    return MemRead<int>(a + AbilityLayout::permanenceCount);
+  }
+
+  inline bool ChangePermanence(size_t a, bool add) {
+    if (!AttachedUnit(a) || !Ordinary(AbilityId(a))) return false;
+    const auto count = Permanence(a);
+    if (add ? count < 0 || count == INT_MAX : count <= 0) return false;
+    // UnitMakeAbilityPermanent performs only this signed increment/decrement
+    // after its ID lookup. Address the exact instance, just like hide/show.
+    MemWrite<int>(a + AbilityLayout::permanenceCount, count + (add ? 1 : -1));
+    return true;
   }
 
   struct AbilityCounts { int disabled, hidden; };
