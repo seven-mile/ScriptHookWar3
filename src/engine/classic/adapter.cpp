@@ -58,6 +58,7 @@ namespace {
     for (auto entry : {c.addDice, c.addBase, c.addBonus, c.addSpeed, c.addArmor,
                        b.animation.position.callback, b.animation.position.bind,
                        b.animation.rotation.callback, b.animation.rotation.bind,
+                       b.attachment.resolve, b.attachment.create, b.attachment.rebind,
                        b.animation.count, b.animation.describe, b.animation.play,
                        b.appearance.itemRefresh, b.appearance.position, b.appearance.environment,
                        b.spell.remaining, b.changeType, b.movement.flatBonus, b.movement.addSpeed,

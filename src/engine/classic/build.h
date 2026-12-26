@@ -191,6 +191,12 @@ struct GameBuild {
     } position, rotation;
     bool fast;
   } animation;
+  struct AttachmentLayout {
+    size_t resolve, create, rebind;
+    bool fast;
+    static constexpr unsigned capacity = 10, tags = sizeof(size_t) == 8 ? 0x88 : 0x50;
+    static constexpr unsigned target = tags + capacity * sizeof(uint32_t);
+  } attachment;
   size_t changeType;
   size_t selection;
   HandleLayout handles;

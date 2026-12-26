@@ -15,6 +15,7 @@ namespace classic {
   uint32_t AgentClassId(size_t object);
   size_t AgentToHandle(size_t object);
   uint64_t AgentIdentity(size_t object);
+  size_t resolveIdentity(uint64_t tag);
   size_t AgentManager();
   // Borrow only for the current synchronous adapter operation.
   size_t BorrowAgent(size_t handle);

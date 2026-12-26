@@ -234,12 +234,55 @@ namespace components {
     return 1;
   }
 
+  inline const char* ModelPath(lua_State* L) {
+    luaL_checktype(L, 3, LUA_TSTRING);
+    size_t n;
+    auto path = lua_tolstring(L, 3, &n);
+    if (!n || n >= 260 || memchr(path, 0, n)) luaL_error(L, "invalid model path");
+    return path;
+  }
+
+  inline int Target(lua_State* L) {
+    auto target = classic::effectTarget(jass::CheckAgent(L, "effect"));
+    if (!target) return lua_pushnil(L), 1;
+    return jass::PushAgent(L, target, classic::attachmentKind(target));
+  }
+
+  inline int Reattach(lua_State* L) {
+    lua_pushboolean(L, classic::reattach(jass::CheckAgent(L, "effect")));
+    return 1;
+  }
+
+  template<bool create> int Attach(lua_State* L) {
+    auto point = Key(L);
+    classic::Attachment attachment;
+    if (!attachment.parse(point)) return luaL_argerror(L, 2, "invalid attachment labels");
+    auto path = create ? ModelPath(L) : nullptr;
+    size_t host;
+    if (luaL_testudata(L, 1, meta)) {
+      auto r = Check(L);
+      if (r.view != View::Appearance) return luaL_argerror(L, 1, "appearance expected");
+      host = classic::BorrowAgent(r.handle);
+    } else {
+      host = jass::CheckAgent(L, "effect");
+      if (classic::attachmentKind(host) != "effect") host = 0;
+    }
+    if constexpr (create) {
+      auto handle = attachment.create(host, path);
+      if (handle) jass::PushHandle(L, handle, "effect");
+      else lua_pushnil(L);
+    } else lua_pushboolean(L, attachment.available(host));
+    return 1;
+  }
+
   inline int ReadAppearance(lua_State* L, classic::Appearance a, std::string_view key) {
     if (key == "owner") return 1;
     if (key == "position") return Vector(L, a.position(), false);
     if (key == "rotation") return Vector(L, a.rotation(), true);
     if (key == "animation") return Push(L, -1, View::Animation);
-    if (key == "follow") lua_pushcfunction(L, Follow);
+    if (key == "attach") lua_pushcfunction(L, Attach<true>);
+    else if (key == "has_attachment") lua_pushcfunction(L, Attach<false>);
+    else if (key == "follow") lua_pushcfunction(L, Follow);
     else if (key == "model") lua_pushstring(L, a.model());
     else if (key == "scale") lua_pushnumber(L, a.scale());
     else if (key == "alpha" || key == "effective_alpha")
@@ -272,11 +315,7 @@ namespace components {
           : a.rotation({Axis(L, "yaw", 360), Axis(L, "pitch", 90), Axis(L, "roll", 360)});
       if (!ok) return luaL_error(L, "unsupported native transform controller");
     } else if (key == "model") {
-      luaL_checktype(L, 3, LUA_TSTRING);
-      size_t n;
-      auto path = lua_tolstring(L, 3, &n);
-      if (!n || n >= 260 || memchr(path, 0, n)) return luaL_error(L, "invalid model path");
-      Appearance(L, r).model(path);
+      Appearance(L, r).model(ModelPath(L));
     } else if (key == "scale") {
       auto scale = Number(L, 3, 0.001, 100);
       Appearance(L, r).scale(scale);
@@ -316,7 +355,7 @@ namespace components {
     if (r.view == View::Movement) {
       const auto m = r.movement(L);
       if (key == "unit") return 1;
-      if (key == "ability") return abilities::Push(L, m.ability());
+      if (key == "ability") return jass::PushAgent(L, m.ability(), "ability");
       if (key == "base_speed") lua_pushnumber(L, m.base());
       else if (key == "bonus_speed") lua_pushnumber(L, m.bonus());
       else if (key == "speed_multiplier") lua_pushnumber(L, m.multiplier());
@@ -339,7 +378,7 @@ namespace components {
       else if (key == "add_bonus_damage") lua_pushcfunction(L, AddDamage<classic::DamageChannel::Bonus>);
       else if (key == "add_dice") lua_pushcfunction(L, AddDamage<classic::DamageChannel::Dice>);
       else if (r.view == View::Attack) {
-        if (key == "ability") return abilities::Push(L, a.ability());
+        if (key == "ability") return jass::PushAgent(L, a.ability(), "ability");
         if (key == "weapons") return Push(L, -1, View::Weapons);
         if (key == "speed_multiplier") lua_pushnumber(L, a.speed());
         else if (key == "add_speed") lua_pushcfunction(L, AddSpeed);

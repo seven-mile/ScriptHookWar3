@@ -7,7 +7,6 @@ namespace classic {
   bool nativeOverride(size_t ability);
   size_t cachedDefinition(size_t ability);
   void bindDefinition(size_t ability, size_t record);
-  size_t resolveIdentity(uint64_t tag);
 
   // A native pool node linked into a private, self-referencing bucket.
   // Stable storage is required even while the node has no borrowers.

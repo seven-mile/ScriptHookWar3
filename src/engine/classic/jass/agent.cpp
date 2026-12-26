@@ -27,6 +27,13 @@ namespace classic {
     return reinterpret_cast<uint32_t(__thiscall*)(size_t)>(fn)(object);
   }
 
+  size_t resolveIdentity(uint64_t tag) {
+    if (tag == UINT64_MAX) return 0;
+    using Resolve = size_t(__thiscall*)(size_t);
+    auto a = reinterpret_cast<Resolve>(g_engineBase + g_build->ability.resolveLink)(size_t(&tag));
+    return a && AgentIdentity(a) == tag ? a : 0;
+  }
+
   uint64_t AgentIdentity(size_t object) {
     uint64_t identity;
     std::memcpy(&identity, reinterpret_cast<const void*>(object + g_build->agents.tag), sizeof identity);

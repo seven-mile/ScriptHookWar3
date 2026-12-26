@@ -84,6 +84,95 @@ namespace classic {
       method<Refresh>(widget, g_build->appearance.modelSlot + 11)(widget);
   }
 
+  namespace {
+    constexpr uint32_t image = 0x2b45496d, positioned = 0x2b454950;
+    using Point = GameBuild::AttachmentLayout;
+    template<class R, class... Args> R attachmentCall(size_t rva, Args... args) {
+      auto fn = g_engineBase + rva;
+      if (g_build->attachment.fast)
+        return reinterpret_cast<R(__fastcall*)(Args...)>(fn)(args...);
+      return reinterpret_cast<R(__cdecl*)(Args...)>(fn)(args...);
+    }
+
+    int slot(Ptr host, const uint32_t* tags, unsigned count) {
+      auto sprite = Appearance{host}.sprite();
+      if (!sprite || !MemRead(sprite + 8 * word)) return -1;
+      return attachmentCall<int>(g_build->attachment.resolve, sprite, tags, count, 0);
+    }
+
+    bool linked(Ptr effect, Ptr host, int index) {
+      auto child = Appearance{effect}.sprite();
+      return child && MemRead(child + 9 * word) == Appearance{host}.sprite() &&
+             MemRead<int16_t>(child + 10 * word + 6) == index;
+    }
+  }
+
+  std::string_view attachmentKind(Ptr agent) {
+    if (agent) switch (AgentClassId(agent)) {
+      case 0x2b773375: return "unit";
+      case 0x6974656d: return "item";
+      case image: case positioned: return "effect";
+    }
+    return {};
+  }
+
+  Ptr effectTarget(Ptr effect) {
+    if (!effect || AgentClassId(effect) != image) return 0;
+    auto host = resolveIdentity(MemRead<uint64_t>(effect + Point::target));
+    return attachmentKind(host).empty() ? 0 : host;
+  }
+
+  bool reattach(Ptr effect) {
+    auto host = effectTarget(effect);
+    if (!host) return false;
+    auto tags = reinterpret_cast<const uint32_t*>(effect + Point::tags);
+    auto count = MemRead<unsigned>(effect + Point::tags - sizeof(unsigned));
+    auto child = Appearance{effect}.sprite();
+    if (!child || !count || count > Point::capacity) return false;
+    // Post-load resolves the saved labels against the parent's current model.
+    // Preflight so a missing point cannot silently fall back to the root.
+    auto index = slot(host, tags, count);
+    if (index < 0) return false;
+    attachmentCall<void>(g_build->attachment.rebind, Appearance{host}.sprite(), tags, count, child, 0);
+    return linked(effect, host, index);
+  }
+
+  bool Attachment::parse(std::string_view point) {
+    count = 0;
+    for (;;) {
+      auto comma = point.find(',');
+      auto token = point.substr(0, comma);
+      if (token.empty() || count == tags.size()) return false;
+      uint32_t key = 0;
+      // War3 stores the first four bytes of each label as a big-endian key.
+      for (size_t i = 0; i < token.size(); ++i) {
+        auto c = token[i];
+        if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+        if (!(c >= 'a' && c <= 'z') && !(c >= '0' && c <= '9')) return false;
+        if (i < 4) key = (key << 8) | uint32_t(c);
+      }
+      tags[count++] = key;
+      if (comma == point.npos) return true;
+      point.remove_prefix(comma + 1);
+    }
+  }
+
+  bool Attachment::available(Ptr host) const {
+    return slot(host, tags.data(), count) >= 0;
+  }
+
+  Ptr Attachment::create(Ptr host, const char* path) const {
+    auto index = slot(host, tags.data(), count);
+    if (index < 0) return 0;
+    auto effect = attachmentCall<Ptr>(g_build->attachment.create, host, path, index, 0, tags.data(), count);
+    if (!effect) return 0;
+    auto handle = AgentToHandle(effect);
+    if (!handle || BorrowAgent(handle) != effect) return 0;
+    if (effectTarget(effect) == host && linked(effect, host, index)) return handle;
+    CallFn<void>("DestroyEffect", handle);
+    return 0;
+  }
+
   Ptr Appearance::sprite() const { return widget ? MemRead(widget + GameBuild::AppearanceLayout::sprite) : 0; }
 
   const char* Appearance::model() const {

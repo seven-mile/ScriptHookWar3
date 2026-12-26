@@ -38,13 +38,6 @@ namespace classic {
     return DetourAttach(reinterpret_cast<PVOID*>(&insert), reinterpret_cast<PVOID>(allocate)) == NO_ERROR;
   }
 
-  Ptr resolveIdentity(uint64_t tag) {
-    if (tag == UINT64_MAX) return 0;
-    using Resolve = Ptr(__thiscall*)(Ptr);
-    auto a = reinterpret_cast<Resolve>(g_engineBase + g_build->ability.resolveLink)(Ptr(&tag));
-    return a && AgentIdentity(a) == tag ? a : 0;
-  }
-
   constexpr auto cache = GameBuild::VariantLayout::cached;
   bool nativeOverride(Ptr a) {
     return g_build->variant.nativeCopy && MemRead(a + cache + word);

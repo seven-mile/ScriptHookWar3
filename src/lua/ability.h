@@ -3,26 +3,11 @@
 #include "lua/jass.h"
 
 namespace abilities {
-  inline int Push(lua_State* L, size_t object, std::string_view type = "ability") {
-    const auto value = classic::AgentToHandle(object);
-    if (!value || classic::BorrowAgent(value) != object)
-      return luaL_error(L, "cannot resolve ability or owner handle");
-    jass::PushHandle(L, value, type);
-    return 1;
-  }
-
   inline const jass::Handle& Receiver(lua_State* L) {
     jass::RequireWorld(L);
     const auto& h = jass::HandleAt(L, 1);
     if (!jass::Accepts("ability", h.type)) luaL_argerror(L, 1, "ability expected");
     return h;
-  }
-
-  inline size_t Check(lua_State* L, std::string_view type) {
-    jass::RequireWorld(L);
-    const auto& h = jass::CheckHandle(L, 1);
-    if (!jass::Accepts(type, h.type)) luaL_argerror(L, 1, "invalid ability query receiver");
-    return classic::BorrowAgent(h.value);
   }
 
   inline uint32_t Rawcode(lua_State* L) {
@@ -38,7 +23,7 @@ namespace abilities {
     if (lua_gettop(L) != 2) return luaL_error(L, "expected one rawcode");
     const auto id = Rawcode(L);
     if (jass::Valid(h)) {
-      if (auto a = classic::AddAbility(h.value, id)) return Push(L, a);
+      if (auto a = classic::AddAbility(h.value, id)) return jass::PushAgent(L, a, "ability");
     }
     lua_pushnil(L);
     return 1;
@@ -59,7 +44,7 @@ namespace abilities {
   enum class Stat { Level, Mana, Duration, Remaining };
 
   template<Stat stat> int GetStat(lua_State* L) {
-    const auto a = Check(L, "ability");
+    const auto a = jass::CheckAgent(L, "ability");
     const classic::Spell spell{a};
     if constexpr (stat == Stat::Level) lua_pushinteger(L, classic::AbilityLevel(a));
     else if (!spell || !classic::AttachedUnit(a)) lua_pushnil(L);
@@ -103,14 +88,14 @@ namespace abilities {
   }
 
   inline int Permanence(lua_State* L) {
-    lua_pushinteger(L, classic::Permanence(Check(L, "ability")));
+    lua_pushinteger(L, classic::Permanence(jass::CheckAgent(L, "ability")));
     return 1;
   }
 
   enum class Query { First, All, Class };
 
   template<Query query> int List(lua_State* L) {
-    const auto unit = Check(L, "unit");
+    const auto unit = jass::CheckAgent(L, "unit");
     if (lua_gettop(L) > 2) return luaL_error(L, "expected at most one rawcode");
     const bool filter = query != Query::All || !lua_isnoneornil(L, 2);
     const auto id = filter ? Rawcode(L) : 0;
@@ -119,7 +104,7 @@ namespace abilities {
     const bool ok = classic::VisitAbilities(unit, [&](size_t a) {
       if (filter && (query == Query::Class ? classic::AgentClassId(a) : classic::AbilityId(a)) != id)
         return true;
-      Push(L, a);
+      jass::PushAgent(L, a, "ability");
       ++n;
       if constexpr (query == Query::First) return false;
       lua_rawseti(L, -2, n);
@@ -139,7 +124,7 @@ namespace abilities {
   enum class Field { Disabled, Hidden, DisableCount, HideCount };
 
   template<Field field> int Read(lua_State* L) {
-    const auto counts = classic::ReadCounts(Check(L, "ability"));
+    const auto counts = classic::ReadCounts(jass::CheckAgent(L, "ability"));
     if constexpr (field == Field::Disabled) lua_pushboolean(L, counts.disabled > 0);
     else if constexpr (field == Field::Hidden) lua_pushboolean(L, counts.hidden > 0);
     else if constexpr (field == Field::DisableCount) lua_pushinteger(L, counts.disabled);
@@ -165,14 +150,14 @@ namespace abilities {
   }
 
   inline int Unit(lua_State* L) {
-    const auto u = classic::AttachedUnit(Check(L, "ability"));
-    if (u) return Push(L, u, "unit");
+    const auto u = classic::AttachedUnit(jass::CheckAgent(L, "ability"));
+    if (u) return jass::PushAgent(L, u, "unit");
     lua_pushnil(L);
     return 1;
   }
 
   template<bool byClass> int Code(lua_State* L) {
-    const auto a = Check(L, "ability");
+    const auto a = jass::CheckAgent(L, "ability");
     const auto code = _byteswap_ulong(byClass ? classic::AgentClassId(a) : classic::AbilityId(a));
     lua_pushlstring(L, reinterpret_cast<const char*>(&code), sizeof code);
     return 1;
