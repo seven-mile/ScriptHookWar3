@@ -47,6 +47,7 @@ Release/
 
 # Resource File
 *.rc
+!src/runtime/early.rc
 resource.h
 
 # Manifest-mode dependencies and offline tool caches
