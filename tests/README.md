@@ -146,6 +146,14 @@ msbuild ScriptHookWar3.sln /p:Configuration=Release /p:Platform=$arch "/p:ForceI
 - 步兵的物编上下限设为 190 和 370，分别用低倍率和高倍率触发。圣骑士保留地图默认限制，检查 150 和 400 两端。
 - 对圣骑士叠加 0.125、两双速度之靴、耐久光环和敌方减速术。每步核对基础值、固定加成、合计倍率和有效速度，容差 0.002。减速期间改基础值，移除施法者、光环来源和增益后卸鞋，再撤销 0.125，最终回到 320。
 
+## 普通技能挂载与永久性
+
+单独安装 [ability-edit.lua](clients/ability-edit.lua) 为测试包的 main.lua，清单只需 id 和 version。把 TEST_SAVE 换成每端独立且空闲的存档名。只在隔离单机地图运行，脚本占用一个单位的自定义值 6718。
+
+1. 等待 `ability edit attached` 和 `ability edit summoned`。脚本分别发布空字段的暴风雪副本和零耗魔的水元素技能，检查发布时序、重复挂载、同类不同 ID 的移除、永久计数和单位转换，再实际下令召唤。
+2. 存档后显式移除永久技能并转换，出现 `ability edit diverged`。原地读档时应见 `object restore`、`ability edit restored 1` 和 `ability edit complete`。检查计数撤销、重新挂载、旧引用拒写和 keep 策略。
+3. 保持包和存档名不变，另起进程会直接加载，复验第二步的恢复部分。
+
 ## 能力实例与缴械
 
 六端使用上述单机地图。把 [abilities 包](../examples/abilities) 复制到空 mods，以 [abilities.lua](clients/abilities.lua) 替换副本的 main.lua，保留清单和 lua/inspector.lua。运行时不要手动切换选择。

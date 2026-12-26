@@ -103,6 +103,41 @@ a:enable()
 
 [Selection Ability Inspector](../../examples/abilities) 在单机选择单位时显示能力列表。对同一存活单位输入 `-disarm` 和 `-rearm` 练习成对操作。示例直接修改当前选中单位的计数，不记录谁添加了哪一层。
 
+## 给现有单位添加普通技能
+
+直接用已发布的四字节物编 ID。添加返回本次挂载的能力对象。若已经有同 ID 的技能，返回 nil。要使用现有能力，先查 `u:ability(id)`。移除时持有那个实例，避免旧回调误删后来重新添加的技能。
+
+```lua
+local spell = u:add_ability("AHbz")
+if spell then
+    assert(spell == u:ability("AHbz"))
+    assert(spell:remove())
+end
+```
+
+也可以在对局中派生一个零耗魔的召唤技能。下例在发布完成后挂到原有步兵上，并让它随单位变成火枪手。
+
+```lua
+ctx.objects.edit(function(data)
+    local water = data.abilities.AHwe:clone()
+    water.levels[1].mana_cost = 0
+    return water.id
+end, function(status, id)
+    if status ~= "applied" or not u:is_valid() or u.type_id ~= "hfoo" then return end
+    local spell = u:add_ability(id)
+    if not spell or not spell:add_permanence() then return end
+    local changed = u:change_type("hrif")
+    if spell:is_attached() then
+        spell:remove_permanence()
+        if changed then jass.call("IssueImmediateOrder", u, "waterelemental") end
+    end
+end)
+```
+
+- 永久性按实例计数。增加两次、撤销一次还剩一层。只撤销自己增加的层数。降到零后，技能仍在，后续更新技能列表的转换可能移除它。`abilities = "keep"` 对整次转换跳过普通列表更新。显式 `spell:remove()` 也能移除带永久层的技能。
+- 同一原生类可有多个物编 ID，游戏订单仍可能冲突。移除要求单位上只有一个该 ID 的实例。失效或脱离挂载后，三个修改方法都返回 false。存读档后通过新 Session 的单位和保存的物编 ID 重新查找技能，避免重复增加已经恢复的层数。
+- 只用于普通技能。框架过滤已知攻击、移动、英雄、背包、种族建造组件及物编标为物品技能的定义。过滤不穷举游戏的内部机制。技能成功挂载仍受等级、魔法、科技、命令和目标限制，英雄的可学技能列表也不会因此自动修改。
+
 ## 修改移速
 
 ```lua
