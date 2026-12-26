@@ -1,11 +1,12 @@
 #pragma once
 #include "engine/classic/combat.h"
+#include "engine/classic/appearance.h"
 #include "engine/classic/movement.h"
 #include "lua/ability.h"
 
 namespace components {
-  // A unit caches its views by logical slot, never by native address.
-  enum class View { Movement, Defense, Attack, Weapons, First, Second };
+  // A widget caches its views by logical slot, never by native address.
+  enum class View { Appearance, Movement, Defense, Attack, Weapons, First, Second };
   constexpr char meta[] = "shw3.component";
 
   inline int Push(lua_State* L, int owner, View view) {
@@ -33,7 +34,8 @@ namespace components {
   template<View view> int Get(lua_State* L) {
     jass::RequireWorld(L);
     const auto& unit = jass::CheckHandle(L, 1);
-    if ((view == View::Attack && !classic::Attack::borrow(unit.value)) ||
+    if ((view == View::Appearance && !classic::Appearance{classic::BorrowAgent(unit.value)}.sprite()) ||
+        (view == View::Attack && !classic::Attack::borrow(unit.value)) ||
         (view == View::Movement && !classic::Movement::borrow(unit.value))) {
       lua_pushnil(L);
       return 1;
@@ -122,8 +124,70 @@ namespace components {
     return {s, n};
   }
 
+  inline classic::Appearance Appearance(lua_State* L, const Receiver& r) {
+    classic::Appearance a{classic::BorrowAgent(r.handle)};
+    if (!a.sprite()) luaL_error(L, "appearance unavailable");
+    return a;
+  }
+
+  inline int ReadAppearance(lua_State* L, classic::Appearance a, std::string_view key) {
+    if (key == "owner") return 1;
+    if (key == "model") lua_pushstring(L, a.model());
+    else if (key == "scale") lua_pushnumber(L, a.scale());
+    else if (key == "alpha" || key == "effective_alpha")
+      lua_pushinteger(L, (key == "alpha" ? a.base() : a.effective()) >> 24);
+    else if (key == "color" || key == "effective_color") {
+      auto c = key == "color" ? a.base() : a.effective();
+      lua_createtable(L, 0, 3);
+      for (auto name : {"b", "g", "r"}) {
+        lua_pushinteger(L, c & 255);
+        lua_setfield(L, -2, name);
+        c >>= 8;
+      }
+    } else return luaL_error(L, "unknown appearance member");
+    return 1;
+  }
+
+  inline unsigned Channel(lua_State* L, int i) {
+    if (!lua_isinteger(L, i) || static_cast<lua_Unsigned>(lua_tointeger(L, i)) > 255)
+      luaL_error(L, "integer color channel in [0,255] expected");
+    return static_cast<unsigned>(lua_tointeger(L, i));
+  }
+
+  inline int WriteAppearance(lua_State* L, const Receiver& r) {
+    auto key = Key(L);
+    if (key == "model") {
+      luaL_checktype(L, 3, LUA_TSTRING);
+      size_t n;
+      auto path = lua_tolstring(L, 3, &n);
+      if (!n || n >= 260 || memchr(path, 0, n)) return luaL_error(L, "invalid model path");
+      Appearance(L, r).model(path);
+    } else if (key == "scale") {
+      auto scale = Number(L, 3, 0.001, 100);
+      Appearance(L, r).scale(scale);
+    } else {
+      unsigned value = 0, mask;
+      if (key == "color") {
+        luaL_checktype(L, 3, LUA_TTABLE);
+        for (auto name : {"r", "g", "b"}) {
+          lua_pushstring(L, name);
+          lua_rawget(L, 3);
+          value = (value << 8) | Channel(L, -1);
+          lua_pop(L, 1);
+        }
+        mask = classic::Appearance::rgb;
+      } else if (key == "alpha") {
+        value = Channel(L, 3) << 24;
+        mask = classic::Appearance::alpha;
+      } else return luaL_error(L, "unknown or read-only appearance member");
+      if (!Appearance(L, r).set(value, mask)) return luaL_error(L, "cannot persist item tint");
+    }
+    return 0;
+  }
+
   inline int Index(lua_State* L) {
     const auto r = Check(L);
+    if (r.view == View::Appearance) return ReadAppearance(L, Appearance(L, r), Key(L));
     if (r.view == View::Weapons) {
       r.attack(L);
       luaL_checktype(L, 2, LUA_TNUMBER);
@@ -186,6 +250,7 @@ namespace components {
 
   inline int Write(lua_State* L) {
     const auto r = Check(L);
+    if (r.view == View::Appearance) return WriteAppearance(L, r);
     if (r.view == View::Movement) {
       if (Key(L) != "base_speed") return luaL_error(L, "unknown or read-only movement member");
       const auto speed = Number(L, 3, 0, 100000);

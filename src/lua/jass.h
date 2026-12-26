@@ -89,7 +89,7 @@ namespace jass {
     if (!old) {
       lua_pop(L, 1);
       // Reserve a uservalue for the lazy component cache.
-      const int views = type == "unit" ? 1 : 0;
+      const int views = type == "unit" || type == "item" ? 1 : 0;
       auto* h = static_cast<Handle*>(lua_newuserdatauv(L, sizeof(Handle) + type.size(), views));
       char* name = reinterpret_cast<char*>(h + 1);
       std::memcpy(name, type.data(), type.size());

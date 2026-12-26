@@ -101,6 +101,10 @@
       "title": "item — 物品",
       "summary": "物品实例继承 widget。物编类型可通过 data.items[item] 查询。",
       "entries": {
+        "appearance": {
+          "signature": "item.appearance -> appearance | nil",
+          "summary": "当前实例的表现视图。没有 Sprite 时返回 nil。"
+        },
         "type_id": {
           "signature": "item.type_id -> string",
           "summary": "当前四字节物品类型 ID，只读。与 data.items 的键相同。"
@@ -111,6 +115,10 @@
       "title": "unit — 单位",
       "summary": "从 Selection 或 JASS 取得的同一单位共享视图。",
       "entries": {
+        "appearance": {
+          "signature": "unit.appearance -> appearance | nil",
+          "summary": "当前实例的表现视图。没有 Sprite 时返回 nil。"
+        },
         "type_id": {
           "signature": "unit.type_id -> string",
           "summary": "当前四字节单位类型 ID，只读。与 data.units 的键相同。"
@@ -146,6 +154,40 @@
         "abilities_of_class": {
           "signature": "unit:abilities_of_class(class) -> ability[]",
           "summary": "按四字节原生类 ID 精确匹配全部实例。"
+        }
+      }
+    },
+    "appearance": {
+      "title": "appearance — 实例表现",
+      "summary": "视图跟随所属 Agent，每次访问重新取得 Sprite。详见[实例表现](../modding/appearance.md)。",
+      "entries": {
+        "owner": {
+          "signature": "appearance.owner -> unit | item",
+          "summary": "只读，所属实例。"
+        },
+        "model": {
+          "signature": "appearance.model -> string | nil",
+          "summary": "当前模型请求路径，尚未绑定时为 nil。写入非空模型路径（小于 260 字节），不验证资源能否加载。"
+        },
+        "scale": {
+          "signature": "appearance.scale -> number",
+          "summary": "当前 Sprite 的绝对缩放。可写范围 0.001 到 100。"
+        },
+        "color": {
+          "signature": "appearance.color -> table",
+          "summary": "基础染色，整表读写 {r=…, g=…, b=…}，各为 0 到 255 的整数。返回值是副本。"
+        },
+        "alpha": {
+          "signature": "appearance.alpha -> integer",
+          "summary": "基础不透明度，0 为全透明，255 为不透明。独立于 RGB。"
+        },
+        "effective_color": {
+          "signature": "appearance.effective_color -> table",
+          "summary": "只读，当前 Sprite 的 RGB 副本。受本地可见性和游戏状态影响。"
+        },
+        "effective_alpha": {
+          "signature": "appearance.effective_alpha -> integer",
+          "summary": "只读，当前 Sprite 的不透明度。游戏效果可能暂时覆盖基础值。"
         }
       }
     },

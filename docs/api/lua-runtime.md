@@ -70,6 +70,7 @@ unit、item 和 destructable 继承此只读属性。请在 Session 处理函数
 
 | 名称 | 签名 | 说明 | C++ 实现 |
 | --- | --- | --- | --- |
+| `appearance` | `item.appearance -> appearance \| nil` | 当前实例的表现视图。没有 Sprite 时返回 nil。 | `components::Get<components::View::Appearance>` |
 | `type_id` | `item.type_id -> string` | 当前四字节物品类型 ID，只读。与 data.items 的键相同。 | `ItemTypeId` |
 
 ## unit — 单位
@@ -78,6 +79,7 @@ unit、item 和 destructable 继承此只读属性。请在 Session 处理函数
 
 | 名称 | 签名 | 说明 | C++ 实现 |
 | --- | --- | --- | --- |
+| `appearance` | `unit.appearance -> appearance \| nil` | 当前实例的表现视图。没有 Sprite 时返回 nil。 | `components::Get<components::View::Appearance>` |
 | `type_id` | `unit.type_id -> string` | 当前四字节单位类型 ID，只读。与 data.units 的键相同。 | `units::TypeId` |
 | `change_type` | `unit:change_type(id[, options]) -> boolean[, reason]` | 同步转换存活单位，保持实例身份。目标须已发布。同类型直接成功。life、mana 各选 ratio（默认，保留比例）、absolute（保留当前值）、deficit（保留缺口）或 keep（跳过该资源的上限更新）。abilities 选 update（默认，更新普通技能列表）或 keep（跳过列表更新）。无效选项报错。失败原因有 invalid_unit、unknown_type、unsupported（跨英雄类别）、not_applied（调用后未确认原实例变为目标类型）。 | `units::ChangeType` |
 | `movement` | `unit.movement -> movement \| nil` | 当前移动组件的视图。无可用组件时为 nil。 | `components::Get<components::View::Movement>` |
@@ -87,6 +89,20 @@ unit、item 和 destructable 继承此只读属性。请在 Session 处理函数
 | `ability` | `unit:ability(id) -> ability \| nil` | 按四字节物编 ID 精确匹配，返回当前能力链上的第一个实例。 | `abilities::List<abilities::Query::First>` |
 | `abilities` | `unit:abilities([id]) -> ability[]` | 当前能力实例的数组快照，可按四字节 ID 过滤。允许重复 ID，顺序不保证稳定。 | `abilities::List<abilities::Query::All>` |
 | `abilities_of_class` | `unit:abilities_of_class(class) -> ability[]` | 按四字节原生类 ID 精确匹配全部实例。 | `abilities::List<abilities::Query::Class>` |
+
+## appearance — 实例表现
+
+视图跟随所属 Agent，每次访问重新取得 Sprite。详见[实例表现](../modding/appearance.md)。
+
+| 名称 | 签名 | 说明 | C++ 实现 |
+| --- | --- | --- | --- |
+| `owner` | `appearance.owner -> unit \| item` | 只读，所属实例。 | `components::ReadAppearance` |
+| `model` | `appearance.model -> string \| nil` | 当前模型请求路径，尚未绑定时为 nil。写入非空模型路径（小于 260 字节），不验证资源能否加载。 | `components::ReadAppearance` |
+| `scale` | `appearance.scale -> number` | 当前 Sprite 的绝对缩放。可写范围 0.001 到 100。 | `components::ReadAppearance` |
+| `color` | `appearance.color -> table` | 基础染色，整表读写 {r=…, g=…, b=…}，各为 0 到 255 的整数。返回值是副本。 | `components::ReadAppearance` |
+| `alpha` | `appearance.alpha -> integer` | 基础不透明度，0 为全透明，255 为不透明。独立于 RGB。 | `components::ReadAppearance` |
+| `effective_color` | `appearance.effective_color -> table` | 只读，当前 Sprite 的 RGB 副本。受本地可见性和游戏状态影响。 | `components::ReadAppearance` |
+| `effective_alpha` | `appearance.effective_alpha -> integer` | 只读，当前 Sprite 的不透明度。游戏效果可能暂时覆盖基础值。 | `components::ReadAppearance` |
 
 ## movement — 移动视图
 
