@@ -188,6 +188,52 @@
         "effective_alpha": {
           "signature": "appearance.effective_alpha -> integer",
           "summary": "只读，当前 Sprite 的不透明度。游戏效果可能暂时覆盖基础值。"
+        },
+        "position": {
+          "signature": "appearance.position -> table",
+          "summary": "视觉坐标 {x, y, z} 的副本。整体写入世界坐标，各轴范围 ±65536。移动单位会停止位置跟随，使用 follow 恢复。"
+        },
+        "rotation": {
+          "signature": "appearance.rotation -> table",
+          "summary": "姿态 {yaw, pitch, roll} 的副本，角度制。整体写入会固定移动单位的朝向。"
+        },
+        "follow": {
+          "signature": "appearance:follow() -> boolean",
+          "summary": "为有移动组件的单位重新绑定位置和旋转，下一次原生更新生效。物品、静态单位或不支持的控制器返回 false。"
+        },
+        "animation": {
+          "signature": "appearance.animation -> animation",
+          "summary": "当前实例的动画视图，换模型后仍跟随同一实例。"
+        }
+      }
+    },
+    "animation": {
+      "title": "animation — 动画序列",
+      "summary": "按当前模型解析，游戏可以打断或改写播放队列。详见[实例表现](../modding/appearance.md)。",
+      "entries": {
+        "owner": {
+          "signature": "animation.owner -> unit | item",
+          "summary": "所属 Agent，只读。"
+        },
+        "rate": {
+          "signature": "animation.rate -> number",
+          "summary": "单位基础动画倍率或物品当前倍率，范围 0 到 100。"
+        },
+        "effective_rate": {
+          "signature": "animation.effective_rate -> number",
+          "summary": "当前 Sprite 播放倍率，只读。"
+        },
+        "sequences": {
+          "signature": "animation:sequences() -> table[]",
+          "summary": "当前模型的序列列表，每项包含零基 index、name 和原速秒数 duration。"
+        },
+        "play": {
+          "signature": "animation:play(sequence) -> boolean",
+          "summary": "按零基索引或名称请求播放。找不到序列返回 false，保留原队列。"
+        },
+        "queue": {
+          "signature": "animation:queue(sequence) -> boolean",
+          "summary": "按相同规则请求追加。返回 true 只表示找到序列并提交指令。"
         }
       }
     },

@@ -182,6 +182,15 @@ struct GameBuild {
     bool fastSample;
     static constexpr unsigned sprite = sizeof(size_t) == 8 ? 0x48 : 0x28;
   } appearance;
+  struct AnimationLayout {
+    size_t count, describe, play;
+    unsigned unitRate;
+    struct Channel {
+      unsigned offset;
+      size_t callback, bind;
+    } position, rotation;
+    bool fast;
+  } animation;
   size_t changeType;
   size_t selection;
   HandleLayout handles;
