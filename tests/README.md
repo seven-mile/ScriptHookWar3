@@ -214,3 +214,9 @@ visibility complete
 复制 [急救示例](../examples/first-aid) 为独立测试包，用 [vitals.lua](clients/vitals.lua) 替换 main.lua，保留模块声明和 lua/aid.lua。可同时安装 [选择检查器](../examples/vitals)。用上述普通单机地图和空闲存档槽，默认会写入并原地读取 `Save\SHW3Vitals.w3z`，重复运行时换新槽位。
 
 检查生命和魔法三种上限策略、零魔法扩容、无敌、死亡后计时、到期前后复活、速率稳定、两次急救叠加。保存时按百分之一点记录当前值，加载事件中核对回滚，之后分两次检查到期。日志应依次出现 `vitals begin`、`vitals immediate rate`、`vitals restored` 和 `vitals complete`。聊天命令可另在单机局手动验证。
+
+## 英雄培养
+
+复制 [英雄示例](../examples/heroes)，用 [heroes.lua](clients/heroes.lua) 替换 main.lua，保留模块和清单。在上述普通单机地图使用空闲的 `Save\SHW3Heroes.w3z` 槽。脚本依赖这些地图的默认英雄平衡常数和等级表。
+
+覆盖步兵、三种主属性、生命魔法策略、升级事件、已学技能降级、技能点、装备加成与本体修改。带圆环保存五级英雄，摘装备并转生，再原地读档。加载事件内核对属性和派生值，随后摘装备、转生并觉醒。日志依次出现 `heroes prepared`、`heroes restored`、`heroes complete`。
