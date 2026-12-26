@@ -121,7 +121,7 @@ msbuild ScriptHookWar3.sln /p:Configuration=Release /p:Platform=$arch "/p:ForceI
 
 - driver 与 observer 应完成。检查不同 VM 各自的 widget 继承、成员查询、焦点与移动视图表键。选中英雄时示例显示生命和速度。
 - 两个负例应各自停止。movement-stale 先验证死亡单位仍有效，移除后从原视图读取时报 `stale agent handle for component`。agent-stale 的预期错误见上文。
-- movement-restore 自动将基础速度设为 313 并存档，改为 251 后原地加载。检查 `movement session ended` 和 `movement restored`。新 VM 的 on_restore 重新查找单位，已保存的加载事件检查基础速度回滚和视图身份。看到成功标记后退出，避免其他用例重复执行。
+- movement-restore 自动将基础速度设为 313 并存档，改为 251 后原地加载。检查 `movement session ended` 和 `movement restored`。新 VM 的 on_restore 重新查找单位，已保存的加载事件检查基础速度回滚和视图身份。存档时两层禁用中一层同时隐藏，存档后先恢复两层。读档时重新枚举能力、验证 owner 和计数，再按模式分别恢复。看到成功标记后退出，避免其他用例重复执行。
 
 ## 战斗组件
 
@@ -136,3 +136,12 @@ msbuild ScriptHookWar3.sln /p:Configuration=Release /p:Platform=$arch "/p:ForceI
 
 - 步兵的物编上下限设为 190 和 370，分别用低倍率和高倍率触发。圣骑士保留地图默认限制，检查 150 和 400 两端。
 - 对圣骑士叠加 0.125、两双速度之靴、耐久光环和敌方减速术。每步核对基础值、固定加成、合计倍率和有效速度，容差 0.002。减速期间改基础值，移除施法者、光环来源和增益后卸鞋，再撤销 0.125，最终回到 320。
+
+## 能力实例与缴械
+
+六端使用上述单机地图。把 [abilities 包](../examples/abilities) 复制到空 mods，以 [abilities.lua](clients/abilities.lua) 替换副本的 main.lua，保留清单和 lua/inspector.lua。运行时不要手动切换选择。
+
+1. 等待 `inspector` 输出，核对选中步兵的 Aihn / AInv、Aatk 和 Amov。脚本检查枚举、按 ID 查询、按类查询和组件取得的实例共享表键。
+2. 两把攻击之爪产生两个 AIt6。取下其中一把后，旧快照仍有两项，只有一项保持挂载。反复替换 AHbz，旧实例不得解除新实例上的禁用。
+3. 日志应依次出现 `ability depth` 的 0、1、2、1、0 和 `ability complete`。五次攻击命令均被接受，只有首尾两个阶段要求观察到来自该单位的正伤害，其余三段必须为零次。
+4. 手动试玩时安装原样的示例包，选择存活步兵，成对输入 `-disarm` 和 `-rearm`。每次显示最新的能力与计数。

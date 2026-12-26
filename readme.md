@@ -1,6 +1,6 @@
 # ScriptHookWar3
 
-在单机 Warcraft III 的普通 JASS 地图上运行本地 Lua Mod。包可以在载图时和对局中修改单位、技能和[自带技能的物品](examples/equipment)，进入游戏后用[战斗组件](examples/combat)和 JASS native 操作世界，并在读档时恢复具名动作和整数状态。无需改写原地图。
+在单机 Warcraft III 的普通 JASS 地图上运行本地 Lua Mod。包可以在载图时和对局中修改单位、技能和[自带技能的物品](examples/equipment)，进入游戏后用[战斗组件](examples/combat)、[能力枚举与缴械](examples/abilities)和 JASS native 操作世界，并在读档时恢复具名动作和整数状态。无需改写原地图。
 
 [写第一个 Mod](docs/modding/README.md) · [六客户端能力](docs/modding/clients.md) · [框架设计](docs/design/README.md) · [验证方法](tests/README.md) · [离线 ABI 工具](tools/README.md)
 
@@ -29,4 +29,4 @@ msbuild ScriptHookWar3.sln /p:Configuration=Release /p:Platform=x64
 
 只运行可信来源的包。Lua VM 隔离不构成安全沙箱，错误的 native 调用可能使游戏退出。使用新测试档，读档时保留同一客户端、插件和包集合。包版本和状态 schema 不能自动迁移存档。
 
-[融合示例](examples/fusion)演示运行时注册新兵种。[动态物编存读档](docs/modding/objects.md#存读档实验性)处于实验阶段，请保留备份。Inspector、旧 C++ 菜单、散装 Lua 入口和完整热重载均不随本版提供。
+[融合示例](examples/fusion)演示运行时注册新兵种。[动态物编存读档](docs/modding/objects.md#存读档实验性)处于实验阶段，请保留备份。物编 Inspector、旧 C++ 菜单、散装 Lua 入口和完整热重载均不随本版提供。

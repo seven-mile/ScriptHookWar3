@@ -63,6 +63,38 @@ end
 
 跨帧访问时先用 `obj:is_valid()` 确认 Agent 仍有效，再取 `obj.movement`。没有可用的移动组件时得到 nil。读取一个已经失去组件或所属单位的旧视图会报错。组件和句柄都只在当前 Session 使用，读档后重新查找单位并取得视图。完整示例见 [Selection Inspector](../../examples/selection/main.lua)。
 
+## 枚举能力与缴械
+
+```lua
+local u = selection.focus()
+if not u or u.kind ~= "unit" then return end
+
+for _, a in ipairs(u:abilities()) do
+    game.log(string.format("%s (%s)  %d / %d",
+        a.id, a.class, a.disable_count, a.hide_count))
+end
+```
+
+`u:ability("Aihn")` 取第一个精确匹配的实例。要找所有背包实现，用 `u:abilities_of_class("AInv")`。两把攻击之爪可以提供两个同 ID 的独立实例，`u:abilities("AIt6")` 会保留两者。不要依赖顺序。用能力对象作 Lua 表键，同一 VM 内的施法事件可通过 `jass.call("GetSpellAbility")` 取回同一键。
+
+```lua
+local attack = u.attack
+if not attack then return end
+local a = attack.ability
+if not a:disable() then return end
+
+-- 稍后在同一 Session 的处理函数中，对保存的 a 调用一次
+a:enable()
+```
+
+`attack` 跟随单位的攻击槽。`a` 指向当时的能力，替换后不会自动指向新实例。卸载与失效可能发生在不同帧，检查挂载关系用 `a:is_attached()`。失效或卸载后调用禁用与恢复方法返回 false。
+
+一次 disable 增加一层，一次 enable 减少一层。若还要隐藏按钮，成对使用 `a:disable(true)` 和 `a:enable(true)`。传入 true 影响两个计数。隐藏也可能阻止命令，禁用被动能力不保证撤销已经生效的属性加成。玩家权限等因素也会单独限制操作。
+
+计数与游戏、其他 Mod 共享。只撤销自己成功添加的层，参数保持一致，不要循环减到零。读档会恢复计数，Lua 局部变量和句柄则随旧 Session 结束。跨读档玩法需要自行保存操作状态并确认目标身份，避免重复禁用或误恢复替换后的实例。
+
+[Selection Ability Inspector](../../examples/abilities) 在单机选择单位时显示能力列表。对同一存活单位输入 `-disarm` 和 `-rearm` 练习成对操作。示例直接修改当前选中单位的计数，不记录谁添加了哪一层。
+
 ## 修改移速
 
 ```lua

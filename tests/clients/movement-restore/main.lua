@@ -18,6 +18,12 @@ return function(ctx)
         end
         J("DestroyGroup", group)
         assert(view and view.unit:is_valid())
+        local a = view.ability
+        assert(rawequal(view.unit:ability("Amov"), a) and a.unit == view.unit)
+        assert(a.disable_count == 2 and a.hide_count == 1)
+        for _, ability in ipairs(view.unit:abilities()) do
+            assert(ability.unit == view.unit and ability:is_attached())
+        end
     end
     ctx.session.every(0.25, function()
         if step == 0 then return end
@@ -26,7 +32,9 @@ return function(ctx)
             assert(not J("SaveGameExists", path))
             local unit = J("CreateUnit", player, 0x68666f6f, -900, -900, 0)
             view = assert(unit.movement)
+            J("SetUnitInvulnerable", unit, true)
             J("SetUnitMoveSpeed", unit, 313)
+            assert(view.ability:disable() and view.ability:disable(true))
             local t = J("CreateTrigger")
             J("TriggerAddAction", t, jass.code("save"))
             J("TriggerExecute", t)
@@ -35,6 +43,8 @@ return function(ctx)
             step = 0
             J("SetUnitMoveSpeed", view.unit, 251)
             assert(view.base_speed == 251)
+            assert(view.ability:enable(true) and view.ability:enable())
+            assert(not view.ability.disabled and not view.ability.hidden)
             J("LoadGame", path, false)
         end
     end)
@@ -50,6 +60,9 @@ return function(ctx)
             save = function() J("SaveGame", path) end,
             loaded = function()
                 assert(rawequal(view, view.unit.movement) and view.base_speed == 313)
+                local a = view.ability
+                assert(a:enable(true) and a.disable_count == 1 and not a.hidden)
+                assert(a:enable() and not a.disabled and not a:enable())
                 game.log("movement restored")
             end,
         },
