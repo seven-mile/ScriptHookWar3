@@ -22,8 +22,8 @@ local function load(family)
             local key=m.field:lower()
             if family==refs.abilities and m.column>0 and m.column<=26 then
                 local name=key..string.char(96+m.column)
-                columns[name]=columns[name] or {}
-                table.insert(columns[name],id)
+                columns[name]=columns[name] or {ids={},byBase={}}
+                table.insert(columns[name].ids,id)
             end
             if names[key]==nil then names[key]=id else names[key]=false end
         end
@@ -96,29 +96,39 @@ local function listView(m,read,write)
         __newindex=function() error("use append/remove or assign the whole list") end
     })
 end
+local function applicable(s,m)
+    if not m.usespecific or m.usespecific=="" or m.usespecific=="_" then return true end
+    local allowed=","..m.usespecific..","
+    return allowed:find(","..s.base..",",1,true) or (s.code and allowed:find(","..s.code..",",1,true))
+end
+local function resolveColumn(s,rows,column,key)
+    if not column then return end
+    -- The immutable AbilityData row for this base also fixes its code.
+    -- Cache only a unique field ID, never a level, proxy or value.
+    local id=column.byBase[s.base]
+    if id then return id end
+    for _,candidate in ipairs(column.ids) do
+        if applicable(s,rows[candidate]) then
+            assert(not id,"ambiguous column "..key)
+            id=candidate
+        end
+    end
+    if id then column.byBase[s.base]=id end
+    return id
+end
 local function resolve(s,key)
     local t=load(s.kind)
     local alias=s.alias and s.alias[key]
     if type(alias)=="table" then return nil,alias end
-    local id=alias or (t.rows[key] and key) or (type(key)=="string" and t.names[key:lower()])
-    local function applicable(m)
-        if not m.usespecific or m.usespecific=="" or m.usespecific=="_" then return true end
-        local allowed=","..m.usespecific..","
-        local function matches(x) return x and allowed:find(","..x..",",1,true) end
-        return matches(s.base) or matches(s.code)
-    end
+    local id=alias or (t.rows[key] and key)
     if not id and type(key)=="string" then
-        for _,candidate in ipairs(t.columns[key:lower()] or {}) do
-            if applicable(t.rows[candidate]) then
-                assert(not id,"ambiguous column "..key)
-                id=candidate
-            end
-        end
+        local name=key:lower()
+        id=t.names[name] or resolveColumn(s,t.rows,t.columns[name],key)
     end
     local m=assert(t.rows[id],"unknown or ambiguous field "..tostring(key))
     assert(#id==4,"metadata only: "..id)
     assert(m.levelled==(s.level>0),"wrong level for "..id)
-    assert(applicable(m),"inapplicable "..id)
+    assert(applicable(s,m),"inapplicable "..id)
     return m
 end
 local function read(s,m)
