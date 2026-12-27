@@ -4,7 +4,7 @@
 
 namespace script {
   constexpr char meta[] = "shw3.script";
-  enum class View { VM, Globals, Global, Array };
+  enum class View { VM, Globals, Global, Array, Functions, Function };
 
   inline View Get(lua_State* l) {
     return *static_cast<View*>(luaL_checkudata(l, 1, meta));
@@ -20,8 +20,9 @@ namespace script {
     return 1;
   }
 
-  inline const classic::ScriptSymbols& Directory(lua_State* l) {
-    const auto* symbols = classic::scriptGlobals();
+  inline const classic::ScriptSymbols& Directory(lua_State* l, View view) {
+    const auto* symbols = view == View::Functions || view == View::Function
+      ? classic::scriptFunctions() : classic::scriptGlobals();
     if (!symbols) luaL_error(l, "JASS symbols unavailable outside an active Session");
     return *symbols;
   }
@@ -34,18 +35,20 @@ namespace script {
   }
 
   inline int Next(lua_State* l) {
-    if (Get(l) != View::Globals) return luaL_error(l, "expected JASS directory");
+    auto view = Get(l);
+    if (view != View::Globals && view != View::Functions) return luaL_error(l, "expected JASS directory");
     std::optional<std::string_view> previous;
     if (!lua_isnoneornil(l, 2)) previous = Key(l, 2);
-    auto name = Directory(l).next(previous);
+    auto name = Directory(l, view).next(previous);
     if (name.empty()) return 0;
     lua_pushlstring(l, name.data(), name.size());
-    Push(l, View::Global, name);
+    Push(l, view == View::Globals ? View::Global : View::Function, name);
     return 2;
   }
 
   inline int Pairs(lua_State* l) {
-    if (Get(l) != View::Globals) return luaL_error(l, "expected JASS directory");
+    auto view = Get(l);
+    if (view != View::Globals && view != View::Functions) return luaL_error(l, "expected JASS directory");
     lua_pushcfunction(l, Next);
     lua_pushvalue(l, 1);
     lua_pushnil(l);
@@ -63,11 +66,18 @@ namespace script {
 
   inline int Index(lua_State* l) {
     auto view = Get(l);
-    auto& symbols = Directory(l);
-    if (view == View::VM) return Key(l, 2) == "globals" ? Push(l, View::Globals) : 0;
-    if (view == View::Globals) {
+    if (view == View::VM) {
+      auto key = Key(l, 2);
+      if (key != "globals" && key != "functions") return 0;
+      auto directory = key == "globals" ? View::Globals : View::Functions;
+      Directory(l, directory);
+      return Push(l, directory);
+    }
+    auto& symbols = Directory(l, view);
+    if (view == View::Globals || view == View::Functions) {
       auto name = Key(l, 2);
-      return symbols.contains(name) ? Push(l, View::Global, name) : 0;
+      if (!symbols.contains(name)) return 0;
+      return Push(l, view == View::Globals ? View::Global : View::Function, name);
     }
 
     lua_getiuservalue(l, 1, 1);
@@ -80,6 +90,19 @@ namespace script {
     }
     auto key = Key(l, 2);
     if (key == "name") return 1;
+    if (view == View::Function) {
+      auto signature = symbols.signature(name);
+      if (!signature) return 0;
+      if (key == "returns") lua_pushstring(l, signature->returns);
+      else if (key == "parameters") {
+        lua_createtable(l, signature->count, 0);
+        for (int i = 0; i < signature->count; ++i) {
+          lua_pushstring(l, signature->parameter(i));
+          lua_rawseti(l, -2, i + 1);
+        }
+      } else return 0;
+      return 1;
+    }
     auto type = symbols.type(name);
     if (key == "type") lua_pushstring(l, type.name);
     else if (key == "is_array") lua_pushboolean(l, type.array);

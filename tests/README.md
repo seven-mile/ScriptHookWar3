@@ -251,3 +251,13 @@ visibility complete
 ### 动态宝石
 
 沿用 affixes 包，用 [sockets.lua](clients/sockets.lua) 替换 main.lua。使用空闲的 `Save\SHW3Sockets.w3z`，先原地读档，再重启游戏冷读档。首局检查 `gem permissions`、`gem forge`，两局均须出现 `gem restore`、`gem complete`。断言覆盖禁用背包显式授予、重复 ID 单独强化、末项补位、主动技能冷却、地面和穿戴两种恢复、换人及十二轮增删。
+
+## JASS 脚本目录
+
+在本地单机 JASS 测试地图中合并 [fixture.j](clients/jass-vm/fixture.j) 的全局声明和三个函数，并按文件头的四行说明在 main 中初始化数组。安装 [jass-vm](clients/jass-vm) 测试包，开新局检查日志。无需键盘或鼠标操作。
+
+- `JASS globals pass` 后是全局变量数。脚本校验缺失名称、负数、数组越界和四种标量，借助地图自身的 VMResearchObserve 更新变量及扩容数组，再用原视图读回。
+- `JASS functions pass` 后是函数和参数总数。脚本遍历目录，逐项比较按名查询，检查无参函数、带参函数、返回类型以及 unit 和 player 的类型归并。修改参数快照后再查，结果应保持不变。
+- 计数包括游戏自带的脚本库，不同客户端和地图的结果可以不同。测试不需要写入物编或存档。
+
+独立负例包 [jass-vm-invalid](clients/jass-vm-invalid) 每次只测试一种错误。修改 main.lua 中的 case，在同一张地图上重新开局。write、element、signature 尝试写只读视图，应产生 Lua 索引错误。index 用小数作数组下标，应提示需要整数。teardown 要正常退出对局，在 on_end 读取先前保存的视图时应提示 Session 已失效。各项应记录 `JASS invalid` 和对应错误，不应到达 `unexpected success`。

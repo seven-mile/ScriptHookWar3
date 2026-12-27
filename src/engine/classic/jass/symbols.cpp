@@ -29,7 +29,7 @@ namespace classic {
 
     bool isArray(uint32_t kind) { return kind >= IntegerArray && kind <= BooleanArray; }
     uint32_t element(uint32_t kind) { return isArray(kind) ? kind - IntegerArray + Integer : kind; }
-    ScriptSymbols globals;
+    ScriptSymbols globals{ScriptSymbols::Table::Globals}, functions{ScriptSymbols::Table::Functions};
   }
 
   void ScriptSymbols::clear() {
@@ -38,8 +38,9 @@ namespace classic {
   }
 
   bool ScriptSymbols::bind(size_t vm) {
-    // Global table lies eleven pointer slots before the code table on both ABIs.
-    auto current = MemRead(vm + g_build->vmCode - 11 * W);
+    // Both directories are relative to the code table on all supported builds.
+    auto distance = source == Table::Globals ? 11 * W : W;
+    auto current = MemRead(vm + g_build->vmCode - distance);
     if (!current || MemRead<uint32_t>(current + W) != 3 * W) return false;
     if (owner == vm && table == current) return true;
 
@@ -63,7 +64,38 @@ namespace classic {
     return vm && globals.bind(vm) ? &globals : nullptr;
   }
 
-  void resetScriptSymbols() { globals.clear(); }
+  const ScriptSymbols* scriptFunctions() {
+    const auto vm = SelectedScriptVM();
+    return vm && functions.bind(vm) ? &functions : nullptr;
+  }
+
+  void resetScriptSymbols() {
+    globals.clear();
+    functions.clear();
+  }
+
+  const char* ScriptSignature::parameter(size_t i) const { return typeName(parameters[i]); }
+
+  std::optional<ScriptSignature> ScriptSymbols::signature(std::string_view name) const {
+    auto it = entries.find(name);
+    if (it == entries.end()) return {};
+    if (source != Table::Functions) return {};
+    // PC follows the declaration. Each instruction occupies two 32-bit
+    // words on both architectures. Parameters are already in source order.
+    auto pc = MemRead<const uint32_t*>(it->second + 6 * W);
+    auto result = MemRead<uint32_t>(it->second + 7 * W);
+    if (!pc || result > UINT8_MAX || pc[-2] != (0x03000000 | result << 16)) return {};
+    ScriptSignature signature{typeName(result)};
+    if ((*pc >> 24) == 0x08) {
+      signature.count = static_cast<uint8_t>(*pc >> 8);
+      if (!signature.count) return {};
+      for (int i = 0; i < signature.count; ++i, pc += 2) {
+        if ((*pc >> 24) != 0x08 || static_cast<uint8_t>(*pc >> 8) != signature.count - i) return {};
+        signature.parameters[i] = static_cast<uint8_t>(*pc >> 16);
+      }
+    }
+    return signature;
+  }
 
   std::string_view ScriptSymbols::next(std::optional<std::string_view> previous) const {
     auto it = previous ? entries.upper_bound(*previous) : entries.begin();
@@ -72,7 +104,7 @@ namespace classic {
 
   ScriptType ScriptSymbols::type(std::string_view name) const {
     auto it = entries.find(name);
-    if (it == entries.end()) return {"unknown", false};
+    if (it == entries.end() || source != Table::Globals) return {"unknown", false};
     auto kind = MemRead<uint32_t>(it->second + typeOffset);
     return {typeName(element(kind)), isArray(kind)};
   }
@@ -80,6 +112,7 @@ namespace classic {
   ScriptValue ScriptSymbols::read(std::string_view name, std::optional<uint32_t> index) const {
     auto it = entries.find(name);
     if (it == entries.end()) return {};
+    if (source != Table::Globals) return {};
     auto node = it->second;
     auto kind = MemRead<uint32_t>(node + typeOffset);
     if (kind != MemRead<uint32_t>(node + typeOffset + 4) || isArray(kind) != index.has_value())

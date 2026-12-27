@@ -26,7 +26,7 @@
 | --- | --- | --- | --- |
 | `call` | `jass.call(name: string, ...) -> any` | 按 native 当前签名检查参数并转发调用，返回值类型随签名而定。 | `Raw<jass::Call>` |
 | `signature` | `jass.signature(name: string) -> string?` | 查询某个 native 在当前客户端的签名字符串，不存在时返回 nil。 | `Raw<jass::Signature>` |
-| `vm` | `jass.vm -> ScriptVM` | 当前 Session 的只读 JASS 目录。globals 按名称或 pairs 查询，描述符的 value 每次读取当前值。详见[地图脚本](../modding/native.md#只读地图脚本)。 | `script::PushVM` |
+| `vm` | `jass.vm -> ScriptVM` | 当前 Session 的只读 JASS 目录。globals 与 functions 支持名称和 pairs 查询。全局变量 value 读取当前值，函数提供粗类型签名。详见[地图脚本](../modding/native.md#只读地图脚本)。 | `script::PushVM` |
 | `code` | `jass.code(action: string\|function) -> code` | 把具名 action 或匿名函数包装成可传给 native 的 code 句柄；匿名版本只在当前 Session 有效。 | `RawCode` |
 
 ## selection — 本地玩家选择
@@ -392,6 +392,7 @@ local itemAliases={abilities="iabi", gold_cost="igol", lumber_cost="ilum", model
 | 类型 | 定义 |
 | --- | --- |
 | `ScriptType` | `'integer'\|'real'\|'string'\|'boolean'\|'handle'\|'code'\|'unknown'` |
+| `ScriptReturn` | `'nothing'\|ScriptType` |
 | `ScriptScalar` | `integer\|number\|boolean\|string` |
 | `VitalPolicy` | `'current'\|'ratio'\|'delta'` |
 | `AttributePolicy` | `'ratio'\|'delta'` |
@@ -416,8 +417,9 @@ local itemAliases={abilities="iabi", gold_cost="igol", lumber_cost="ilum", model
 | `Position` | — | `x: number`, `y: number`, `z: number` |
 | `Rotation` | — | `yaw: number`, `pitch: number`, `roll: number` |
 | `ScriptArray` | — | `[integer]: ScriptScalar?` |
+| `ScriptFunction` | — | `name: string`, `returns: ScriptReturn?`, `parameters: ScriptType[]?` |
 | `ScriptGlobal` | — | `name: string`, `type: ScriptType`, `is_array: boolean`, `value: ScriptScalar\|ScriptArray\|nil` |
-| `ScriptVM` | — | `globals: table<string, ScriptGlobal>` |
+| `ScriptVM` | — | `globals: table<string, ScriptGlobal>`, `functions: table<string, ScriptFunction>` |
 | `SelectionSnapshot` | — | `focus: unit\|item\|nil`, `units: unit[]`, `subgroups: unit[][]`, `active: integer?` |
 | `Sequence` | — | `index: integer`, `name: string`, `duration: number` |
 | `StockFields` | — | `max: integer?`, `start: integer?`, `regen: integer?` |

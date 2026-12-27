@@ -37,7 +37,7 @@
         },
         "vm": {
           "signature": "jass.vm -> ScriptVM",
-          "summary": "当前 Session 的只读 JASS 目录。globals 按名称或 pairs 查询，描述符的 value 每次读取当前值。详见[地图脚本](../modding/native.md#只读地图脚本)。"
+          "summary": "当前 Session 的只读 JASS 目录。globals 与 functions 支持名称和 pairs 查询。全局变量 value 读取当前值，函数提供粗类型签名。详见[地图脚本](../modding/native.md#只读地图脚本)。"
         },
         "code": {
           "signature": "jass.code(action: string|function) -> code",
@@ -921,6 +921,7 @@
     },
     "aliases": {
       "ScriptType": "'integer'|'real'|'string'|'boolean'|'handle'|'code'|'unknown'",
+      "ScriptReturn": "'nothing'|ScriptType",
       "ScriptScalar": "integer|number|boolean|string",
       "VitalPolicy": "'current'|'ratio'|'delta'",
       "AttributePolicy": "'ratio'|'delta'",
@@ -934,7 +935,13 @@
     },
     "fields": {
       "ScriptVM": {
-        "globals": "table<string, ScriptGlobal>"
+        "globals": "table<string, ScriptGlobal>",
+        "functions": "table<string, ScriptFunction>"
+      },
+      "ScriptFunction": {
+        "name": "string",
+        "returns": "ScriptReturn?",
+        "parameters": "ScriptType[]?"
       },
       "ScriptGlobal": {
         "name": "string",
