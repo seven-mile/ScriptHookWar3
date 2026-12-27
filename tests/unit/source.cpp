@@ -211,9 +211,9 @@ C;K0
     Key spell{Kind::Ability, "Q000"};
     Field mana{"amcs", 1, 0};
     Overlay overlay{spell, {{mana, {Value::Integer, 31}}}};
-    Overrides overrides{{0x100000002, {0x200000001, overlay}}, {3, {4, overlay}}};
+    AbilityBindings overrides{{0x100000002, {0x200000001, overlay}}, {3, {4, overlay}}};
     auto bytes = snapshot::encode(packagesInOrder, initial, liveEdits, overrides);
-    Overrides loaded;
+    AbilityBindings loaded;
     assert(snapshot::decode(packagesInOrder, bytes, &loaded) == edits && loaded == overrides);
     assert(!snapshot::decode(packagesInOrder, bytes));
     ItemTints colors{{0x1000000ab, {0x70686561, 0xab000000, 0xff000000}}};
@@ -224,6 +224,39 @@ C;K0
     assert(!snapshot::decode(packagesInOrder, mixed, &loaded));
     for (size_t n = 0; n < mixed.size(); ++n)
       assert(!snapshot::decode(packagesInOrder, std::string_view(mixed).substr(0, n), &loaded, &restored));
+    GrantOverrides grants{{{colors.begin()->first, 0}, overlay}, {{colors.begin()->first, 1}, overlay}};
+    GrantOverrides decoded;
+    auto affixes = snapshot::encode(packagesInOrder, initial, liveEdits, overrides, colors, grants);
+    assert(!affixes.empty() && !snapshot::decode(packagesInOrder, affixes, &loaded, &restored));
+    assert(snapshot::decode(packagesInOrder, affixes, &loaded, &restored, &decoded) == edits);
+    assert(decoded == grants && loaded == overrides && restored == colors);
+    auto duplicate = affixes;
+    auto pos = duplicate.rfind("grnt");
+    assert(pos != std::string::npos);
+    duplicate[pos + 12] = 0;
+    assert(!snapshot::decode(packagesInOrder, duplicate, &loaded, &restored, &decoded));
+    for (size_t n = 0; n < affixes.size(); ++n)
+      assert(!snapshot::decode(packagesInOrder, std::string_view(affixes).substr(0, n), &loaded, &restored, &decoded));
+    assert(decoded == grants);
+    GrantOrder order(4);
+    order.erase(0, 1);
+    assert(order.tokens[0] == 1 && order.tokens[1] == 4);
+    order.erase(1, 1);
+    assert(order.tokens[1] == 5);
+    auto moved = grants;
+    auto tag = colors.begin()->first;
+    assert(eraseGrant(moved, tag, 0, 1) && moved.size() == 1 && moved.contains({tag, 0}));
+    assert(eraseGrant(moved, tag, 0, 0) && moved.empty());
+    assert(!eraseGrant(moved, tag, 0, 0));
+    GrantLists lists{{123, {1, ""}}, {456, {2, "AIt6,AIt6"}}}, restoredLists;
+    auto roster = snapshot::encode(packagesInOrder, initial, liveEdits, overrides, colors, grants, lists);
+    assert(snapshot::decode(packagesInOrder, roster, &loaded, &restored, &decoded, &restoredLists) == edits);
+    assert(restoredLists == lists && decoded == grants);
+    assert(!snapshot::decode(packagesInOrder, roster, &loaded, &restored, &decoded));
+    roster[roster.rfind("glst") + 24] = 'X';
+    assert(!snapshot::decode(packagesInOrder, roster, &loaded, &restored, &decoded, &restoredLists));
+    lists[456].text = "AIt6,";
+    assert(snapshot::encode(packagesInOrder, initial, liveEdits, overrides, colors, grants, lists).empty());
     colors.begin()->second.mask = 0;
     assert(snapshot::encode(packagesInOrder, initial, liveEdits, overrides, colors).empty());
     auto familyAt = saved.size() + sizeof(uint32_t); // public sections + instance count

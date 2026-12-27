@@ -2,7 +2,10 @@
 #include "engine/classic/objects/variant_native.h"
 #include "engine/classic/objects/publication_native.h"
 #include "engine/classic/ability.h"
+#include "engine/classic/adapter.h"
 #include <detours/detours.h>
+#include <intrin.h>
+#include <utility>
 
 namespace classic {
   namespace {

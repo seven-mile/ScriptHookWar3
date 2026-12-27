@@ -20,11 +20,4 @@ namespace objects {
     }
   };
 
-  // Agent tags include the generation. Keep the owner as an independent check.
-  struct SavedOverlay {
-    uint64_t owner;
-    Overlay overlay;
-    bool operator==(const SavedOverlay&) const = default;
-  };
-  using Overrides = std::map<uint64_t, SavedOverlay>;
 }

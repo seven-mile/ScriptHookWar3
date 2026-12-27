@@ -1,6 +1,7 @@
 #pragma once
 #include "objects/map_wire.h"
-#include "objects/overlay.h"
+#include "objects/ability_binding.h"
+#include "objects/grants.h"
 #include "packages/plan.h"
 #include <algorithm>
 #include <span>
@@ -31,7 +32,8 @@ namespace objects::snapshot {
   }
 
   inline std::string encode(const packages::Plan& plan, const Database& initial, const Database& data,
-                            const Overrides& overrides = {}, const ItemTints& tints = {}) {
+                            const AbilityBindings& overrides = {}, const ItemTints& tints = {},
+                            const GrantOverrides& grants = {}, const GrantLists& lists = {}) {
     Database delta;
     for (auto& [key, row] : data) {
       auto it = initial.find(key);
@@ -40,7 +42,7 @@ namespace objects::snapshot {
     }
     // No map rows here. They will be merged exactly once by the destination
     // World. Keep the stock parent even for a new clone with no overrides.
-    const auto instances = overrides.size() + tints.size();
+    const auto instances = overrides.size() + tints.size() + grants.size() + lists.size();
     auto out = header(plan, false, instances != 0);
     for (auto kind : sections) {
       std::string file;
@@ -61,30 +63,48 @@ namespace objects::snapshot {
         for (auto value : {uint32_t(tag), uint32_t(tag >> 32), tint.type, tint.argb, tint.mask})
           wire::Word(out, value);
       }
-      for (auto& [tag, saved] : overrides) {
-        auto& [key, fields] = saved.overlay;
-        // The file extension is stable across enum reordering. Only abilities
-        // currently have a restore contract (the extra tag identifies their unit).
-        if (key.kind != Kind::Ability || fields.empty()) return {};
-        out += family(key.kind).extension;
+      for (auto& [tag, list] : lists) {
+        if (tag == UINT64_MAX || overrides.contains(tag) || !list.valid() || list.text.size() > UINT32_MAX)
+          return {};
+        out += "glst";
+        for (auto word : {uint32_t(tag), uint32_t(tag >> 32), list.type, uint32_t(list.text.size())})
+          wire::Word(out, word);
+        out += list.text;
+      }
+      // The second word pair identifies either the owning unit or a
+      // zero-based grant position. Both payloads are sparse ability rows.
+      auto append = [&](uint64_t tag, uint64_t owner, const Overlay& overlay) {
+        auto& [key, fields] = overlay;
+        if (key.kind != Kind::Ability || fields.empty()) return false;
         std::string file;
         for (auto word : {2, 0, 0}) wire::Word(file, word);
         Database row{{key, Definition{"", fields}}};
         if (!wire::Merge(file, wire::encode(Source{}, row, key.kind), key.kind) ||
-            file.size() > UINT32_MAX) return {};
-        for (auto id : {tag, saved.owner}) {
+            file.size() > UINT32_MAX) return false;
+        for (auto id : {tag, owner}) {
           wire::Word(out, uint32_t(id));
           wire::Word(out, uint32_t(id >> 32));
         }
         wire::Word(out, uint32_t(file.size()));
         out += file;
+        return true;
+      };
+      for (auto& [tag, saved] : overrides) {
+        out += family(Kind::Ability).extension;
+        if (!append(tag, saved.owner, saved.overlay)) return {};
+      }
+      for (auto& [slot, overlay] : grants) {
+        out += "grnt";
+        if (slot.item == UINT64_MAX || overrides.contains(slot.item) ||
+            !append(slot.item, slot.index, overlay)) return {};
       }
     }
     return out;
   }
 
   inline std::optional<Database> decode(const packages::Plan& plan, std::string_view bytes,
-                                        Overrides* overrides = nullptr, ItemTints* tints = nullptr) {
+                                        AbilityBindings* overrides = nullptr, ItemTints* tints = nullptr,
+                                        GrantOverrides* grants = nullptr, GrantLists* lists = nullptr) {
     const bool instances = bytes.starts_with("SHW3/3/");
     const bool legacy = bytes.starts_with("SHW3/1/");
     auto prefix = header(plan, legacy, instances);
@@ -104,13 +124,15 @@ namespace objects::snapshot {
       if (!wire::Merge(file, {}, kind, nullptr, &rows)) return {};
     }
     ItemTints colors;
+    GrantOverrides rules;
+    GrantLists declarations;
     if (instances) {
       if (!overrides || bytes.size() < 4) return {};
       uint32_t count;
       memcpy(&count, bytes.data(), 4);
       bytes.remove_prefix(4);
       if (!count) return {};
-      Overrides result;
+      AbilityBindings result;
       while (!bytes.empty()) {
         if (bytes.starts_with("tint")) {
           if (!tints || bytes.size() < 24) return {};
@@ -125,8 +147,23 @@ namespace objects::snapshot {
           bytes.remove_prefix(24);
           continue;
         }
-        auto type = std::ranges::find(families, bytes.substr(0, 4), &Family::extension);
-        if (type == families.end() || type->kind != Kind::Ability) return {};
+        if (bytes.starts_with("glst")) {
+          if (!lists || bytes.size() < 20) return {};
+          uint64_t tag;
+          uint32_t type, length;
+          memcpy(&tag, bytes.data() + 4, 8);
+          memcpy(&type, bytes.data() + 12, 4);
+          memcpy(&length, bytes.data() + 16, 4);
+          bytes.remove_prefix(20);
+          if (length > bytes.size() || tag == UINT64_MAX) return {};
+          GrantList list{type, std::string(bytes.substr(0, length))};
+          if (!list.valid() || !declarations.emplace(tag, std::move(list)).second) return {};
+          bytes.remove_prefix(length);
+          continue;
+        }
+        bool grant = bytes.starts_with("grnt");
+        if (grant && !grants) return {};
+        if (!grant && !bytes.starts_with(family(Kind::Ability).extension)) return {};
         bytes.remove_prefix(4);
         uint64_t tag, owner;
         uint32_t size;
@@ -139,15 +176,24 @@ namespace objects::snapshot {
         std::string file(bytes.substr(0, size));
         bytes.remove_prefix(size);
         Database single;
-        if (!wire::Merge(file, {}, type->kind, nullptr, &single) || single.size() != 1) return {};
+        if (!wire::Merge(file, {}, Kind::Ability, nullptr, &single) || single.size() != 1) return {};
         auto& [key, row] = *single.begin();
-        if (colors.contains(tag) || !row.base.empty() || row.fields.empty() ||
-            !result.emplace(tag, SavedOverlay{owner, {key, std::move(row.fields)}}).second) return {};
+        if (!row.base.empty() || row.fields.empty()) return {};
+        Overlay overlay{key, std::move(row.fields)};
+        if (grant) {
+          if (owner > UINT32_MAX || !rules.emplace(GrantSlot{tag, unsigned(owner)}, std::move(overlay)).second)
+            return {};
+        } else if (colors.contains(tag) || !result.emplace(tag, AbilityBinding{owner, std::move(overlay)}).second)
+          return {};
       }
-      if (result.size() + colors.size() != count) return {};
+      if (result.size() + colors.size() + rules.size() + declarations.size() != count) return {};
+      for (auto& [tag, _] : declarations) if (result.contains(tag)) return {};
+      for (auto& [slot, _] : rules) if (result.contains(slot.item)) return {};
       *overrides = std::move(result);
     }
     if (!bytes.empty()) return {};
+    if (lists) *lists = std::move(declarations);
+    if (grants) *grants = std::move(rules);
     if (tints) *tints = std::move(colors);
     return rows;
   }

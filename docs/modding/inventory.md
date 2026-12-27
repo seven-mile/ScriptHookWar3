@@ -1,4 +1,4 @@
-# 检查背包和装备来源
+# 背包、装备来源与词缀
 
 把 [Selection Equipment Inspector](../../examples/inventory) 整个目录复制到 mods。单机地图中选中一个单位或一件地面物品，输入 `-gear`。每个物品后列出授予序号和技能 ID。中括号里的 `-` 表示没有匹配的活跃实例，`off` 和 `on` 只表示技能禁用计数对应的状态。技能能否实际使用还取决于科技、目标、冷却等条件。x 后面的数字是剩余使用次数，常驻装备显示 0 很正常。
 
@@ -30,9 +30,59 @@ end
 
 ## 生命周期
 
-同一物品同一位置的同类型声明跨穿脱保留视图。缓存跨帧时先调用 `grant:is_valid()`。物品删除或观察到声明不再匹配后，旧视图失效。游戏没有为每条声明提供独立代次，无法辨认两次观察之间的同 ID 替换。读档后从恢复的物品重新查询，Lua 表键不会跨 Session 保存。
+Grant 属于这一件物品。穿脱和转交保留 Grant，当前挂载的 Ability 则可能更换。位置是当前值。要给某条授予项记账，可以直接用它作为 Lua 表键。
 
-旧客户端从已发布的物品类型读取声明，1.31 使用物品实例的声明表。公开物编重排后，老客户端的声明和已穿戴能力可能暂时不一致。不匹配时不猜测来源。不能用数组赋值改变背包或授予项。实例操作和物编修改分别见[原生 API](native.md) 和[物编指南](objects.md)。
+```lua
+local g = item.grants[1]
+local rolls = { [g] = 12 }
+-- 之后重新查询，授予项可能已经换了位置
+if g:is_valid() then
+    assert(item.grants[g.index] == g)
+    g.definition.levels[1].Iatt = rolls[g]  -- 以攻击之爪为例
+end
+```
+
+1.31 的 `BlzItemRemoveAbility` 成功删除声明时，游戏会用末项填补空位。移过来的 Grant 保留身份、定义视图和词缀。删除的 Grant 失效，再添加同类型也会得到新对象。单独卸载单位身上的技能只会让链接出现空洞。地面物品的 `BlzItemAddAbility` 可能返回成功却没有增加声明，操作后请重新读取 `item.grants`。
+
+修改公开物品的 `abilities` 列表只影响新建物品。已有物品保留原来的授予列表，包括尚未穿戴的地面物品。原技能没有覆盖的参数仍继承公开定义，下一次穿戴按当时的参数授予。数组赋值不能修改背包或授予项。实例操作和物编修改分别见[原生 API](native.md) 和[物编指南](objects.md)。
+
+## 随机词缀和装备强化
+
+把[词缀示例](../../examples/affixes)复制到 mods，在单机地图里选中有背包的英雄，输入 `-roll` 创建一把攻击之爪，随机获得 8 至 16 点攻击力。将它放到第一格，输入 `-forge` 强化 3 点。丢下再拾起，检查攻击面板。也可以选中地上的爪子直接强化。原版名字和说明不会跟着改。
+
+### 先定词缀，再让游戏授予技能
+
+```lua
+local J = jass.call
+local item = J("CreateItem", string.unpack(">I4", "rat6"), 0, 0)
+local grant = item.grants[1]
+assert(grant.type_id == "AIt6")
+grant.definition.levels[1].Iatt = 12
+assert(J("UnitAddItem", hero, item))
+```
+
+`Iatt` 是攻击之爪技能的攻击加成字段。词缀属于这件物品的这个授予项。另一把同型号的爪子不受影响。一件物品上有三个相同技能时，按 `item.grants[1]`、`[2]`、`[3]` 分别修改。
+
+| 访问路径 | 改动范围 | 什么时候能看到 |
+| --- | --- | --- |
+| 物编事务里的 `data.abilities.AIt6` | 公开型号 | 发布后，未覆盖字段继承新值 |
+| `grant.definition` | 这件物品的下一次授予 | 写完即可读回，下一次构造技能时采用 |
+| `grant.ability.definition` | 当前挂载的技能 | 写完即可读回，实际效果取决于游戏何时读取 |
+
+### 强化时先决定要改哪一份
+
+```lua
+local level = grant.definition.levels[1]
+level.Iatt = level.Iatt + 3
+assert(level.Iatt == 15)
+assert(grant.ability.definition.levels[1].Iatt == 12)
+```
+
+每次穿戴创建技能时，游戏使用当时的覆盖；随后两份定义独立。直接改已穿戴爪子的技能定义也不会重算已经加上的 12 点攻击。框架不模拟穿脱，不重复发放加成。转交给另一个英雄时，新技能采用 15。放在地上时 `grant.ability` 为 nil，仍能读写 `grant.definition`。
+
+和[实例定义](native.md#只改一个技能实例)一样，多字段可用 `grant.definition:edit(function(d) ... end)`。字段赋 nil 恢复继承，`grant.definition:reset()` 清掉整项词缀。想让下一次装备也用新值，就写 Grant。尚未被游戏授予的条目不会因此自动生效。
+
+读档后重新获取物品和 Grant。声明、地面词缀、当前技能覆盖和已经产生的属性贡献分别恢复。Lua 表键不会跨 Session 保存。旧客户端按成功授予的链接推断顺序，避免依赖授予失败后的重复 ID 顺序。
 
 ## 给已有单位装可升级的背包
 

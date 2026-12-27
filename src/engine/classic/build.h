@@ -25,6 +25,7 @@ struct JassLayout {
 struct InventoryLayout {
   unsigned component, carrier, grants, capacity, first, stride;
   unsigned declaredId; // Within each slot, zero for clients without per-item declarations.
+  size_t createItem{}, loadItem{}, wearText{}, removeGrant{};
 };
 
 struct HeroLayout {
@@ -197,6 +198,9 @@ struct GameBuild {
     bool stackId, taggedEnd, nativeCopy;
     static constexpr size_t cached = sizeof(size_t) == 8 ? 0x78 : 0x54;
   } variant;
+  struct AbilityFactoryLayout {
+    size_t create, definitionReturn;
+  } abilityFactory;
   struct AppearanceLayout {
     size_t itemRefresh, position, environment;
     unsigned unitTint, itemType, itemTint, pathWord, modelSlot;

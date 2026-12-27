@@ -1,0 +1,5 @@
+id = "affixes"
+version = "1.0.0"
+
+[modules]
+forge = "forge.lua"

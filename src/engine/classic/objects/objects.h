@@ -4,6 +4,7 @@
 #include <functional>
 #include <memory>
 
+struct GameBuild;
 namespace classic {
   void objectSessionEnd();
   size_t openSheet(const char* path);
@@ -17,18 +18,30 @@ namespace classic {
   // A failing writer must leave the draft unchanged.
   bool accessObjects(bool write, const std::function<bool(const objects::Source&, objects::Database&)>& fn,
                      Receipt& receipt);
-  std::string itemAbilities(uint32_t id);
+  std::string itemAbilities(size_t item);
+  const char* privateGrantList(size_t item);
+  void trackItem(size_t item);
+  uint64_t grantToken(uint64_t tag, unsigned index);
+  std::optional<unsigned> grantIndex(uint64_t tag, uint64_t token);
+  void removedGrant(uint64_t tag, unsigned index, unsigned tail);
+  bool attachGrants(size_t base, const GameBuild& build);
   enum class AbilityKind { Unsupported, Ordinary, Inventory, Item };
   AbilityKind abilityKind(uint32_t id);
   bool publishedUnit(const std::string& id);
   void flushObjects();
   void releaseVariants();
   bool restoreVariants();
-  bool definitionAvailable(size_t ability);
+  struct DefinitionTarget {
+    size_t agent;
+    uint32_t id;
+    std::optional<unsigned> grant{};
+  };
+  bool definitionAvailable(DefinitionTarget);
+  size_t constructGrant(size_t item, uint32_t id, const std::function<size_t(size_t)>& factory);
   // Read against the published source. Private writes never join a public draft.
-  bool readDefinition(size_t ability, const std::function<void(const objects::Source&,
+  bool readDefinition(DefinitionTarget, const std::function<void(const objects::Source&,
                       objects::Database&, const objects::Fields&)>& read);
-  bool writeDefinition(size_t ability, objects::Fields fields);
+  bool writeDefinition(DefinitionTarget, objects::Fields fields);
   bool restoreObjects(std::string_view bytes);
   // Game thread, outside Lua callbacks. Reevaluate against this World's baseline.
   Publication publish(const packages::Plan& plan, const objects::Database& runtime = {});

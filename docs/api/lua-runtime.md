@@ -323,15 +323,16 @@ main.lua 返回的 factory 函数在 Session 建立时收到的唯一参数，�
 
 ## grant — 物品授予项
 
-按物品、位置和技能类型区分，同一声明可以跨多次穿脱。
+物品实例上的独立声明。跨穿脱、公开列表修改和原生末项搬移保留身份，可作 Lua 表键。删除后重新添加同类型会得到新声明。
 
 | 名称 | 签名 | 说明 | C++ 实现 |
 | --- | --- | --- | --- |
 | `is_valid` | `grant:is_valid() -> boolean` | 物品和对应声明是否仍可访问。 | `equipment::ReadGrant` |
 | `item` | `grant.item -> item` | 声明所属物品。 | `equipment::ReadGrant` |
-| `index` | `grant.index -> integer` | 从 1 开始的授予序号，与背包槽号无关。 | `equipment::ReadGrant` |
+| `index` | `grant.index -> integer` | 从 1 开始的当前授予序号。删除其它声明时可能变化，与背包槽号无关。 | `equipment::ReadGrant` |
 | `type_id` | `grant.type_id -> string` | 声明的技能类型 ID。 | `equipment::ReadGrant` |
 | `ability` | `grant.ability -> ability \| nil` | 当前挂载的能力。地面物品、空洞或不匹配时为 nil。 | `equipment::ReadGrant` |
+| `definition` | `grant.definition -> definition \| nil` | 此物品该授予项的私有技能定义，地面上也可编辑。写入同步保存，下次授予时复制覆盖到新技能。不会修改已挂载实例或结算已有加成。定义不可用时返回 nil。 | `equipment::ReadGrant` |
 
 ## 物编 API
 
