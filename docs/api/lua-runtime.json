@@ -190,6 +190,10 @@
         "inventory": {
           "signature": "unit.inventory -> inventory | nil",
           "summary": "当前背包组件。存在时仍可能受科技限制。"
+        },
+        "add_inventory": {
+          "signature": "unit:add_inventory(id [, level]) -> inventory | nil, reason",
+          "summary": "立即安装已发布的 AInv 类能力，默认 1 级。已有背包不替换。失败返回 nil 和原因。非英雄使用物品可能导致旧版崩溃，详见[背包指南](../modding/inventory.md)。"
         }
       }
     },
@@ -659,7 +663,7 @@
         },
         "remove": {
           "signature": "ability:remove() -> boolean",
-          "summary": "请求游戏移除该普通技能。要求仍挂载且同一单位上的物编 ID 唯一。永久性不阻止显式移除。"
+          "summary": "移除普通技能或当前背包能力。要求仍挂载且同一单位上的物编 ID 唯一。永久性不阻止显式移除。背包内物品由游戏处理。"
         },
         "level": {
           "signature": "ability.level -> integer",
@@ -667,7 +671,7 @@
         },
         "set_level": {
           "signature": "ability:set_level(level) -> integer | nil",
-          "summary": "按原生升级或降级流程设置正整数等级，返回游戏限制后的实际值。要求普通技能已挂载且 ID 唯一，失败返回 nil。"
+          "summary": "按原生升级或降级流程设置正整数等级，返回游戏限制后的实际值。支持已挂载且 ID 唯一的普通技能和当前背包能力，缩容可能掉落物品。失败返回 nil。"
         },
         "definition": {
           "signature": "ability.definition -> definition | nil",

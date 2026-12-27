@@ -552,6 +552,22 @@ namespace components {
     return 3;
   }
 
+  inline int AddInventory(lua_State* L) {
+    jass::RequireWorld(L);
+    const auto& h = jass::HandleAt(L, 1);
+    if (!jass::Accepts("unit", h.type)) return luaL_argerror(L, 1, "unit expected");
+    if (lua_gettop(L) > 3) return luaL_error(L, "expected rawcode and optional level");
+    const auto id = abilities::Rawcode(L);
+    const auto level = luaL_optinteger(L, 3, 1);
+    const char* error = !jass::Valid(h) ? "invalid_unit" :
+                        level < 1 || level > INT_MAX ? "invalid_level" :
+                        classic::Inventory::install(h.value, id, static_cast<int>(level));
+    if (!error) return Push(L, 1, View::Inventory);
+    lua_pushnil(L);
+    lua_pushstring(L, error);
+    return 2;
+  }
+
   inline int ReadInventory(lua_State* L, const Receiver& r) {
     auto inv = Inventory(L, r);
     if (lua_type(L, 2) == LUA_TNUMBER) {

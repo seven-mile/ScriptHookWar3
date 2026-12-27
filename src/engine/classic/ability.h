@@ -82,11 +82,20 @@ namespace classic {
     return unit && AgentIdentity(unit) == identity && UniqueAbility(unit, id, match) ? match : 0;
   }
 
+  inline size_t InventorySlot(size_t unit) {
+    return unit ? MemRead(unit + g_build->inventory.component) : 0;
+  }
+
   inline size_t UniqueOwnerHandle(size_t a) {
     const auto unit = AttachedUnit(a);
     const auto id = AbilityId(a);
     size_t match;
-    if (!unit || !Ordinary(id) || !UniqueAbility(unit, id, match) || match != a) return 0;
+    if (!unit || !UniqueAbility(unit, id, match) || match != a) return 0;
+    // AInv can resolve a different rawcode (e.g. Aihn). Only edit the
+    // attached inventory by its own ID, never by a caller-supplied alias.
+    if (AgentClassId(a) == 'AInv') {
+      if (InventorySlot(unit) != a) return 0;
+    } else if (!Ordinary(id)) return 0;
     const auto handle = AgentToHandle(unit);
     return handle && BorrowAgent(handle) == unit ? handle : 0;
   }

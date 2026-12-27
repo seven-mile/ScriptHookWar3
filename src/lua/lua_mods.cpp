@@ -188,6 +188,7 @@ namespace {
         {"item", "type_id", ItemTypeId, false},
         {"unit", "type_id", units::TypeId, false},
         {"unit", "change_type", units::ChangeType, true},
+        {"unit", "add_inventory", components::AddInventory, true},
         {"unit", "add_ability", abilities::Add, true},
         {"effect", "target", components::Target, false},
         {"effect", "reattach", components::Reattach, true},

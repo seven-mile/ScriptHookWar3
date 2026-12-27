@@ -383,16 +383,31 @@ namespace classic {
     return !world.source.baseId(world.data, {objects::Kind::Unit, id}).empty();
   }
 
+  static const std::string& abilityClass(const std::string& base) {
+    const auto& row = world.source.tables.at("AbilityData").at(base);
+    auto it = row.find("code");
+    return it == row.end() ? base : it->second;
+  }
+
+  std::optional<int> inventoryLevels(uint32_t id) {
+    if (!world.ready() || world.fault || world.switching) return std::nullopt;
+    const auto raw = objects::rawcode::fromEngine(id);
+    const objects::Key key{objects::Kind::Ability, {raw.data(), objects::rawcode::width}};
+    const auto base = world.source.baseId(world.data, key);
+    if (base.empty()) return std::nullopt;
+    if (abilityClass(base) != "AInv") return 0;
+    auto levels = world.source.get(world.data, key, {"alev"});
+    return levels && levels->type == objects::Value::Integer ? std::get<int32_t>(levels->data) : 1;
+  }
+
   static bool definedAbility(const std::string& id, bool allowItem) {
     if (!world.ready() || world.fault || world.switching) return false;
     const objects::Key key{objects::Kind::Ability, id};
     auto base = world.source.baseId(world.data, key);
     if (base.empty()) return false;
+    const auto& code = abilityClass(base);
     // Equipment owns its own abilities. Special unit components require
     // additional initialization. Check the stock class even for aliases.
-    const auto& row = world.source.tables.at("AbilityData").at(base);
-    auto it = row.find("code");
-    const auto& code = it == row.end() ? base : it->second;
     static constexpr std::string_view components[]{
         "Aatk", "Amov", "AHer", "AInv", "AHbu", "AObu", "AUbu", "AEbu", "ANbu", "AGbu"};
     for (auto special : components)

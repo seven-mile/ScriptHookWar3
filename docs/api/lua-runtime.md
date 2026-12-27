@@ -98,6 +98,7 @@ unit、item 和 destructable 继承此只读属性。请在 Session 处理函数
 | `abilities` | `unit:abilities([id]) -> ability[]` | 当前能力实例的数组快照，可按四字节 ID 过滤。允许重复 ID，顺序不保证稳定。 | `abilities::List<abilities::Query::All>` |
 | `abilities_of_class` | `unit:abilities_of_class(class) -> ability[]` | 按四字节原生类 ID 精确匹配全部实例。 | `abilities::List<abilities::Query::Class>` |
 | `inventory` | `unit.inventory -> inventory \| nil` | 当前背包组件。存在时仍可能受科技限制。 | `components::Get<components::View::Inventory>` |
+| `add_inventory` | `unit:add_inventory(id [, level]) -> inventory \| nil, reason` | 立即安装已发布的 AInv 类能力，默认 1 级。已有背包不替换。失败返回 nil 和原因。非英雄使用物品可能导致旧版崩溃，详见[背包指南](../modding/inventory.md)。 | `components::AddInventory` |
 
 ## appearance — 实例表现
 
@@ -286,9 +287,9 @@ main.lua 返回的 factory 函数在 Session 建立时收到的唯一参数，�
 | `class` | `ability.class -> string` | 四字节原生类 ID，例如背包 AInv。 | `abilities::Code<true>` |
 | `unit` | `ability.unit -> unit \| nil` | 当前挂载单位。已解除挂载时返回 nil，失效句柄报错。 | `abilities::Unit` |
 | `is_attached` | `ability:is_attached() -> boolean` | 检查当前 Agent 身份及在所属单位能力链中的成员关系。失效后返回 false。 | `abilities::Attached` |
-| `remove` | `ability:remove() -> boolean` | 请求游戏移除该普通技能。要求仍挂载且同一单位上的物编 ID 唯一。永久性不阻止显式移除。 | `abilities::Modify<abilities::Edit::Remove>` |
+| `remove` | `ability:remove() -> boolean` | 移除普通技能或当前背包能力。要求仍挂载且同一单位上的物编 ID 唯一。永久性不阻止显式移除。背包内物品由游戏处理。 | `abilities::Modify<abilities::Edit::Remove>` |
 | `level` | `ability.level -> integer` | 当前实例等级，从 1 开始。 | `abilities::GetStat<abilities::Stat::Level>` |
-| `set_level` | `ability:set_level(level) -> integer \| nil` | 按原生升级或降级流程设置正整数等级，返回游戏限制后的实际值。要求普通技能已挂载且 ID 唯一，失败返回 nil。 | `abilities::Apply<abilities::Operation::Level>` |
+| `set_level` | `ability:set_level(level) -> integer \| nil` | 按原生升级或降级流程设置正整数等级，返回游戏限制后的实际值。支持已挂载且 ID 唯一的普通技能和当前背包能力，缩容可能掉落物品。失败返回 nil。 | `abilities::Apply<abilities::Operation::Level>` |
 | `definition` | `ability.definition -> definition \| nil` | 已挂载技能的实例定义视图。通过 levels[n] 读写有数值编码的 AbilityData 等级字段，赋 nil 恢复继承。内建组件、原生私有副本或无法解析的定义返回 nil。 | `objects::abilityDefinition` |
 | `mana_cost` | `ability.mana_cost -> integer \| nil` | 当前等级的原生耗魔读数。以下法术字段仅对已挂载且可识别的 CAbilitySpell 实例返回值。 | `abilities::GetStat<abilities::Stat::Mana>` |
 | `cooldown` | `ability.cooldown -> number \| nil` | 当前等级配置的冷却秒数。 | `abilities::GetStat<abilities::Stat::Duration>` |
@@ -374,7 +375,8 @@ local unitAliases={
     attacks={{base_damage="ua1b",dice="ua1d",sides="ua1s",cooldown="ua1c"},
              {base_damage="ua2b",dice="ua2d",sides="ua2s",cooldown="ua2c"}}
 }
-local spellAliases={cast_range="aran",cooldown="acdn",mana_cost="amcs",level_count="alev"}
+local spellAliases={cast_range="aran",cooldown="acdn",mana_cost="amcs",level_count="alev",
+    capacity="inv1",drop_on_death="inv2",can_use="inv3",can_pick_up="inv4",can_drop="inv5"}
 local itemAliases={abilities="iabi", gold_cost="igol", lumber_cost="ilum", model="ifil",
                    stock={max="isto",start="isst",regen="istr"}}
 ```
