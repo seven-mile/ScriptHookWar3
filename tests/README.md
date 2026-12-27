@@ -224,3 +224,7 @@ visibility complete
 ## Inventory 与装备来源
 
 复制 [背包示例](../examples/inventory)，用 [inventory.lua](clients/inventory.lua) 替换 main.lua，把 [inventory-data.lua](clients/inventory-data.lua) 复制为 data.lua，保留 lua/inspect.lua 和模块清单。使用空闲的 Ieq1 和 `Save\SHW3Inventory.w3z`，在上述普通单机地图启动。脚本会保存并原地读档。确认地面出现三条未挂载的 AIt6，选中圣骑士和读档后各打印一次 Inventory 1/6，最后出现 `inv complete`。另可直接安装未替换的示例并输入 `-gear` 检查地面物品和单位。
+
+## 可升级信使
+
+复制 [courier](../examples/courier) 整个目录，用 [courier.lua](clients/courier.lua) 替换 main.lua。使用新单机地图和未占用的 `Save\SHW3Courier.w3z`。六端对照地图为前三版 Booty Bay、后三版 Plunder Isle。脚本复用示例的命令处理，核对已有种族背包、错误类型和等级、旧实例失效、运输时无加成、扩缩容和卸载。动态发布第二种背包后装备五件攻击之爪，存档后缩容使加成从 30 变为 12。原地读档早期检查五件和加成 30，继续缩容、检查保留格的授予身份，最后卸载清零。日志须依次出现 `courier transport ok`、`courier published`、`courier restored` 和 `courier complete`。测试后移走该存档。
