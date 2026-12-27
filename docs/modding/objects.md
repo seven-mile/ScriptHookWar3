@@ -1,10 +1,10 @@
-# 读写单位、技能和物品
+# 读写单位、技能、物品和科技
 
 [教程首页](README.md) · [物编 API](../api/lua-runtime.md#物编-api) · [可运行的平衡包](../../examples/packages/balance/final.lua)
 
 ## 从查询开始
 
-在 data.lua、updates.lua、final.lua 中，`data.units`、`data.abilities` 和 `data.items` 是当前阶段的逻辑对象集合。它们包含游戏、地图和本轮已声明的类型。用四字符 ID 访问。按 ID 排序的枚举在开始时取得列表，本轮循环新建的对象应留给下一轮遍历。
+在 data.lua、updates.lua、final.lua 中，`data.units`、`data.abilities`、`data.items` 和 `data.upgrades` 是当前阶段的逻辑对象集合。它们包含游戏、地图和本轮已声明的类型。用四字符 ID 访问。按 ID 排序的枚举在开始时取得列表，本轮循环新建的对象应留给下一轮遍历。
 
 ```lua
 for id, unit in pairs(data.units) do
@@ -94,6 +94,35 @@ heal.Hhb1 = heal.Hhb1 + 50
 
 用 append、remove 或整表赋值编辑受支持的引用列表。重复追加会产生重复项，remove 会删除所有匹配项。技能等级从 1 开始。修改某一列不会自动增加可学习的等级数。DataA 的含义取决于技能身份，不能跨技能假定统一含义。
 
+## 自定义科技
+
+[龙血武器](../../examples/dragonblood)展示了两种用途。把整个目录放进 mods，在新局中人族兵营可以研究符文冶金，玩家 0 自动获得龙血武器。示例使用普通单机对战地图。
+
+```lua
+local runes = data.upgrades.Rhme:clone("RZ01")
+runes.levels[1].name = "Runic Metallurgy"
+runes.effects[1].base = 3
+data.units.hbar.researches:append(runes)
+data.units.hfoo.upgrades:append(runes)
+```
+
+`researches` 是建筑可以研究的科技，`upgrades` 是影响单位的科技。二者都接收科技定义引用。旧代码中直接赋给 `ures` 和 `upgr` 的逗号字符串应改为引用数组。混合前置条件 `ureq` 仍用原始字符串。
+
+名称、图标和提示按等级访问。效果是定义内的四个固定槽位，和等级数量无关。同一个效果码可以重复。保留槽位视图后再替换它，原视图会看到新值。
+
+```lua
+local effects = data.upgrades.RZ01.effects
+local second = effects[2]
+effects[2] = {kind="rlev", code=data.abilities.Arai, base=1, increment=1}
+assert(second.code == data.abilities.Arai)
+effects[2] = nil
+assert(second.kind == nil)
+```
+
+改变 kind 或整槽赋值会清除原参数，单独写 base、increment 或 code 只改该字段。效果的参数由游戏的 UpgradeEffectMetaData 决定。例如 ratd 的 base 接收整数，rlev 的 code 接收技能，rtma 的 code 接收单位。参数表没有描述的效果仍可读取 kind。可用 `gef1`、`gba1`、`gmo1`、`gco1` 等物编字段直接访问存储值。没有效果的科技也可能通过前置条件影响游戏。
+
+对局中在 `ctx.objects.edit` 内省略 clone 的 ID 即可生成新科技。等 `applied` 后再通过 JASS 授予玩家。新定义对所有玩家公开，授予只影响指定玩家。**发布不会重算历史贡献。** 已研究玩家和首次研究的玩家可能获得不同收益。读档时由游戏恢复已完成的研究，避免重复授予。
+
 ## 查目录
 
 ```lua
@@ -105,7 +134,7 @@ for _, field in ipairs(data.schema.abilities:fields()) do
 end
 ```
 
-七个目录为 units、abilities、items、buffs、upgrades、destructables、doodads。前三个支持载图和对局编辑。单位和物品共用元数据表，目录按适用对象分开。目录返回独立副本。wire 表示底层编码规则，不能据此判断某值在当前地图是否合理。
+units、abilities、items、upgrades 支持载图和对局编辑。buffs、upgrade_effects、destructables、doodads 可查询元数据。单位和物品共用元数据表，目录按适用对象分开。目录返回独立副本。wire 表示底层编码规则，不能据此判断某值在当前地图是否合理。
 
 仅在 Data Stage 中，更底层的 `objects.unit("hfoo"):get("uhpm")` 和 `objects.ability("AHhb"):get("Hhb1", 2, 1)` 仍可用。需要显式选择编码时，使用 `:set(field, value, type, level, column)`。这个入口由作者自己负责物编类型和取值正确性。
 

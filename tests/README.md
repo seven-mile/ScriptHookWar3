@@ -116,7 +116,7 @@ msbuild ScriptHookWar3.sln /p:Configuration=Release /p:Platform=$arch "/p:ForceI
 
 ## 物品与商店
 
-使用普通 Release 插件，把 [equipment](../examples/equipment) 复制到 mods/equipment，并把 [equipment.lua](clients/equipment.lua) 复制为该包的 main.lua。在上述六端的普通地图开新局，每端只安装此包。日志依次出现 war3map.w3a、war3map.w3u、war3map.w3t。检查购买 Dragon Fang 扣除 317 金，力量 22 → 39 → 22 → 39，最后出现 equipment complete。无买家时脚本会拾取商店掉落的物品。检查攻击加成的定义值 37 和技能随装备增减，未测实际攻击结算。此例仅检查载图路径。
+使用普通 Release 插件，把 [equipment](../examples/equipment) 复制到 mods/equipment，并把 [equipment.lua](clients/equipment.lua) 复制为该包的 main.lua。在上述六端的普通地图开新局，每端只安装此包。日志依次出现 war3map.w3q、war3map.w3a、war3map.w3u、war3map.w3t。检查购买 Dragon Fang 扣除 317 金，力量 22 → 39 → 22 → 39，最后出现 equipment complete。无买家时脚本会拾取商店掉落的物品。检查攻击加成的定义值 37 和技能随装备增减，未测实际攻击结算。此例仅检查载图路径。
 
 ### 运行期装备与存档
 
@@ -261,6 +261,12 @@ visibility complete
 - 计数包括游戏自带的脚本库，不同客户端和地图的结果可以不同。测试不需要写入物编或存档。
 
 独立负例包 [jass-vm-invalid](clients/jass-vm-invalid) 每次只测试一种错误。修改 main.lua 中的 case，在同一张地图上重新开局。write、element、signature 尝试写只读视图，应产生 Lua 索引错误。index 用小数作数组下标，应提示需要整数。teardown 要正常退出对局，在 on_end 读取先前保存的视图时应提示 Session 已失效。各项应记录 `JASS invalid` 和对应错误，不应到达 `unexpected success`。
+
+## 科技发布与读档
+
+复制 [dragonblood](../examples/dragonblood)，用 [upgrade-save.lua](clients/upgrade-save.lua) 替换副本中的 main.lua。仅启用此包，使用普通单机对战地图和未使用的存档名。重复启动会直接加载该存档。六端每次新跑使用独立名字。
+
+确认日志先后出现 `dragon runes 4`、`dragon new 11 11`、`dragon update 11 14 Elder Dragon`、`dragon early` 和 `dragon complete`。检查已有单位与新单位的武器骰数，确认修改效果后先前研究的玩家和新研究玩家保留不同收益。早期读档回调检查名字、作用列表、玩家等级，之后第三位玩家首次研究应获得存档时的加成。冷读以 `dragon cold` 开始，随后执行相同的恢复断言。
 
 ## 包内 JASS 源文件
 

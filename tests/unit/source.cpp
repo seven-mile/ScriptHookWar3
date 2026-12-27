@@ -179,6 +179,8 @@ C;K0
   edits[{Kind::Ability, "same"}].fields[{"Rtn1", 3, 1}] = {Value::Integer, 42};
   Key sameItem{Kind::Item, "same"};
   edits[sameItem].fields[{"igol"}] = {Value::Integer, 317};
+  Key research{Kind::Upgrade, "same"};
+  edits[research].fields[{"gnam", 2, 0}] = {Value::String, "Dragon II"};
   ByKind<std::string> files;
   for (auto& spec : families) {
     auto kind = spec.kind;
@@ -191,6 +193,10 @@ C;K0
   assert(files[Kind::Ability].size() == files[Kind::Unit].size() + 8);
   assert(files[Kind::Item].size() == files[Kind::Unit].size());
   assert(decoded == edits);
+  auto techSave = snapshot::encode({}, {}, edits);
+  assert(techSave.starts_with("SHW3/4/") && snapshot::decode({}, techSave) == edits);
+  assert(!snapshot::decode({}, techSave.substr(0, techSave.size() - 1)));
+  edits.erase(research);
   edits.erase(sameItem);
   packages::Plan packagesInOrder(2);
   packagesInOrder[0].id = "forge";
@@ -217,6 +223,12 @@ C;K0
     assert(snapshot::decode(packagesInOrder, bytes, &loaded) == edits && loaded == overrides);
     assert(!snapshot::decode(packagesInOrder, bytes));
     ItemTints colors{{0x1000000ab, {0x70686561, 0xab000000, 0xff000000}}};
+    auto withTech = liveEdits;
+    withTech[research].fields[{"gnam", 2, 0}] = {Value::String, "Dragon II"};
+    auto fourth = snapshot::encode(packagesInOrder, initial, withTech, overrides);
+    auto expected = edits;
+    expected[research] = withTech.at(research);
+    assert(snapshot::decode(packagesInOrder, fourth, &loaded) == expected && loaded == overrides);
     auto mixed = snapshot::encode(packagesInOrder, initial, liveEdits, overrides, colors);
     ItemTints restored;
     assert(snapshot::decode(packagesInOrder, mixed, &loaded, &restored) == edits);

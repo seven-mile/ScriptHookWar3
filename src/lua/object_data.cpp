@@ -269,6 +269,8 @@ objects.unit_ids=function() return call("ids",0) end
 objects.ability_ids=function() return call("ids",1) end
 objects.item=function(id) return ref(2,id) end
 objects.item_ids=function() return call("ids",2) end
+objects.upgrade=function(id) return ref(3,id) end
+objects.upgrade_ids=function() return call("ids",3) end
 function methods:derive(id)
   call("derive",self.kind,self.id,id)
   return ref(self.kind,id)

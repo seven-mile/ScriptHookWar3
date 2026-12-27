@@ -131,7 +131,7 @@ namespace classic::catalog {
       .selection = 0x90, .handles = { 0x27, 0xa03b70 },
       .agents = { ResolverApi::Stack, 0x7b6e50, 0x18, 0, 0x7bf490, 0x2f },
       .assembly = {0xd4a4c0, 0xd4a2a0, 0x40, 0x52},
-      .objects = {0xd4a40f, 0xe406d0, 0xe444a0, 0xe0b8c0, 0x19d85d0, {0x1c1caa8, 0x1c1cb50, 0x1c1caf8}, ReaderAbi::StackBool,
+      .objects = {0xd4a40f, 0xe406d0, 0xe444a0, 0xe0b8c0, 0x19d85d0, {0x1c1caa8, 0x1c1cb50, 0x1c1caf8, 0x1c1cbf8}, ReaderAbi::StackBool,
                   CascFiles{0x331aa0, 0x332330, 0x2d8030,
                             0xe0ba3c, 0xe0bad7, 0x3323a7, 0xe0bb06}},
       .framePrefix = "\x48\x8b\xc4\x55\x56\x57\x41\x56\x41\x57"sv,
@@ -143,9 +143,9 @@ namespace classic::catalog {
       .jass = {.nativeName = 0x28, .pool = 0x48e0, .poolCount = 0, .byteBoolean = true, .scriptInstance = 0x48a0, .scriptVtable = 0x1c62748,
                .symbols = IndexedSymbols{.table = 0x10, .count = 0, .nodes = 8, .key = 0x28}},
       .source = &source131,
-      .view = SourceViewLayout{40, {0x230, 0x338, 0x238},
-          {0x215a240, 0x215a288, 0x215a258}, {0x215a2b0, 0x215a2c8},
-          {0xe982c0, 0xe8beb0, 0xe906a0}, {0xe170e0, 0xe16d40}, 0xe3a7f0, 0xe3a770},
+      .view = SourceViewLayout{40, {0x230, 0x338, 0x238, 0x340},
+          {0x215a240, 0x215a288, 0x215a258, 0x215a298}, {0x215a2b0, 0x215a2c8, 0, 0x215a2d8},
+          {0xe982c0, 0xe8beb0, 0xe906a0, 0xe9b1a0}, {0xe170e0, 0xe16d40, 0, 0xe17270}, 0xe3a7f0, 0xe3a770},
       .definitions = DefinitionLayout{{0x20bd9e0, 0x20b9b50, 0x20bd5b0}, 0x10d8e70, 0xdda160, 0xdddd50, 0xd26a20, 0x348970, 6, 0,
           {0xde4c20, 0xde57d0, 0xde52a0, 0xd15960, 0x2157540, ItemCall::Cdecl, 3}},
       .publication = PublicationLayout{
@@ -186,7 +186,7 @@ namespace classic::catalog {
       .selection = 0x34, .handles = { 0xcb, 0x327a10, 0xc1 },
       .agents = { ResolverApi::Manager, 0x327540, 0xc, 0, 0, 0x27, 0, 0x29b2e0, 0x8722bc },
       .assembly = {0x18d0c0, 0x18cb50, 0x11, 0x1f},
-      .objects = {0x18ccbe, 0x3c2800, 0x3c2820, 0x3e1d50, 0x709298, {0x712dfc, 0x712d6c, 0x712dd8} },
+      .objects = {0x18ccbe, 0x3c2800, 0x3c2820, 0x3e1d50, 0x709298, {0x712dfc, 0x712d6c, 0x712dd8, 0x712d48} },
       .framePrefix = "\x55\x8b\xec\x81\xec\xfc\x00\x00\x00"sv,
       .lookupPrefix = "\x55\x8b\xec\x51\x53\x56\x8b\xf1\x57\xb9\x05\x00\x00\x00\x89\x75\xfc"sv,
       .internPrefix = "\x55\x8b\xec\x51\x53\x8b\x5d\x08\x56\x8b"sv,
@@ -196,9 +196,9 @@ namespace classic::catalog {
       .jass = {.nativeName = 0x18, .pool = 0x2870,
                .arrayCount = 8, .symbols = ReverseSymbols{.table = 8, .count = 4, .nodes = 8, .key = 0x14, .value = 0x18}},
       .source = &source120,
-      .view = SourceViewLayout{16, {0x30, 0x40, 0x34},
-          {0x875728, 0x87574c, 0x875734}, {0x875760, 0x87576c},
-          {0x3bd3d0, 0x3b61d0, 0x3b9030}, {0x3c9110, 0x3c9310}, 0x3c0160, 0x3ce0c0},
+      .view = SourceViewLayout{16, {0x30, 0x40, 0x34, 0x48},
+          {0x875728, 0x87574c, 0x875734, 0x875754}, {0x875760, 0x87576c, 0, 0x875774},
+          {0x3bd3d0, 0x3b61d0, 0x3b9030, 0x3bf520}, {0x3c9110, 0x3c9310, 0, 0x3c9880}, 0x3c0160, 0x3ce0c0},
       .definitions = DefinitionLayout{{0x870ac0, 0x86fd80, 0x870cc0}, 0x414d0, 0x18e3f0, 0x18fa20, 0x1a55d0, 0x18c6c0, 7, 3,
           {0x1950c0, 0x195960, 0x195a50, 0x1d7ff0, 0x870d14, ItemCall::Fastcall, 2}},
       .publication = PublicationLayout{
@@ -237,7 +237,7 @@ namespace classic::catalog {
       .selection = 0x34, .handles = { 0x2e, 0x4317c0, 0x24 },
       .agents = { ResolverApi::Fastcall, 0x3c1650, 0xc, 0x12, 0x3cec30, 0x16, 0, 0x3a8ba0, 0xacd44c },
       .assembly = {0x256f70, 0x256cd0, 0x11, 0x1f},
-      .objects = {0x256ea1, 0x70d0a0, 0x70d080, 0x728c80, 0x944d68, {0x93e69c, 0x93e6fc, 0x93e6cc} },
+      .objects = {0x256ea1, 0x70d0a0, 0x70d080, 0x728c80, 0x944d68, {0x93e69c, 0x93e6fc, 0x93e6cc, 0x93e75c} },
       .framePrefix = "\x6a\xff\x68"sv, .frameHandler = 0x835f6b,
       .lookupPrefix = "\x56\x8b\xf1\xb9\x05\x00\x00\x00"sv,
       .internPrefix = "\x56\x57\x8b\x7c\x24\x0c\x85\xff\x8b\xf1"sv,
@@ -246,9 +246,9 @@ namespace classic::catalog {
       .vmCount = 0x8c,
       .jass = {.arrayCount = 8, .symbols = ReverseSymbols{.table = 8, .count = 4, .nodes = 8, .key = 0x14, .value = 0x18}},
       .source = &source124,
-      .view = SourceViewLayout{16, {0x30, 0x40, 0x34},
-          {0xaf1f28, 0xaf1f4c, 0xaf1f34}, {0xaf1f60, 0xaf1f6c},
-          {0x710430, 0x710c30, 0x7102c0}, {0x70ed10, 0x70ede0}, 0x70c890, 0x6f52f0},
+      .view = SourceViewLayout{16, {0x30, 0x40, 0x34, 0x48},
+          {0xaf1f28, 0xaf1f4c, 0xaf1f34, 0xaf1f54}, {0xaf1f60, 0xaf1f6c, 0, 0xaf1f74},
+          {0x710430, 0x710c30, 0x7102c0, 0x710530}, {0x70ed10, 0x70ede0, 0, 0x70f090}, 0x70c890, 0x6f52f0},
       .definitions = DefinitionLayout{{0xacb2b4, 0xacaca0, 0xacba24}, 0x4c9020, 0x257120, 0x264360, 0x2a7270, 0x2669e0, 7, 3,
           {0x257e80, 0x25d170, 0x253750, 0x2bb450, 0xacb9fc, ItemCall::EaxEsi, 2}},
       .publication = PublicationLayout{
@@ -287,7 +287,7 @@ namespace classic::catalog {
       .selection = 0x34, .handles = { 0x30, 0x2651d0, 0x26 },
       .agents = { ResolverApi::Fastcall, 0x1cead0, 0xc, 0xf, 0x1d23b0, 0x15, 0, 0x1c3200, 0xbe4238 },
       .assembly = {0x6958a0, 0x6955f0, 0x11, 0x1f},
-      .objects = {0x6957e0, 0x6d7e50, 0x6e8520, 0x702d60, 0x95211c, {0xa4ddec, 0xa4de44, 0xa4de14} },
+      .objects = {0x6957e0, 0x6d7e50, 0x6e8520, 0x702d60, 0x95211c, {0xa4ddec, 0xa4de44, 0xa4de14, 0xa4de9c} },
       .framePrefix = "\x55\x8b\xec\x6a\xff\x68"sv, .frameHandler = 0x8db7a8,
       .lookupPrefix = "\x56\x8b\xf1\xb9\x05\x00\x00\x00"sv,
       .internPrefix = "\x55\x8b\xec\x56\x8b\x75\x08\x57\x8b\xf9"sv,
@@ -296,9 +296,9 @@ namespace classic::catalog {
       .vmCount = 0x8c,
       .jass = {.arrayCount = 8, .symbols = ReverseSymbols{.table = 8, .count = 4, .nodes = 8, .key = 0x14, .value = 0x18}},
       .source = &source127,
-      .view = SourceViewLayout{16, {0x30, 0x40, 0x34},
-          {0xbed470, 0xbed494, 0xbed47c}, {0xbed4a8, 0xbed4b4},
-          {0x6c0380, 0x6bf400, 0x6bfae0}, {0x6c0460, 0x6bf480}, 0x6bf790, 0x6e4420},
+      .view = SourceViewLayout{16, {0x30, 0x40, 0x34, 0x48},
+          {0xbed470, 0xbed494, 0xbed47c, 0xbed49c}, {0xbed4a8, 0xbed4b4, 0, 0xbed4bc},
+          {0x6c0380, 0x6bf400, 0x6bfae0, 0x6c04e0}, {0x6c0460, 0x6bf480, 0, 0x6c05f0}, 0x6bf790, 0x6e4420},
       .definitions = DefinitionLayout{{0xbec470, 0xbecd28, 0xbec238}, 0x17a710, 0x682b00, 0x693130, 0x64e810, 0x68edf0, 7, 3,
           {0x682610, 0x690550, 0x68b4a0, 0x638e20, 0xbec260, ItemCall::Fastcall, 2}},
       .publication = PublicationLayout{
@@ -337,7 +337,7 @@ namespace classic::catalog {
       .selection = 0x34, .handles = { 0x46, 0xe72c0, 0x29 },
       .agents = { ResolverApi::Stack, 0x80fb0, 0xc, 0, 0, 0x18, 0, 0x77710, 0xd3b6f4 },
       .assembly = {0x2b7310, 0x2b7060, 0x27, 0x35},
-      .objects = {0x2b7250, 0x32eb80, 0x331af0, 0x30e320, 0xa6c818, {0xaa0450, 0xaa04a8, 0xaa0478}, ReaderAbi::Stack,
+      .objects = {0x2b7250, 0x32eb80, 0x331af0, 0x30e320, 0xa6c818, {0xaa0450, 0xaa04a8, 0xaa0478, 0xaa0500}, ReaderAbi::Stack,
                   StormArchive{0x39740, 0x37ef0, 0x28980, 0x28e48, 0x2898a,
                                {0x28fe7, 0x28a17}, 0x32eb99, 0x30e438}},
       .framePrefix = "\x53\x8b\xdc\x83\xec\x08\x83\xe4\xf8"sv,
@@ -350,9 +350,9 @@ namespace classic::catalog {
       .jass = {.nativeName = 0x18, .pool = 0x2874, .poolCount = 0,
                .symbols = IndexedSymbols{.table = 8, .count = 0, .nodes = 4, .key = 0x14}},
       .source = &source129,
-      .view = SourceViewLayout{12, {0x30, 0x40, 0x34},
-          {0xd3ffcc, 0xd3fff0, 0xd3ffd8}, {0xd40004, 0xd40010},
-          {0x366ba0, 0x36f700, 0x369d20}, {0x323bf0, 0x323960}, 0x32aed0, 0x323780},
+      .view = SourceViewLayout{12, {0x30, 0x40, 0x34, 0x48},
+          {0xd3ffcc, 0xd3fff0, 0xd3ffd8, 0xd3fff8}, {0xd40004, 0xd40010, 0, 0xd40018},
+          {0x366ba0, 0x36f700, 0x369d20, 0x370d30}, {0x323bf0, 0x323960, 0, 0x323d00}, 0x32aed0, 0x323780},
       .definitions = DefinitionLayout{{0xd3e8d8, 0xd3f048, 0xd3f270}, 0x55c860, 0x2a71e0, 0x2b3bf0, 0x27c4c0, 0x2aefb0, 6, 3,
           {0x2a6ce0, 0x2b0ee0, 0x2ade90, 0x2c3db0, 0xd3f2a0, ItemCall::Cdecl, 2}},
       .publication = PublicationLayout{
@@ -392,7 +392,7 @@ namespace classic::catalog {
       .selection = 0x48, .handles = { 0x23, 0x8eee90 },
       .agents = { ResolverApi::Stack, 0x6fdb80, 0xc, 0, 0x7055f0, 0x15f, 0x14b },
       .assembly = {0xbe1f60, 0xbe1db0, 0x27, 0x35},
-      .objects = {0xbe1ed3, 0xcb6a00, 0xcb9ca0, 0xc8ccc0, 0x172f55c, {0x1830d30, 0x1830d88, 0x1830d58}, ReaderAbi::StackBool,
+      .objects = {0xbe1ed3, 0xcb6a00, 0xcb9ca0, 0xc8ccc0, 0x172f55c, {0x1830d30, 0x1830d88, 0x1830d58, 0x1830de0}, ReaderAbi::StackBool,
                   CascFiles{0x2d77d0, 0x2d7db0, 0x28c130,
                             0xc8cdb0, 0xc8ce52, 0x2d7e09, 0xc8ce8b}},
       .framePrefix = "\x53\x8b\xdc\x83\xec\x08\x83\xe4\xf8"sv,
@@ -405,9 +405,9 @@ namespace classic::catalog {
       .jass = {.nativeName = 0x14, .pool = 0x2880, .poolCount = 0, .byteBoolean = true, .scriptInstance = 0x2860, .scriptVtable = 0x1858970, .reverseKey = 0x14,
                .symbols = IndexedSymbols{.table = 8, .count = 0, .nodes = 4, .key = 0x14}},
       .source = &source131,
-      .view = SourceViewLayout{20, {0x118, 0x19c, 0x11c},
-          {0x1b2ef78, 0x1b2ef9c, 0x1b2ef84}, {0x1b2efb0, 0x1b2efbc},
-          {0xd02a10, 0xcf83d0, 0xcfc6f0}, {0xc95e80, 0xc95a70}, 0xcb2960, 0xcb28f0},
+      .view = SourceViewLayout{20, {0x118, 0x19c, 0x11c, 0x1a0},
+          {0x1b2ef78, 0x1b2ef9c, 0x1b2ef84, 0x1b2efa4}, {0x1b2efb0, 0x1b2efbc, 0, 0x1b2efc4},
+          {0xd02a10, 0xcf83d0, 0xcfc6f0, 0xd05080}, {0xc95e80, 0xc95a70, 0, 0xc96010}, 0xcb2960, 0xcb28f0},
       .definitions = DefinitionLayout{{0x1ab21f8, 0x1aaf8d4, 0x1ab1fe0}, 0xefc930, 0xc61830, 0xc66b40, 0xbc39b0, 0x2f1a00, 6, 0,
           {0xc6d870, 0xc6e740, 0xc6e2b0, 0xbb58e0, 0x1b2d3c4, ItemCall::Cdecl, 3}},
       .publication = PublicationLayout{
@@ -444,7 +444,8 @@ namespace classic::catalog {
         if (const auto& v = build.view; v && (!v->owner[k] || !v->readers[k] || !v->metadata[m] ||
                                               !v->readerCtor[k] || !v->metadataCtor[m]))
           return false;
-        if (build.definitions && !build.definitions->tables[k]) return false;
+        if (build.definitions && bool(build.definitions->tables[k]) != hasGlobalDefinition(k))
+          return false;
       }
     }
     return true;

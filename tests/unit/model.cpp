@@ -88,6 +88,22 @@ int main() {
   s.tables["UnitBalance"]["hkni"] = {{"hp", "835"}, {"isbldg", "0"}};
   s.tables["AbilityData"]["AHhb"] = {{"code", "AHhb"}};
   s.tables["AbilityMetaData"]["Hhb1"] = field("Hhb1", "Data", "unreal");
+  s.ids[Kind::Upgrade] = {"Rhme"};
+  m["upgr"] = field("upgr", "upgrades", "upgradeList");
+  auto& tech = s.tables["UpgradeMetaData"];
+  for (auto [id, name, type] : {std::tuple{"gef1", "effect1", "upgradeEffect"},
+                               {"gba1", "base1", "unreal"}, {"gmo1", "mod1", "unreal"},
+                               {"gco1", "code1", "string"}, {"gnam", "Name", "string"}}) {
+    tech[id] = field(id, name, type);
+    tech[id]["slk"] = "UpgradeData";
+  }
+  tech["gnam"]["slk"] = "Profile";
+  tech["gnam"]["repeat"] = "1";
+  s.tables["UpgradeProfile"]["Rhme"]["name"] = "Iron,Steel";
+  s.tables["UpgradeData"]["Rhme"] = {{"effect1", "ratd"}, {"base1", "2"}};
+  auto& types = s.tables["UpgradeEffectMetaData"];
+  types["atdb"] = {{"effectid","ratd"},{"datatype","Base"},{"type","int"}};
+  types["levc"] = {{"effectid","rlev"},{"datatype","Code"},{"type","abilCode"}};
   auto& heal = s.tables["AbilityMetaData"]["Hhb1"];
   heal["repeat"] = "4";
   heal["data"] = "1";
@@ -126,6 +142,19 @@ int main() {
     assert(c.life.max==900 and child.life.max==1000)
     assert(k:derive("hC02").life.max==835)
     local a=data.abilities.AHhb
+    local tech=data.upgrades.Rhme:clone("RZ01")
+    k.upgrades={tech}
+    assert(k.upgr[1]==tech and tech.levels[2].name=="Steel")
+    tech.levels[2].name="Dragon"
+    assert(tech.levels[2].gnam=="Dragon")
+    local slot=tech.effects[1]
+    assert(slot.kind=="ratd" and slot.base==2 and #tech.effects==4)
+    slot.base=7
+    assert(tech.gba1==7)
+    tech.effects[1]={kind="rlev",code=a}
+    assert(slot==tech.effects[1] and slot.code==a and tech.gco1=="AHhb" and tech.gba1==0)
+    tech.effects[1]=nil
+    assert(slot.kind==nil and slot.code==nil)
     local item=data.items.rat6:clone("Ieq1")
     assert(item.hp==75 and not data.schema.units:field("ihtp"))
     assert(not data.schema.items:field("uhpm"))
@@ -156,7 +185,10 @@ int main() {
   auto first = d;
   assert(run(script) && d == first);
   for (auto bad :
-       {"data.units.hkni.sells:append(data.abilities.AHhb)", "data.items.rat6.uhpm=42",
+       {"data.upgrades.Rhme.effects[1].base=1.25",
+        "data.upgrades.Rhme.effects[1]={kind='rlev',code=data.units.hkni}",
+        "data.units.hkni.upgrades:append(data.items.rat6)",
+        "data.units.hkni.sells:append(data.abilities.AHhb)", "data.items.rat6.uhpm=42",
         "data.units.hkni.hp=0.5", "data.units.hkni.isbldg=1",
         "data.units.hkni.abilities:append(data.units.hkni)", "data.abilities.AHhb.Hhb1=10",
         "data.units.hkni.unknown=2", "data.units.hkni:clone('hM01')"})

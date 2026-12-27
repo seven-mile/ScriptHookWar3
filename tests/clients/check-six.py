@@ -21,7 +21,7 @@ for i, name in enumerate(paths):
     # All three Files are assembled before the first handoff to the game.
     profiles, edits = counts[i]
     load = [f"SHW3 profiles {profiles} true", *packages, f"initial {edits}",
-            "war3map.w3a", "war3map.w3u", "war3map.w3t"]
+            "war3map.w3q", "war3map.w3a", "war3map.w3u", "war3map.w3t"]
     sample = ["six advanced 77", "sample 685a3731 1400 25", "sample 685a3732 1600 25"]
     expected = [
         *startup, "installed", *load, "VM probe", "start", r"ready SHW3\frontier\crest.tga",
