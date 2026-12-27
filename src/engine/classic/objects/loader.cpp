@@ -493,7 +493,7 @@ namespace classic {
       mods::SaveObjects(bytes);
       return true;
     }
-    objects::SavedOverlay saved{AgentIdentity(AbilityOwner(a)), std::move(overlay)};
+    objects::AbilityBinding saved{AgentIdentity(AbilityOwner(a)), std::move(overlay)};
     auto overrides = world.variants.bindings();
     if (saved.overlay.fields.empty()) overrides.erase(tag);
     else overrides[tag] = saved;

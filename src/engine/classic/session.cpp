@@ -118,7 +118,7 @@ bool InstallSessionHooks(size_t base, const GameBuild& build) {
   if (DetourUpdateThread(GetCurrentThread()) != NO_ERROR ||
       !AttachCallbackHooks(base, build) ||
       !classic::attachAppearance(base, build) ||
-      !classic::attachVariants(base, build) ||
+      !classic::attachVariants(base, build) || !classic::attachAbilityFactory(base, build) ||
       (build.objects.load && !AttachObjectLoader(base, build)) ||
       DetourAttach(reinterpret_cast<PVOID*>(&internString),
                    reinterpret_cast<PVOID>(OnInternString)) != NO_ERROR ||

@@ -171,7 +171,7 @@ namespace classic {
     return true;
   }
 
-  bool prepareVariant(VariantRecord* record, int key, const objects::Source& source,
+  bool prepareVariant(const objects::Source& source,
                     const objects::Database& edits, const std::string& map) {
     constexpr auto k = objects::Kind::Ability;
     const auto& layout = *g_build->view;
@@ -203,13 +203,7 @@ namespace classic {
     owner.metadata = metadata;
     native<void(__thiscall*)(size_t, int, size_t)>(layout.bind)(reader, 0, owner.file);
     scratch->input = std::move(input);
-    if (!record) return true;
-    auto roots = live;
-    roots.reader[k] = reader;
-    roots.metadata[k] = metadata;
-    roots.owner[k] = reinterpret_cast<size_t>(&owner);
-    RouteScope scope(routes, roots);
-    return record->rebuild(key);
+    return true;
   }
 
   size_t withPublicSource(const std::function<size_t()>& run) {

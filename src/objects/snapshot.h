@@ -159,7 +159,7 @@ namespace objects::snapshot {
         if (grant) {
           if (owner > UINT32_MAX || !rules.emplace(GrantSlot{tag, unsigned(owner)}, std::move(overlay)).second)
             return {};
-        } else if (colors.contains(tag) || !result.emplace(tag, SavedOverlay{owner, std::move(overlay)}).second)
+        } else if (colors.contains(tag) || !result.emplace(tag, AbilityBinding{owner, std::move(overlay)}).second)
           return {};
       }
       if (result.size() + colors.size() + rules.size() != count) return {};

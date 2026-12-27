@@ -21,10 +21,10 @@ namespace objects {
   };
 
   // Agent tags include the generation. Keep the owner as an independent check.
-  struct SavedOverlay {
+  struct AbilityBinding {
     uint64_t owner;
     Overlay overlay;
-    bool operator==(const SavedOverlay&) const = default;
+    bool operator==(const AbilityBinding&) const = default;
   };
   // A declaration outlives individual equip cycles. The overlay key
   // identifies the expected ability, even for repeated IDs on one item.
@@ -34,5 +34,5 @@ namespace objects {
     auto operator<=>(const GrantSlot&) const = default;
   };
   using GrantOverrides = std::map<GrantSlot, Overlay>;
-  using Overrides = std::map<uint64_t, SavedOverlay>;
+  using Overrides = std::map<uint64_t, AbilityBinding>;
 }

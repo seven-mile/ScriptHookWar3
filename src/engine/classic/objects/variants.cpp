@@ -5,14 +5,15 @@
 
 namespace classic {
   namespace {
-    bool materialize(VariantRecord* record, const objects::Overlay& overlay, const objects::Source& source,
+    bool materialize(VariantRecord& record, bool rebuild, const objects::Overlay& overlay, const objects::Source& source,
                      objects::Database& edits, const std::string& map) {
       auto [pos, added] = edits.try_emplace(overlay.key);
       auto& fields = pos->second.fields;
       auto original = fields;
       for (auto& [field, value] : overlay.fields) fields[field] = value;
       auto id = objects::rawcode::toEngine(overlay.key.id);
-      bool ok = prepareVariant(record, id, source, edits, map);
+      bool ok = prepareVariant(source, edits, map);
+      if (ok && rebuild) ok = withVariantSource([&] { return record.rebuild(id); }) != 0;
       if (added) edits.erase(pos);
       else fields = std::move(original);
       return ok;
@@ -23,9 +24,11 @@ namespace classic {
                                      const objects::Database& db, const std::string& map, bool prepareReader) {
     auto [it, added] = pool.try_emplace(overlay);
     auto& entry = it->second;
+    // Cached assignments need only the record. Construction also reads
+    // the private source, even when another instance owns the same row.
     if (added || prepareReader) {
       auto edits = db;
-      if (!materialize(added ? &entry.record : nullptr, overlay, source, edits, map)) {
+      if (!materialize(entry.record, added, overlay, source, edits, map)) {
         if (added) {
           entry.record.release();
           pool.erase(it);
@@ -61,7 +64,7 @@ namespace classic {
 
   // Bind only after construction succeeds. An individual edit never mutates
   // the record still borrowed by another instance.
-  bool Variants::assign(size_t a, objects::SavedOverlay saved, const objects::Source& source,
+  bool Variants::assign(size_t a, objects::AbilityBinding saved, const objects::Source& source,
                         const objects::Database& db, const std::string& map) {
     auto tag = AgentIdentity(a);
     auto prev = live.find(tag);
@@ -90,7 +93,7 @@ namespace classic {
       if (!entry.users || !overlay.affected(source, old, next)) continue;
       if (!edits) edits.emplace(next.edits);
       auto previous = entry.record.row;
-      if (!materialize(&entry.record, overlay, source, *edits, map)) {
+      if (!materialize(entry.record, true, overlay, source, *edits, map)) {
         // A pool contract failure after release is terminal for publication.
         // Do not leave known borrowers pointing at the old allocation.
         for (auto& [tag, saved] : live) {
