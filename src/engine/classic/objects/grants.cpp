@@ -18,10 +18,16 @@ namespace classic {
       auto tag = AgentIdentity(item);
       auto before = Grants::declarations(item);
       auto ok = removeAbility(item, id);
-      if (!ok || !before.count || resolveIdentity(tag) != item) return ok;
+      // The native result also depends on its text lookup. Follow the
+      // actual link array even when that secondary lookup failed.
+      if (!before.count || resolveIdentity(tag) != item) return ok;
+      auto after = Grants::declarations(item);
+      if (after.count + 1 != before.count) return ok;
       for (unsigned i = 0; i < before.count; ++i) {
         if (before.ids[i] != id) continue;
-        removedGrant(tag, i, before.count - 1);
+        for (unsigned j = 0; j < after.count; ++j)
+          if (after.ids[j] != before.ids[j == i ? after.count : j]) return ok;
+        removedGrant(tag, i, after.count);
         break;
       }
       return ok;

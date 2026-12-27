@@ -1,6 +1,7 @@
 #pragma once
 #include "engine/classic/objects/variant_native.h"
-#include "objects/overlay.h"
+#include "objects/ability_binding.h"
+#include "objects/grants.h"
 
 namespace classic {
   class Variants {
@@ -9,8 +10,8 @@ namespace classic {
       size_t users = 0;
     };
     std::map<objects::Overlay, Entry> pool;
-    objects::Overrides live;
-    objects::Overrides pending;
+    objects::AbilityBindings live;
+    objects::AbilityBindings pending;
 
     Entry* acquire(const objects::Overlay&, const objects::Source&, const objects::Database&,
                    const std::string& map, bool prepareReader);

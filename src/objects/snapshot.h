@@ -1,6 +1,7 @@
 #pragma once
 #include "objects/map_wire.h"
-#include "objects/overlay.h"
+#include "objects/ability_binding.h"
+#include "objects/grants.h"
 #include "packages/plan.h"
 #include <algorithm>
 #include <span>
@@ -31,7 +32,7 @@ namespace objects::snapshot {
   }
 
   inline std::string encode(const packages::Plan& plan, const Database& initial, const Database& data,
-                            const Overrides& overrides = {}, const ItemTints& tints = {},
+                            const AbilityBindings& overrides = {}, const ItemTints& tints = {},
                             const GrantOverrides& grants = {}, const GrantLists& lists = {}) {
     Database delta;
     for (auto& [key, row] : data) {
@@ -102,7 +103,7 @@ namespace objects::snapshot {
   }
 
   inline std::optional<Database> decode(const packages::Plan& plan, std::string_view bytes,
-                                        Overrides* overrides = nullptr, ItemTints* tints = nullptr,
+                                        AbilityBindings* overrides = nullptr, ItemTints* tints = nullptr,
                                         GrantOverrides* grants = nullptr, GrantLists* lists = nullptr) {
     const bool instances = bytes.starts_with("SHW3/3/");
     const bool legacy = bytes.starts_with("SHW3/1/");
@@ -131,7 +132,7 @@ namespace objects::snapshot {
       memcpy(&count, bytes.data(), 4);
       bytes.remove_prefix(4);
       if (!count) return {};
-      Overrides result;
+      AbilityBindings result;
       while (!bytes.empty()) {
         if (bytes.starts_with("tint")) {
           if (!tints || bytes.size() < 24) return {};

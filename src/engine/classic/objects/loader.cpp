@@ -485,7 +485,7 @@ namespace classic {
     return true;
   }
 
-  static std::string snapshot(const objects::Database& db, const objects::Overrides& overrides,
+  static std::string snapshot(const objects::Database& db, const objects::AbilityBindings& overrides,
                               const objects::GrantOverrides& grants) {
     return objects::snapshot::pack(objects::snapshot::encode(world.packages, world.initial, db, overrides,
                                                              world.tints, grants, world.lists));

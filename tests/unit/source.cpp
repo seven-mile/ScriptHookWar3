@@ -211,9 +211,9 @@ C;K0
     Key spell{Kind::Ability, "Q000"};
     Field mana{"amcs", 1, 0};
     Overlay overlay{spell, {{mana, {Value::Integer, 31}}}};
-    Overrides overrides{{0x100000002, {0x200000001, overlay}}, {3, {4, overlay}}};
+    AbilityBindings overrides{{0x100000002, {0x200000001, overlay}}, {3, {4, overlay}}};
     auto bytes = snapshot::encode(packagesInOrder, initial, liveEdits, overrides);
-    Overrides loaded;
+    AbilityBindings loaded;
     assert(snapshot::decode(packagesInOrder, bytes, &loaded) == edits && loaded == overrides);
     assert(!snapshot::decode(packagesInOrder, bytes));
     ItemTints colors{{0x1000000ab, {0x70686561, 0xab000000, 0xff000000}}};
