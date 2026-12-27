@@ -68,24 +68,51 @@ local function encode(kind,v)
     assert(target and target.kind==kind and target.root==v,"wrong reference target")
     return target.id
 end
-local function listView(m,read,write)
+local function read(s,m)
+    return call("get",s.kind,s.id,m.id,s.level,m.column)
+end
+-- Both the typed API and Data Stage's raw setter write through here.
+local function set(kind,id,field,level,column,wire,v)
+    call("set",kind,id,field,level,column,wire,v)
+    local root=cache[kind][id]
+    local lists=root and state[root].lists
+    if lists then lists[field..level]=nil end
+end
+local function write(s,m,v)
+    assert(m.wire,"no verified encoding for "..m.type)
+    if m.wire=="string" then assert(type(v)=="string","string required") end
+    set(s.kind,s.id,m.id,s.level,m.column,m.wire,v)
+end
+local function listView(s,m)
+    -- Share parsed IDs across aliases and repeated field access, not across transactions.
+    local root=state[s.root]
+    root.lists=root.lists or {}
+    local key=m.id..s.level
     local function ids()
+        local cached=root.lists[key]
+        if cached then
+            call("check") -- A retained list must still expire with its transaction.
+            return cached
+        end
         local t={}
-        for id in (read() or ""):gmatch("[^,]+") do
+        for id in (read(s,m) or ""):gmatch("[^,]+") do
             if id~="_" and id~="-" then t[#t+1]=id end
         end
+        root.lists[key]=t
         return t
     end
     local methods={}
     function methods:append(v)
         local t=ids()
-        t[#t+1]=encode(refs[m.target],v)
-        write(table.concat(t,","))
+        local id=encode(refs[m.target],v)
+        write(s,m,#t==0 and id or table.concat(t,",")..","..id)
     end
     function methods:remove(v)
-        local t,needle=ids(),encode(refs[m.target],v)
-        for i=#t,1,-1 do if t[i]==needle then table.remove(t,i) end end
-        write(table.concat(t,","))
+        local kept,needle={},encode(refs[m.target],v)
+        for _,id in ipairs(ids()) do
+            if id~=needle then kept[#kept+1]=id end
+        end
+        write(s,m,table.concat(kept,","))
     end
     return setmetatable({},{
         __len=function() return #ids() end,
@@ -131,14 +158,6 @@ local function resolve(s,key)
     assert(m.levelled==(s.level>0),"wrong level for "..id)
     assert(applicable(s,m),"inapplicable "..id)
     return m
-end
-local function read(s,m)
-    return call("get",s.kind,s.id,m.id,s.level,m.column)
-end
-local function write(s,m,v)
-    assert(m.wire,"no verified encoding for "..m.type)
-    if m.wire=="string" then assert(type(v)=="string","string required") end
-    call("set",s.kind,s.id,m.id,s.level,m.column,m.wire,v)
 end
 local ops={}
 function ops:derive(id)
@@ -187,7 +206,7 @@ function mt:__index(key)
     if nested then return view(s,nested,s.level) end
     if instance and m.references then error("definition references are not editable") end
     if m.references then
-        return listView(m,function() return read(s,m) end,function(v) write(s,m,v) end)
+        return listView(s,m)
     end
     local value=read(s,m)
     if value==nil then return nil end

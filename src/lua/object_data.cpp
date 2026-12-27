@@ -114,6 +114,7 @@ namespace objects {
     int apply(lua_State* L, Evaluation& eval, const Fields* overrides = nullptr) {
       auto& db = eval.db;
       auto op = text(L, 1);
+      if (op == "check") return 0; // command() already checked the transaction lifetime.
       if (op == "schema") {
         const Family* spec = lua_isinteger(L, 2) ? &family(objectKind(L, 2)) : nullptr;
         auto t = eval.source.tables.find(spec ? spec->metadata : text(L, 2) + "MetaData");
@@ -258,6 +259,9 @@ namespace objects {
     constexpr char api[] = R"LUA(
 local call = ...
 local catalog, instance = {}, nil
+)LUA"
+#include "lua/object_model.inc"
+R"LUA(
 local methods = {}
 local function ref(kind,id) return setmetatable({kind=kind,id=id},{__index=methods}) end
 objects = {unit=function(id) return ref(0,id) end, ability=function(id) return ref(1,id) end}
@@ -273,12 +277,10 @@ function methods:get(field,level,column)
   return call("get",self.kind,self.id,field,level or 0,column or 0)
 end
 function methods:set(field,v,kind,level,column)
-  call("set",self.kind,self.id,field,level or 0,column or 0,kind or (type(v)=="string" and "string" or "int"),v)
+  set(self.kind,self.id,field,level or 0,column or 0,kind or (type(v)=="string" and "string" or "int"),v)
   return self
 end
-)LUA"
-#include "lua/object_model.inc"
-        ;
+)LUA";
     void execute(const packages::Plan& plan, const packages::Package& package, size_t pass,
                  Evaluation& db) {
       auto& src = package.scripts[pass];
