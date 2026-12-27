@@ -132,8 +132,13 @@ int main() {
     item.abilities={a}
     k.sells:append(item)
     assert(k.sells[1]==item and item.abilities[1]==a)
-    k.abilities:append(a)
-    assert(k.abilities[1]==a)
+    local list=k.abilities
+    list:append(a)
+    assert(list[1]==a and k.uabi[1]==a)
+    objects.unit("hkni"):set("uabi","_,-")
+    assert(#list==0 and list[1]==nil)
+    k.uabi={a}
+    assert(list[1]==a)
     child.abilities:append(a)
     child.abilities:remove(a)
     a.levels[2].Hhb1=450.5
@@ -183,7 +188,20 @@ int main() {
     local skill=data.abilities.AHhb:clone()
     assert(skill.id=="Q000")
     a.abilities={skill}
-    assert(a.abilities[1]==skill)
+    local list,alias=a.abilities,a.uabi
+    assert(list[1]==skill and #alias==1)
+    local other=data.abilities.AHhb
+    alias:append(other)
+    assert(#list==2 and list[2]==other)
+    a.abilities={skill,other,skill,other}
+    assert(#alias==4 and list[3]==skill)
+    list:remove(skill)
+    assert(#alias==2 and alias[1]==other and alias[2]==other)
+    alias:remove(other)
+    assert(#list==0 and list[1]==nil)
+    list:append(skill)
+    assert(#alias==1 and alias[1]==skill)
+    retainedList=alias
     local hp=a.life.max
     a.life.max=hp*2
     a.life.max=a.life.max+1
@@ -226,6 +244,9 @@ int main() {
   assert(!access(false, "data.units.z003.hp=1"));
   assert(!access(false, "data.units.z003:clone()"));
   assert(!access(true, "retained.hp=1"));
+  assert(!access(false, "return #retainedList"));
+  assert(!access(false, "return retainedList[1]"));
+  assert(!access(true, "retainedList:append(data.abilities.AHhb)"));
   assert(!access(true, "data.units.z003.hp=0; error('abort')"));
   assert(!access(true, "data.units.z003:clone('Q000')"));
   assert(!access(true, "data.units.z003:derive('hZ99')"));
