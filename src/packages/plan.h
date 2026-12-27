@@ -14,6 +14,8 @@ namespace packages {
   };
   struct Package {
     std::string id, version, main;
+    std::vector<Asset> jass;
+    std::string jassInit;
     std::array<std::string, 3> scripts;
     std::map<std::string, Asset> assets;
     std::map<std::string, std::string> modules;

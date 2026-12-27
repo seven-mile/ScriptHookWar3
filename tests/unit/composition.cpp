@@ -1,4 +1,5 @@
 #include "lua/object_data.h"
+#include <algorithm>
 #include <cassert>
 #include <chrono>
 #include <fstream>
@@ -68,6 +69,31 @@ int main() {
       std::abort();
     }
   };
+  auto scripts = [&](std::string fields) {
+    put("y/mod.toml", manifest("addon", "[jass]\n" + fields));
+  };
+  put("y/jass/z.j", "\xef\xbb\xbfglobals\nendglobals\n");
+  put("y/jass/start.j", "function Demo takes nothing returns nothing\nendfunction\n");
+  scripts("sources=['z.j','start.j']\ninit='Demo'");
+  auto entries = packages::discover(root);
+  const auto& addon = *std::find_if(entries.begin(), entries.end(), [](auto& p){ return p.id == "addon"; });
+  assert(addon.jassInit == "Demo" && addon.jass.size() == 2 &&
+         addon.jass[0].bytes == "globals\nendglobals\n" && addon.jass[1].path == "SHW3\\addon\\start.j");
+  scripts("sources=[]");
+  reject("1-128");
+  scripts("sources=['../start.j']");
+  reject("filename");
+  scripts("sources=['start.j','start.j']");
+  reject("duplicate JASS");
+  scripts("sources=['start.j']\ninit='main'");
+  reject("initializer");
+  scripts("sources=['start.j']\ninit='1Bad'");
+  reject("initializer");
+  scripts("sources=['start.j']\nunrecognized=1");
+  reject("unknown jass");
+  scripts("sources=['bad.j']");
+  put("y/jass/bad.j", "invalid\xff");
+  reject("UTF-8");
   put("y/mod.toml", manifest("client"));
   reject("duplicate package");
   put("y/mod.toml", manifest("addon", "[requires]\ngone='*'"));

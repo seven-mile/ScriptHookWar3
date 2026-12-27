@@ -1,5 +1,7 @@
 #include "packages/plan.h"
 #include <toml++/toml.hpp>
+#define NOMINMAX
+#include <windows.h>
 #include <charconv>
 #include <fstream>
 #include <stdexcept>
@@ -51,6 +53,40 @@ namespace packages {
         throw Error("short read");
       return bytes;
     }
+    void jassSources(Package& p, const toml::table& table, const fs::path& dir, size_t& budget) {
+      const auto files = table["sources"].as_array();
+      if (!files || files->empty() || files->size() > 128 || fs::is_symlink(dir))
+        throw Error("expected 1-128 sources under jass/");
+      for (const auto& [key, value] : table) {
+        if (key.str() == "sources") continue;
+        if (key.str() != "init") throw Error("unknown jass key " + std::string(key.str()));
+        p.jassInit = value.value_or(std::string{});
+        if (p.jassInit.empty() || p.jassInit == "main" || p.jassInit == "config" ||
+            p.jassInit.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ") == 0 ||
+            p.jassInit.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") !=
+                p.jassInit.npos)
+          throw Error("expected JASS initializer name");
+      }
+      std::set<std::string> unique;
+      for (const auto& item : *files) {
+        auto name = item.value_or(std::string{});
+        if (name.size() <= 2 || !name.ends_with(".j") ||
+            name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-") != name.npos ||
+            !regular(dir / name))
+          throw Error("expected JASS filename under jass/");
+        auto key = name;
+        for (char& c : key) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+        if (!unique.insert(key).second) throw Error("duplicate JASS source " + name);
+        auto bytes = read(dir / name, std::min<size_t>(budget, 256 * 1024));
+        budget -= bytes.size();
+        if (bytes.starts_with("\xef\xbb\xbf")) bytes.erase(0, 3);
+        if (bytes.empty() || bytes.find('\0') != bytes.npos ||
+            !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, bytes.data(), int(bytes.size()), nullptr, 0))
+          throw Error("expected UTF-8 JASS source " + name);
+        p.jass.push_back({"SHW3\\" + p.id + "\\" + name, std::move(bytes)});
+      }
+    }
+
     struct Node {
       Package pkg;
       std::map<std::string, std::string> required, optional;
@@ -68,6 +104,10 @@ namespace packages {
         auto k = key.str();
         if (k == "id" || k == "version")
           continue;
+        if (k == "jass" && val.is_table()) {
+          jassSources(p, *val.as_table(), dir / "jass", budget);
+          continue;
+        }
         if (k == "before" || k == "after") {
           auto a = val.as_array();
           if (!a)
