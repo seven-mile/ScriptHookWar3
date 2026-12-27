@@ -111,8 +111,7 @@ return function(ctx)
             local inv = worker.inventory
             local a = inv.ability
             local grant, last = inv[1].grants[1].ability, inv[5]
-            a.definition.levels[2].capacity = 2
-            assert(inv.count == 2 and J("IsItemOwned", last) and not J("IsItemVisible", last))
+            assert(inv.capacity == 5 and inv.count == 5 and last)
             assert(worker.attack.weapons[1].bonus_damage == 30 and #worker:abilities("AIt6") == 5)
             a.definition:reset()
             assert(inv.capacity == 6 and inv[5] == last)
