@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86, x64]
+    env:
+      ARCH: ${{ matrix.arch }}
+      VCPKG_ROOT: ${{ github.workspace }}\.vcpkg
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}\.vcpkg-cache
+      VCPKG_REVISION: 39344dff01c5a5a0134caf2624cdd492f05d30ea
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Check generated API
+        if: matrix.arch == 'x64'
+        run: python -X utf8 tools/gen-api-reference.py --check
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: microsoft/vcpkg
+          ref: ${{ env.VCPKG_REVISION }}
+          path: .vcpkg
+          persist-credentials: false
+
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-${{ matrix.arch }}-${{ env.VCPKG_REVISION }}-${{ hashFiles('vcpkg.json') }}
+
+      - name: Enable manifest dependencies
+        run: |
+          New-Item -ItemType Directory -Force $env:VCPKG_DEFAULT_BINARY_CACHE | Out-Null
+          & "$env:VCPKG_ROOT\bootstrap-vcpkg.bat" -disableMetrics
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & "$env:VCPKG_ROOT\vcpkg.exe" integrate install
+
+      - name: Build plugin and run offline tests
+        run: |
+          $target = if ($env:ARCH -eq "x64") { "amd64" } else { "x86" }
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -version '[17,18)' -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          & "$vs\Common7\Tools\Launch-VsDevShell.ps1" -SkipAutomaticLocation -Arch $target -HostArch amd64
+          msbuild ScriptHookWar3.sln /m /v:minimal /p:Configuration=Release /p:Platform=$env:ARCH
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $triplet = "$env:ARCH-windows-static"
+          ./tests/unit/run.ps1 -TripletDir "./vcpkg_installed/$triplet/$triplet"
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: ScriptHookWar3-${{ matrix.arch }}
+          path: ${{ matrix.arch == 'x64' && 'x64/Release' || 'Release' }}/ScriptHookWar3.asi
+          if-no-files-found: error
+          retention-days: 7
