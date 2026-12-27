@@ -57,6 +57,49 @@ local providerIcon = assets.path("crest", "frontier")
 
 资源声明相对于本包 assets 目录，支持子目录。文件名使用 ASCII 字母、数字、点、短横线、下划线，子目录用正斜杠分隔。文件必须存在且非空，不能用绝对路径或向上跳转。每份资源最多 16 MiB，总量最多 64 MiB，最多挂载 4096 项。资源路径形如 `SHW3\armory\crest.tga`，取决于包 ID、别名和扩展名。模型内部的贴图路径需要作者自己匹配。
 
+## 把 JASS 源文件编进单机地图
+
+对自己维护的离线 JASS 地图，可以在包目录放入 `jass/state.j` 和 `jass/init.j`，用清单声明编译顺序。纯 JASS 包可以省略 main.lua。
+
+```toml
+id = "clock"
+version = "1.0.0"
+
+[jass]
+sources = ["state.j", "init.j"]
+init = "ClockStart"
+```
+
+`state.j` 先声明包使用的变量。
+
+```jass
+globals
+    integer ClockSeconds = 0
+endglobals
+```
+
+`init.j` 再定义触发动作和初始化入口。
+
+```jass
+function ClockTick takes nothing returns nothing
+    set ClockSeconds = ClockSeconds + 1
+endfunction
+
+function ClockStart takes nothing returns nothing
+    local trigger t = CreateTrigger()
+    call TriggerRegisterTimerEvent(t, 1.0, true)
+    call TriggerAddAction(t, function ClockTick)
+    set t = null
+endfunction
+```
+
+地图程序会先编译 common.j、Blizzard.j 和地图脚本，再按包顺序、每包 sources 的顺序编译这些文件。源文件共享同一套符号，后面的文件可以使用前面的声明。给包的全局变量和函数加独有前缀，避免与地图、游戏库或其它包重名。保留地图自己的 main 和 config。Lua 可以用 `jass.vm.globals.ClockSeconds.value` 读回当前值。
+
+- 声明 jass 时，sources 必须列出 1 至 128 个文件，文件放在包的 jass 目录下，不能嵌套子目录。文件名可用 ASCII 字母、数字、点、短横线和下划线，以 .j 结尾。文件用 UTF-8 编码，可带 BOM，每个最多 256 KiB，与资源共享 64 MiB 总预算。
+- init 可省略。指定时要填写一个无参、无返回值的函数名。新局的 Session 首次创建包时，先调用这个入口，再运行同包 Lua 的 on_create。Lua 工厂在此之前构建，不能依赖入口的副作用。不要在入口等待或挂起。
+- 读档时用现有包状态标记识别已初始化的包，恢复游戏保存的 JASS 状态和触发器，不重复调用 init。请使用同一份地图、包和加载顺序读档。没有运行中替换脚本或旧档迁移机制。
+- 原生编译发生在 Lua Session 之前，可能执行多轮。先在地图工具中检查语法并备份存档。符号冲突和语法错误可能导致整张地图加载失败，原生编译器也可能因损坏输入崩溃。Lua 包失败不会撤销已经编译的 JASS。仅使用可信脚本，不适用于原生 Lua 地图或联机对局。
+
 ## 修改与诊断
 
 宿主启动时决定是否安装物编加载入口。首次添加包后重启游戏。已经启用包的客户端会在下一次地图初始化时重新读取清单、模块和数据。开发时优先开新局，避免旧存档引用已删除的动作或类型。
