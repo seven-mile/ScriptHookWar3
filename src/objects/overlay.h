@@ -1,5 +1,6 @@
 #pragma once
 #include "objects/source.h"
+#include "objects/rawcode.h"
 
 namespace objects {
   using Fields = std::map<Field, Value>;
@@ -33,6 +34,23 @@ namespace objects {
     unsigned index;
     auto operator<=>(const GrantSlot&) const = default;
   };
+  // A present but empty list means this item grants nothing.
+  struct GrantList {
+    uint32_t type;
+    std::string text;
+    bool operator==(const GrantList&) const = default;
+
+    bool valid() const {
+      if (!type || text.find('\0') != std::string::npos) return false;
+      if (text.empty()) return true;
+      constexpr size_t stride = rawcode::width + 1;
+      if (text.size() % stride != rawcode::width) return false;
+      for (size_t i = 0; i < text.size(); ++i)
+        if ((text[i] == ',') != (i % stride == rawcode::width)) return false;
+      return true;
+    }
+  };
+  using GrantLists = std::map<uint64_t, GrantList>;
   using GrantOverrides = std::map<GrantSlot, Overlay>;
   using Overrides = std::map<uint64_t, AbilityBinding>;
 }

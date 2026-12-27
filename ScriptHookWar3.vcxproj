@@ -136,6 +136,7 @@
     <ClCompile Include="src\engine\classic\objects\source_view.cpp" />
     <ClCompile Include="src\engine\classic\objects\variant_native.cpp" />
     <ClCompile Include="src\engine\classic\objects\ability_factory.cpp" />
+    <ClCompile Include="src\engine\classic\objects\grants.cpp" />
     <ClCompile Include="src\engine\classic\objects\variants.cpp" />
     <ClInclude Include="src\engine\classic\objects\variant_native.h" />
     <ClInclude Include="src\engine\classic\objects\variants.h" />

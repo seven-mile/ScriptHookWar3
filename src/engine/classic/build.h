@@ -25,6 +25,7 @@ struct JassLayout {
 struct InventoryLayout {
   unsigned component, carrier, grants, capacity, first, stride;
   unsigned declaredId; // Within each slot, zero for clients without per-item declarations.
+  size_t createItem{}, loadItem{}, wearText{}, removeGrant{};
 };
 
 struct HeroLayout {

@@ -69,7 +69,7 @@ namespace classic {
         result.count = n;
         return result;
       }
-      auto text = itemAbilities(itemType(item));
+      auto text = itemAbilities(item);
       std::string_view list(text);
       while (!list.empty() && result.count < l.capacity) {
         auto token = list.substr(0, list.find(','));

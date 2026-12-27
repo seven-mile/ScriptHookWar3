@@ -238,6 +238,15 @@ C;K0
     for (size_t n = 0; n < affixes.size(); ++n)
       assert(!snapshot::decode(packagesInOrder, std::string_view(affixes).substr(0, n), &loaded, &restored, &decoded));
     assert(decoded == grants);
+    GrantLists lists{{123, {1, ""}}, {456, {2, "AIt6,AIt6"}}}, restoredLists;
+    auto roster = snapshot::encode(packagesInOrder, initial, liveEdits, overrides, colors, grants, lists);
+    assert(snapshot::decode(packagesInOrder, roster, &loaded, &restored, &decoded, &restoredLists) == edits);
+    assert(restoredLists == lists && decoded == grants);
+    assert(!snapshot::decode(packagesInOrder, roster, &loaded, &restored, &decoded));
+    roster[roster.rfind("glst") + 24] = 'X';
+    assert(!snapshot::decode(packagesInOrder, roster, &loaded, &restored, &decoded, &restoredLists));
+    lists[456].text = "AIt6,";
+    assert(snapshot::encode(packagesInOrder, initial, liveEdits, overrides, colors, grants, lists).empty());
     colors.begin()->second.mask = 0;
     assert(snapshot::encode(packagesInOrder, initial, liveEdits, overrides, colors).empty());
     auto familyAt = saved.size() + sizeof(uint32_t); // public sections + instance count

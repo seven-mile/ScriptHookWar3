@@ -32,7 +32,7 @@ namespace objects::snapshot {
 
   inline std::string encode(const packages::Plan& plan, const Database& initial, const Database& data,
                             const Overrides& overrides = {}, const ItemTints& tints = {},
-                            const GrantOverrides& grants = {}) {
+                            const GrantOverrides& grants = {}, const GrantLists& lists = {}) {
     Database delta;
     for (auto& [key, row] : data) {
       auto it = initial.find(key);
@@ -41,7 +41,7 @@ namespace objects::snapshot {
     }
     // No map rows here. They will be merged exactly once by the destination
     // World. Keep the stock parent even for a new clone with no overrides.
-    const auto instances = overrides.size() + tints.size() + grants.size();
+    const auto instances = overrides.size() + tints.size() + grants.size() + lists.size();
     auto out = header(plan, false, instances != 0);
     for (auto kind : sections) {
       std::string file;
@@ -61,6 +61,14 @@ namespace objects::snapshot {
         out += "tint";
         for (auto value : {uint32_t(tag), uint32_t(tag >> 32), tint.type, tint.argb, tint.mask})
           wire::Word(out, value);
+      }
+      for (auto& [tag, list] : lists) {
+        if (tag == UINT64_MAX || overrides.contains(tag) || !list.valid() || list.text.size() > UINT32_MAX)
+          return {};
+        out += "glst";
+        for (auto word : {uint32_t(tag), uint32_t(tag >> 32), list.type, uint32_t(list.text.size())})
+          wire::Word(out, word);
+        out += list.text;
       }
       // The second word pair identifies either the owning unit or a
       // zero-based grant position. Both payloads are sparse ability rows.
@@ -95,7 +103,7 @@ namespace objects::snapshot {
 
   inline std::optional<Database> decode(const packages::Plan& plan, std::string_view bytes,
                                         Overrides* overrides = nullptr, ItemTints* tints = nullptr,
-                                        GrantOverrides* grants = nullptr) {
+                                        GrantOverrides* grants = nullptr, GrantLists* lists = nullptr) {
     const bool instances = bytes.starts_with("SHW3/3/");
     const bool legacy = bytes.starts_with("SHW3/1/");
     auto prefix = header(plan, legacy, instances);
@@ -116,6 +124,7 @@ namespace objects::snapshot {
     }
     ItemTints colors;
     GrantOverrides rules;
+    GrantLists declarations;
     if (instances) {
       if (!overrides || bytes.size() < 4) return {};
       uint32_t count;
@@ -135,6 +144,20 @@ namespace objects::snapshot {
           if (!tint.valid() || tag == UINT64_MAX || result.contains(tag) ||
               !colors.emplace(tag, tint).second) return {};
           bytes.remove_prefix(24);
+          continue;
+        }
+        if (bytes.starts_with("glst")) {
+          if (!lists || bytes.size() < 20) return {};
+          uint64_t tag;
+          uint32_t type, length;
+          memcpy(&tag, bytes.data() + 4, 8);
+          memcpy(&type, bytes.data() + 12, 4);
+          memcpy(&length, bytes.data() + 16, 4);
+          bytes.remove_prefix(20);
+          if (length > bytes.size() || tag == UINT64_MAX) return {};
+          GrantList list{type, std::string(bytes.substr(0, length))};
+          if (!list.valid() || !declarations.emplace(tag, std::move(list)).second) return {};
+          bytes.remove_prefix(length);
           continue;
         }
         bool grant = bytes.starts_with("grnt");
@@ -162,11 +185,13 @@ namespace objects::snapshot {
         } else if (colors.contains(tag) || !result.emplace(tag, AbilityBinding{owner, std::move(overlay)}).second)
           return {};
       }
-      if (result.size() + colors.size() + rules.size() != count) return {};
+      if (result.size() + colors.size() + rules.size() + declarations.size() != count) return {};
+      for (auto& [tag, _] : declarations) if (result.contains(tag)) return {};
       for (auto& [slot, _] : rules) if (result.contains(slot.item)) return {};
       *overrides = std::move(result);
     }
     if (!bytes.empty()) return {};
+    if (lists) *lists = std::move(declarations);
     if (grants) *grants = std::move(rules);
     if (tints) *tints = std::move(colors);
     return rows;

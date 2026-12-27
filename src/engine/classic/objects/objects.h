@@ -4,6 +4,7 @@
 #include <functional>
 #include <memory>
 
+struct GameBuild;
 namespace classic {
   void objectSessionEnd();
   size_t openSheet(const char* path);
@@ -17,7 +18,10 @@ namespace classic {
   // A failing writer must leave the draft unchanged.
   bool accessObjects(bool write, const std::function<bool(const objects::Source&, objects::Database&)>& fn,
                      Receipt& receipt);
-  std::string itemAbilities(uint32_t id);
+  std::string itemAbilities(size_t item);
+  const char* privateGrantList(size_t item);
+  void trackItem(size_t item);
+  bool attachGrants(size_t base, const GameBuild& build);
   enum class AbilityKind { Unsupported, Ordinary, Inventory, Item };
   AbilityKind abilityKind(uint32_t id);
   bool publishedUnit(const std::string& id);

@@ -33,6 +33,9 @@ namespace {
     classic::Variants variants;
     objects::ItemTints tints, pendingTints;
     objects::GrantOverrides grants, pendingGrants;
+    objects::GrantLists lists;
+    std::vector<uint64_t> items;
+    size_t sweepAt = 1024;
     classic::Receipt receipt;
     bool switching = false;
     bool fault = false;
@@ -349,8 +352,7 @@ bool classic::buildFile(const objects::Source& source, const objects::Database& 
 }
 
 namespace classic {
-  static Publication commit(objects::Database stage, const objects::Database& runtime) {
-    auto next = world.references.prepare(world.source, world.data, std::move(stage), runtime);
+  static Publication commit(objects::Candidate next) {
     if (!g_build->view || !g_build->definitions || !g_build->publication)
       return Publication::Rejected;
     if (!next.preservesIdentities(world.source, world.data))
@@ -375,20 +377,7 @@ namespace classic {
         return Publication::Fault;
       }
     }
-    const bool itemChanges = std::ranges::any_of(next.changes.modified, [](const auto& key) {
-      return key.kind == objects::Kind::Item;
-    });
     world.references.accept(world.data, std::move(next));
-    if (!itemChanges) return Publication::Applied;
-    // A reordered item declaration must not resurrect an old affix if the
-    // same rawcode later returns to this slot. Keep live abilities untouched.
-    std::erase_if(world.grants, [](const auto& entry) {
-      auto item = resolveIdentity(entry.first.item);
-      if (!item) return true;
-      auto list = Grants::declarations(item);
-      auto i = entry.first.index;
-      return i >= list.count || list.ids[i] != objects::rawcode::toEngine(entry.second.key.id);
-    });
     return Publication::Applied;
   }
 
@@ -418,11 +407,53 @@ namespace classic {
     return code == "AInv" ? AbilityKind::Inventory : AbilityKind::Ordinary;
   }
 
-  std::string itemAbilities(uint32_t id) {
-    if (!world.ready() || world.fault) return {};
-    auto field = world.source.get(world.data, {objects::Kind::Item, objects::rawcode::fromEngine(id).data()}, {"iabi"});
+  // An item can be on the ground and never have had a JASS handle.
+  // Keep weak agent tags only. Compact outside native initialization.
+  void trackItem(size_t item) {
+    world.items.push_back(AgentIdentity(item));
+  }
+
+  const char* privateGrantList(size_t item) {
+    if (world.lists.empty()) return nullptr;
+    auto it = world.lists.find(AgentIdentity(item));
+    return it != world.lists.end() && it->second.type == itemType(item) ? it->second.text.c_str() : nullptr;
+  }
+
+  static std::string declarations(const objects::Database& db, const objects::Key& key) {
+    auto field = world.source.get(db, key, {"iabi"});
     if (!field || field->type != objects::Value::String) return {};
-    return std::get<std::string>(field->data);
+    auto text = std::get<std::string>(field->data);
+    return text == "_" || text == "-" ? std::string{} : text;
+  }
+
+  std::string itemAbilities(size_t item) {
+    if (auto list = privateGrantList(item)) return list;
+    if (!world.ready() || world.fault) return {};
+    return declarations(world.data, {objects::Kind::Item, objects::rawcode::fromEngine(itemType(item)).data()});
+  }
+
+  // Only structural changes to existing types require a walk. A list
+  // describes composition, never the parameters of the granted skills.
+  static void preserveGrants(const objects::Candidate& next, objects::GrantLists& lists) {
+    if (g_build->inventory.declaredId) return;
+    std::map<uint32_t, std::pair<std::string, std::string>> changes;
+    for (auto& key : next.changes.modified) {
+      if (key.kind != objects::Kind::Item) continue;
+      auto old = declarations(world.data, key);
+      auto now = declarations(next.edits, key);
+      if (old != now) changes.emplace(objects::rawcode::toEngine(key.id), std::pair{old, now});
+    }
+    if (changes.empty()) return;
+    for (auto tag : world.items) {
+      auto item = resolveIdentity(tag);
+      if (!item) continue;
+      auto type = itemType(item);
+      auto it = changes.find(type);
+      if (it == changes.end()) continue;
+      auto& [old, now] = it->second;
+      auto [pos, added] = lists.try_emplace(tag, objects::GrantList{type, old});
+      if (pos->second.text == now) lists.erase(pos);
+    }
   }
 
   bool definitionAvailable(DefinitionTarget target) {
@@ -456,7 +487,7 @@ namespace classic {
   static std::string snapshot(const objects::Database& db, const objects::Overrides& overrides,
                               const objects::GrantOverrides& grants) {
     return objects::snapshot::pack(objects::snapshot::encode(world.packages, world.initial, db, overrides,
-                                                             world.tints, grants));
+                                                             world.tints, grants, world.lists));
   }
 
   const objects::ItemTints& itemTints() { return world.tints; }
@@ -467,7 +498,7 @@ namespace classic {
     auto next = world.tints;
     next[tag] = tint;
     auto bytes = objects::snapshot::pack(objects::snapshot::encode(
-        world.packages, world.initial, world.data, world.variants.bindings(), next, world.grants));
+        world.packages, world.initial, world.data, world.variants.bindings(), next, world.grants, world.lists));
     if (bytes.empty() || !mods::ReserveObjects(bytes.size())) return false;
     world.tints.swap(next);
     mods::SaveObjects(bytes);
@@ -529,6 +560,10 @@ namespace classic {
   // An agent may have disappeared between the last edit and the game save.
   // Only reconnect a surviving identity on its original owner and ability chain.
   bool restoreVariants() {
+    for (auto& [tag, list] : world.lists) {
+      auto item = resolveIdentity(tag);
+      if (item && (AgentClassId(item) != 'item' || itemType(item) != list.type)) return false;
+    }
     auto& pending = world.variants.incoming();
     if (pending.empty() && world.pendingTints.empty() && world.pendingGrants.empty()) return true;
     for (auto& [slot, overlay] : world.pendingGrants) {
@@ -574,6 +609,11 @@ namespace classic {
   }
 
   void releaseVariants() {
+    if (world.items.size() >= world.sweepAt) {
+      std::erase_if(world.items, [](auto tag) { return !resolveIdentity(tag); });
+      world.sweepAt = world.items.size() * 2 + 1024;
+    }
+    std::erase_if(world.lists, [](const auto& entry) { return !resolveIdentity(entry.first); });
     std::erase_if(world.grants, [](const auto& entry) { return !resolveIdentity(entry.first.item); });
     std::erase_if(world.tints, [](const auto& entry) { return !resolveIdentity(entry.first); });
     if (!world.variants.sweep()) world.fault = true;
@@ -603,8 +643,10 @@ namespace classic {
     auto raw = objects::snapshot::unpack(bytes);
     if (!raw) return false;
     auto rows = objects::snapshot::decode(world.packages, *raw, &world.variants.incoming(),
-                                          &world.pendingTints, &world.pendingGrants);
-    if (!rows || commit(world.data, *rows) != Publication::Applied) return false;
+                                          &world.pendingTints, &world.pendingGrants, &world.lists);
+    if (!rows || (g_build->inventory.declaredId && !world.lists.empty())) return false;
+    auto next = world.references.prepare(world.source, world.data, world.data, *rows);
+    if (commit(std::move(next)) != Publication::Applied) return false;
     log(std::format("object restore {} bytes, {} encoded", raw->size(), bytes.size()));
     return true;
   }
@@ -612,10 +654,17 @@ namespace classic {
   static Publication applyDraft() {
     // Reserve inert slots before touching the native records. A rejection
     // must leave the last published snapshot intact, including on first use.
-    auto bytes = snapshot(world.draft, world.variants.bindings(), world.grants);
+    auto next = world.references.prepare(world.source, world.data, std::move(world.draft));
+    auto lists = world.lists;
+    preserveGrants(next, lists);
+    auto bytes = objects::snapshot::pack(objects::snapshot::encode(
+        world.packages, world.initial, next.edits, world.variants.bindings(), world.tints, world.grants, lists));
     if (bytes.empty() || !mods::ReserveObjects(bytes.size())) return Publication::Rejected;
-    auto result = commit(std::move(world.draft), {});
-    if (result == Publication::Applied) mods::SaveObjects(bytes);
+    auto result = commit(std::move(next));
+    if (result == Publication::Applied) {
+      world.lists.swap(lists);
+      mods::SaveObjects(bytes);
+    }
     return result;
   }
 
@@ -648,5 +697,10 @@ classic::Publication classic::publish(const packages::Plan& plan, const objects:
     log(error);
     return Publication::Rejected;
   }
-  return commit(std::move(stage), runtime);
+  auto next = world.references.prepare(world.source, world.data, std::move(stage), runtime);
+  auto lists = world.lists;
+  preserveGrants(next, lists);
+  auto result = commit(std::move(next));
+  if (result == Publication::Applied) world.lists.swap(lists);
+  return result;
 }
