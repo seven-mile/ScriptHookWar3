@@ -75,7 +75,7 @@ unit、item 和 destructable 继承此只读属性。请在 Session 处理函数
 | `carrier` | `item.carrier -> unit \| nil` | 携带者，地面物品为 nil。 | `equipment::Carrier<false>` |
 | `slot` | `item.slot -> integer \| nil` | 在携带者背包中的一基槽号。 | `equipment::Carrier<true>` |
 | `charges` | `item.charges -> integer` | 原生剩余使用次数。 | `equipment::Charges` |
-| `add_grant` | `item:add_grant(type_id[, initialize]) -> grant \| nil` | 追加已发布的物品技能，可先用 initialize(definition) 设置本项词缀。容量或提交失败返回 nil。穿戴中按背包 can_use 尝试授予，实际结果看 grant.ability。 | `objects::addGrant` |
+| `add_grant` | `item:add_grant(type_id: string, initialize?: InitializeGrant) -> grant \| nil` | 追加已发布的物品技能，可先用 initialize(definition) 设置本项词缀。容量或提交失败返回 nil。穿戴中按背包 can_use 尝试授予，实际结果看 grant.ability。 | `objects::addGrant` |
 | `grants` | `item.grants -> grant[]` | 按授予顺序返回数组快照。各项为实时视图。 | `equipment::Grants` |
 
 ## unit — 单位
@@ -86,7 +86,7 @@ unit、item 和 destructable 继承此只读属性。请在 Session 处理函数
 | --- | --- | --- | --- |
 | `appearance` | `unit.appearance -> appearance \| nil` | 当前实例的表现视图。没有 Sprite 时返回 nil。 | `components::Get<components::View::Appearance>` |
 | `type_id` | `unit.type_id -> string` | 当前四字节单位类型 ID，只读。与 data.units 的键相同。 | `units::TypeId` |
-| `change_type` | `unit:change_type(id[, options]) -> boolean[, reason]` | 同步转换存活单位，保持实例身份。目标须已发布。同类型直接成功。life、mana 各选 ratio（默认，保留比例）、absolute（保留当前值）、deficit（保留缺口）或 keep（跳过该资源的上限更新）。abilities 选 update（默认，更新普通技能列表）或 keep（跳过列表更新）。无效选项报错。失败原因有 invalid_unit、unknown_type、unsupported（跨英雄类别）、not_applied（调用后未确认原实例变为目标类型）。 | `units::ChangeType` |
+| `change_type` | `unit:change_type(id: string, options?: ChangeOptions) -> boolean, string?` | 同步转换存活单位，保持实例身份。目标须已发布。同类型直接成功。life、mana 各选 ratio（默认，保留比例）、absolute（保留当前值）、deficit（保留缺口）或 keep（跳过该资源的上限更新）。abilities 选 update（默认，更新普通技能列表）或 keep（跳过列表更新）。无效选项报错。失败原因有 invalid_unit、unknown_type、unsupported（跨英雄类别）、not_applied（调用后未确认原实例变为目标类型）。 | `units::ChangeType` |
 | `dead` | `unit.dead -> boolean` | 原生死亡标志。死亡期间限时恢复仍可使生命值大于零。 | `units::Dead` |
 | `hero` | `unit.hero -> hero \| nil` | 当前英雄组件。没有 AHer 时返回 nil。 | `components::Get<components::View::Hero>` |
 | `life` | `unit.life -> vital` | 当前单位的生命视图。通用 widget 数值读取见 current_life。 | `components::Get<components::View::Life>` |
@@ -94,10 +94,10 @@ unit、item 和 destructable 继承此只读属性。请在 Session 处理函数
 | `movement` | `unit.movement -> movement \| nil` | 当前移动组件的视图。无可用组件时为 nil。 | `components::Get<components::View::Movement>` |
 | `attack` | `unit.attack -> attack \| nil` | 攻击视图。没有可用攻击组件时返回 nil。 | `components::Get<components::View::Attack>` |
 | `defense` | `unit.defense -> defense` | 单位的防御视图。 | `components::Get<components::View::Defense>` |
-| `add_ability` | `unit:add_ability(id) -> ability \| nil` | 立即挂载已发布的技能，返回新实例。重复 ID、槽位冲突、类型不支持、单位失效或未确认挂载时返回 nil。见[挂载条件](../modding/native.md#挂载条件)。 | `abilities::Add` |
-| `ability` | `unit:ability(id) -> ability \| nil` | 按四字节物编 ID 精确匹配，返回当前能力链上的第一个实例。 | `abilities::List<abilities::Query::First>` |
-| `abilities` | `unit:abilities([id]) -> ability[]` | 当前能力实例的数组快照，可按四字节 ID 过滤。允许重复 ID，顺序不保证稳定。 | `abilities::List<abilities::Query::All>` |
-| `abilities_of_class` | `unit:abilities_of_class(class) -> ability[]` | 按四字节原生类 ID 精确匹配全部实例。 | `abilities::List<abilities::Query::Class>` |
+| `add_ability` | `unit:add_ability(id: string) -> ability \| nil` | 立即挂载已发布的技能，返回新实例。重复 ID、槽位冲突、类型不支持、单位失效或未确认挂载时返回 nil。见[挂载条件](../modding/native.md#挂载条件)。 | `abilities::Add` |
+| `ability` | `unit:ability(id: string) -> ability \| nil` | 按四字节物编 ID 精确匹配，返回当前能力链上的第一个实例。 | `abilities::List<abilities::Query::First>` |
+| `abilities` | `unit:abilities(id?: string) -> ability[]` | 当前能力实例的数组快照，可按四字节 ID 过滤。允许重复 ID，顺序不保证稳定。 | `abilities::List<abilities::Query::All>` |
+| `abilities_of_class` | `unit:abilities_of_class(class: string) -> ability[]` | 按四字节原生类 ID 精确匹配全部实例。 | `abilities::List<abilities::Query::Class>` |
 | `inventory` | `unit.inventory -> inventory \| nil` | 当前背包组件。存在时仍可能受科技限制。 | `components::Get<components::View::Inventory>` |
 
 ## appearance — 实例表现
@@ -109,15 +109,15 @@ unit、item 和 destructable 继承此只读属性。请在 Session 处理函数
 | `owner` | `appearance.owner -> unit \| item` | 只读，所属实例。 | `components::ReadAppearance` |
 | `model` | `appearance.model -> string \| nil` | 当前模型请求路径，尚未绑定时为 nil。写入非空模型路径（小于 260 字节），不验证资源能否加载。 | `components::ReadAppearance` |
 | `scale` | `appearance.scale -> number` | 当前 Sprite 的绝对缩放。可写范围 0.001 到 100。 | `components::ReadAppearance` |
-| `color` | `appearance.color -> table` | 基础染色，整表读写 {r=…, g=…, b=…}，各为 0 到 255 的整数。返回值是副本。 | `components::ReadAppearance` |
+| `color` | `appearance.color -> Color` | 基础染色，整表读写 {r=…, g=…, b=…}，各为 0 到 255 的整数。返回值是副本。 | `components::ReadAppearance` |
 | `alpha` | `appearance.alpha -> integer` | 基础不透明度，0 为全透明，255 为不透明。独立于 RGB。 | `components::ReadAppearance` |
-| `effective_color` | `appearance.effective_color -> table` | 只读，当前 Sprite 的 RGB 副本。受本地可见性和游戏状态影响。 | `components::ReadAppearance` |
+| `effective_color` | `appearance.effective_color -> Color` | 只读，当前 Sprite 的 RGB 副本。受本地可见性和游戏状态影响。 | `components::ReadAppearance` |
 | `effective_alpha` | `appearance.effective_alpha -> integer` | 只读，当前 Sprite 的不透明度。游戏效果可能暂时覆盖基础值。 | `components::ReadAppearance` |
-| `position` | `appearance.position -> table` | 视觉坐标 {x, y, z} 的副本。整体写入世界坐标，各轴范围 ±65536。移动单位会停止位置跟随，使用 follow 恢复。 | `components::ReadAppearance` |
-| `rotation` | `appearance.rotation -> table` | 姿态 {yaw, pitch, roll} 的副本，角度制。整体写入会固定移动单位的朝向。 | `components::ReadAppearance` |
+| `position` | `appearance.position -> Position` | 视觉坐标 {x, y, z} 的副本。整体写入世界坐标，各轴范围 ±65536。移动单位会停止位置跟随，使用 follow 恢复。 | `components::ReadAppearance` |
+| `rotation` | `appearance.rotation -> Rotation` | 姿态 {yaw, pitch, roll} 的副本，角度制。整体写入会固定移动单位的朝向。 | `components::ReadAppearance` |
 | `follow` | `appearance:follow() -> boolean` | 为有移动组件的单位重新绑定位置和旋转，下一次原生更新生效。物品、静态单位或不支持的控制器返回 false。 | `components::ReadAppearance` |
-| `has_attachment` | `appearance:has_attachment(point) -> boolean` | 当前对象能否解析指定的模型挂点，例如 overhead 或 hand,right。 | `components::ReadAppearance` |
-| `attach` | `appearance:attach(point, model) -> effect \| nil` | 创建并绑定原生特效。挂点缺失或无法确认绑定时返回 nil。 | `components::ReadAppearance` |
+| `has_attachment` | `appearance:has_attachment(point: string) -> boolean` | 当前对象能否解析指定的模型挂点，例如 overhead 或 hand,right。 | `components::ReadAppearance` |
+| `attach` | `appearance:attach(point: string, model: string) -> effect \| nil` | 创建并绑定原生特效。挂点缺失或无法确认绑定时返回 nil。 | `components::ReadAppearance` |
 | `animation` | `appearance.animation -> animation` | 当前实例的动画视图，换模型后仍跟随同一实例。 | `components::ReadAppearance` |
 
 ## effect — 原生特效
@@ -128,8 +128,8 @@ unit、item 和 destructable 继承此只读属性。请在 Session 处理函数
 | --- | --- | --- | --- |
 | `target` | `effect.target -> unit \| item \| effect \| nil` | 原始挂载目标。无目标、目标已失效或类型不支持时为 nil。不能用来判断是否仍在跟随。 | `components::Target` |
 | `reattach` | `effect:reattach() -> boolean` | 按保存的标签重新绑定到原目标的当前模型。目标或挂点不可用时返回 false。 | `components::Reattach` |
-| `has_attachment` | `effect:has_attachment(point) -> boolean` | 查询特效自身的挂点。支持地面特效和挂载特效。 | `components::Attach<false>` |
-| `attach` | `effect:attach(point, model) -> effect \| nil` | 在该特效上挂载子特效。行为同 appearance:attach。 | `components::Attach<true>` |
+| `has_attachment` | `effect:has_attachment(point: string) -> boolean` | 查询特效自身的挂点。支持地面特效和挂载特效。 | `components::Attach<false>` |
+| `attach` | `effect:attach(point: string, model: string) -> effect \| nil` | 在该特效上挂载子特效。行为同 appearance:attach。 | `components::Attach<true>` |
 
 ## animation — 动画序列
 
@@ -140,9 +140,9 @@ unit、item 和 destructable 继承此只读属性。请在 Session 处理函数
 | `owner` | `animation.owner -> unit \| item` | 所属 Agent，只读。 | `components::ReadAnimation` |
 | `rate` | `animation.rate -> number` | 单位基础动画倍率或物品当前倍率，范围 0 到 100。 | `components::ReadAnimation` |
 | `effective_rate` | `animation.effective_rate -> number` | 当前 Sprite 播放倍率，只读。 | `components::ReadAnimation` |
-| `sequences` | `animation:sequences() -> table[]` | 当前模型的序列列表，每项包含零基 index、name 和原速秒数 duration。 | `components::ReadAnimation` |
-| `play` | `animation:play(sequence) -> boolean` | 按零基索引或名称请求播放。找不到序列返回 false，保留原队列。 | `components::ReadAnimation` |
-| `queue` | `animation:queue(sequence) -> boolean` | 按相同规则请求追加。返回 true 只表示找到序列并提交指令。 | `components::ReadAnimation` |
+| `sequences` | `animation:sequences() -> Sequence[]` | 当前模型的序列列表，每项包含零基 index、name 和原速秒数 duration。 | `components::ReadAnimation` |
+| `play` | `animation:play(sequence: integer\|string) -> boolean` | 按零基索引或名称请求播放。找不到序列返回 false，保留原队列。 | `components::ReadAnimation` |
+| `queue` | `animation:queue(sequence: integer\|string) -> boolean` | 按相同规则请求追加。返回 true 只表示找到序列并提交指令。 | `components::ReadAnimation` |
 
 ## hero — 英雄
 
@@ -158,10 +158,10 @@ unit、item 和 destructable 继承此只读属性。请在 Session 处理函数
 | `level` | `hero.level -> integer` | 读写等级。写入正整数，默认不播放特效。地图决定最高等级。 | `components::ReadHero` |
 | `experience` | `hero.experience -> integer` | 读写累计经验，目标不能低于当前经验。降低等级请写 level。 | `components::ReadHero` |
 | `skill_points` | `hero.skill_points -> integer` | 可用技能点，只读。 | `components::ReadHero` |
-| `set_level` | `hero:set_level(level [, show_effects])` | 升级时可选播放特效，降级由游戏回退经验和技能。 | `components::ReadHero` |
-| `set_experience` | `hero:set_experience(xp [, show_effects])` | 设定不低于当前值的整数经验，特效默认关闭。 | `components::ReadHero` |
-| `add_experience` | `hero:add_experience(amount [, show_effects])` | 增加非负整数经验，特效默认关闭。 | `components::ReadHero` |
-| `add_skill_points` | `hero:add_skill_points(delta) -> boolean` | 按整数增减技能点，结果不可为负，返回游戏报告的成功标志。 | `components::ReadHero` |
+| `set_level` | `hero:set_level(level: integer, show_effects?: boolean)` | 升级时可选播放特效，降级由游戏回退经验和技能。 | `components::ReadHero` |
+| `set_experience` | `hero:set_experience(xp: integer, show_effects?: boolean)` | 设定不低于当前值的整数经验，特效默认关闭。 | `components::ReadHero` |
+| `add_experience` | `hero:add_experience(amount: integer, show_effects?: boolean)` | 增加非负整数经验，特效默认关闭。 | `components::ReadHero` |
+| `add_skill_points` | `hero:add_skill_points(delta: integer) -> boolean` | 按整数增减技能点，结果不可为负，返回游戏报告的成功标志。 | `components::ReadHero` |
 
 ## attribute — 英雄三围
 
@@ -174,8 +174,8 @@ unit、item 和 destructable 继承此只读属性。请在 Session 处理函数
 | `total` | `attribute.total -> integer` | 包含能力贡献的合计值，只读。 | `components::ReadAttribute` |
 | `bonus` | `attribute.bonus -> integer` | total 减 base，包含装备等额外贡献，只读。 | `components::ReadAttribute` |
 | `growth` | `attribute.growth -> number` | 英雄实例当前的每级成长系数，只读。 | `components::ReadAttribute` |
-| `set_base` | `attribute:set_base(value [, policy])` | 设基础值。delta 让当前生命或魔法跟随上限差额，ratio 保持比例。 | `components::ReadAttribute` |
-| `add_base` | `attribute:add_base(delta [, policy])` | 增减基础值，策略同 set_base。结果必须是非负整数。 | `components::ReadAttribute` |
+| `set_base` | `attribute:set_base(value: integer, policy?: AttributePolicy)` | 设基础值。delta 让当前生命或魔法跟随上限差额，ratio 保持比例。 | `components::ReadAttribute` |
+| `add_base` | `attribute:add_base(delta: integer, policy?: AttributePolicy)` | 增减基础值，策略同 set_base。结果必须是非负整数。 | `components::ReadAttribute` |
 
 ## vital — 生命与魔法
 
@@ -187,9 +187,9 @@ unit、item 和 destructable 继承此只读属性。请在 Session 处理函数
 | `current` | `vital.current -> number` | 读写原生当前值，写入非负数，超出上限时限幅。将生命写为 0 可杀死无敌单位。 | `components::ReadVital` |
 | `max` | `vital.max -> number` | 上限。写整数等价于 set_max(value, "current")。生命至少 1，魔法至少 0。 | `components::ReadVital` |
 | `regeneration` | `vital.regeneration -> number` | 只读瞬时速率，单位为点/游戏秒。新旧贡献在同一更新内可能暂时重叠。 | `components::ReadVital` |
-| `set_max` | `vital:set_max(value: integer [, policy])` | 设定上限。current 保留当前值（默认），ratio 保留比例，delta 将差额应用到当前值。 | `components::ReadVital` |
-| `add_max` | `vital:add_max(delta: integer [, policy])` | 按 set_max 的策略增减上限。取整和限幅可能使反向操作无法还原当前值。 | `components::ReadVital` |
-| `add_regeneration` | `vital:add_regeneration(rate, duration)` | 每游戏秒增加正数点恢复，持续时间为正数且不超过 86400 游戏秒。可叠加，原生计时，死亡不取消。无返回值。 | `components::ReadVital` |
+| `set_max` | `vital:set_max(value: integer, policy?: VitalPolicy)` | 设定上限。current 保留当前值（默认），ratio 保留比例，delta 将差额应用到当前值。 | `components::ReadVital` |
+| `add_max` | `vital:add_max(delta: integer, policy?: VitalPolicy)` | 按 set_max 的策略增减上限。取整和限幅可能使反向操作无法还原当前值。 | `components::ReadVital` |
+| `add_regeneration` | `vital:add_regeneration(rate: number, duration: number)` | 每游戏秒增加正数点恢复，持续时间为正数且不超过 86400 游戏秒。可叠加，原生计时，死亡不取消。无返回值。 | `components::ReadVital` |
 
 ## movement — 移动视图
 
@@ -201,7 +201,7 @@ unit、item 和 destructable 继承此只读属性。请在 Session 处理函数
 | `base_speed` | `movement.base_speed -> number` | 可读写。通过 SetUnitMoveSpeed 设置实例基础值，接受 0 到 100000，实际结果以游戏回读为准。 | `components::Index` |
 | `bonus_speed` | `movement.bonus_speed -> number` | 只读。原生能力查询选出的固定移速加成，单位与基础移速相同。 | `components::Index` |
 | `speed_multiplier` | `movement.speed_multiplier -> number` | 只读。含光环、减速等效果的当前合计倍率，1 表示原速。 | `components::Index` |
-| `add_speed` | `movement:add_speed(delta)` | 向当前倍率加上 [-100, 100] 内的有限数值。0.125 表示增加 12.5 个百分点。 | `components::Index` |
+| `add_speed` | `movement:add_speed(delta: number)` | 向当前倍率加上 [-100, 100] 内的有限数值。0.125 表示增加 12.5 个百分点。 | `components::Index` |
 | `speed` | `movement.speed -> number` | GetUnitMoveSpeed 的当前有效读数，不表示实际位移。 | `components::Index` |
 | `ability` | `movement.ability -> ability` | 此刻提供该组件的具体能力实例。 | `components::Index` |
 
@@ -222,8 +222,8 @@ main.lua 返回的 factory 函数在 Session 建立时收到的唯一参数，�
 | 名称 | 签名 | 说明 | C++ 实现 |
 | --- | --- | --- | --- |
 | `game.player` | `ctx.game.player(id: integer) -> player` | 取得 0 到 15 号玩家的引用；World 结束后调用会报错。 | `Player` |
-| `objects.read` | `ctx.objects.read(fn) -> value` | 同步读取包含待发布编辑的物编视图，返回 fn(data) 的第一个结果。 | `Objects<false>` |
-| `objects.edit` | `ctx.objects.edit(fn[, done]) -> value` | 在活动处理函数中同步编辑物编并返回首个结果，发布后调用 done(status, value)。 | `Objects<true>` |
+| `objects.read` | `ctx.objects.read(fn: ObjectCallback) -> any` | 同步读取包含待发布编辑的物编视图，返回 fn(data) 的第一个结果。 | `Objects<false>` |
+| `objects.edit` | `ctx.objects.edit(fn: ObjectCallback, done?: PublicationCallback) -> any` | 在活动处理函数中同步编辑物编并返回首个结果，发布后调用 done(status, value)。 | `Objects<true>` |
 | `session.every` | `ctx.session.every(seconds: number, fn: function)` | 注册跟随当前 Session 的计时闭包，使用模拟时间；Session 丢弃后失效，读档后重新计时。 | `SessionEvery` |
 | `session.time` | `ctx.session.time() -> number` | 返回当前 Session 的模拟时间（秒）；在时间可用之前调用会报错。 | `SessionTime` |
 
@@ -289,12 +289,12 @@ main.lua 返回的 factory 函数在 Session 建立时收到的唯一参数，�
 | `is_attached` | `ability:is_attached() -> boolean` | 检查当前 Agent 身份及在所属单位能力链中的成员关系。失效后返回 false。 | `abilities::Attached` |
 | `remove` | `ability:remove() -> boolean` | 请求游戏移除当前实例。要求仍挂载且能按物编 ID 唯一定位。永久性不阻止显式移除。失败返回 false。 | `abilities::Modify<abilities::Edit::Remove>` |
 | `level` | `ability.level -> integer` | 当前实例等级，从 1 开始。 | `abilities::GetStat<abilities::Stat::Level>` |
-| `set_level` | `ability:set_level(level) -> integer \| nil` | 按原生升级或降级流程设置正整数等级，返回实际达到的等级。要求仍挂载且能按物编 ID 唯一定位。失败返回 nil。 | `abilities::Apply<abilities::Operation::Level>` |
+| `set_level` | `ability:set_level(level: integer) -> integer \| nil` | 按原生升级或降级流程设置正整数等级，返回实际达到的等级。要求仍挂载且能按物编 ID 唯一定位。失败返回 nil。 | `abilities::Apply<abilities::Operation::Level>` |
 | `definition` | `ability.definition -> definition \| nil` | 已挂载技能的实例定义视图。通过 levels[n] 读写有数值编码的 AbilityData 等级字段，赋 nil 恢复继承。修改配置不会重放等级变化。类型不支持、定义无法解析或已有原生私有副本时返回 nil。 | `objects::abilityDefinition` |
 | `mana_cost` | `ability.mana_cost -> integer \| nil` | 当前等级的原生耗魔读数。以下法术字段仅对已挂载且可识别的 CAbilitySpell 实例返回值。 | `abilities::GetStat<abilities::Stat::Mana>` |
 | `cooldown` | `ability.cooldown -> number \| nil` | 当前等级配置的冷却秒数。 | `abilities::GetStat<abilities::Stat::Duration>` |
 | `cooldown_remaining` | `ability.cooldown_remaining -> number \| nil` | 当前法术的剩余冷却秒数，未冷却时为 0。 | `abilities::GetStat<abilities::Stat::Remaining>` |
-| `start_cooldown` | `ability:start_cooldown(seconds) -> boolean` | 启动或替换当前倒计时。接受 0 到 86400 秒，0 等同于结束。仅限可修改的普通法术。 | `abilities::Apply<abilities::Operation::Start>` |
+| `start_cooldown` | `ability:start_cooldown(seconds: number) -> boolean` | 启动或替换当前倒计时。接受 0 到 86400 秒，0 等同于结束。仅限可修改的普通法术。 | `abilities::Apply<abilities::Operation::Start>` |
 | `end_cooldown` | `ability:end_cooldown() -> boolean` | 结束当前法术的倒计时。成功表示已调用原生操作。 | `abilities::Apply<abilities::Operation::End>` |
 | `permanence_count` | `ability.permanence_count -> integer` | 原生永久计数。正值可使普通技能跨越单位类型转换，计数由游戏与所有 Mod 共享。 | `abilities::Permanence` |
 | `add_permanence` | `ability:add_permanence() -> boolean` | 给当前普通技能实例增加一层永久性。失效、已卸载、不支持或计数越界时返回 false。 | `abilities::Modify<abilities::Edit::AddPermanence>` |
@@ -303,8 +303,8 @@ main.lua 返回的 factory 函数在 Session 建立时收到的唯一参数，�
 | `hidden` | `ability.hidden -> boolean` | 隐藏计数大于零。隐藏也可能阻止命令。 | `abilities::Read<abilities::Field::Hidden>` |
 | `disable_count` | `ability.disable_count -> integer` | 游戏和 Mod 共用的禁用计数。 | `abilities::Read<abilities::Field::DisableCount>` |
 | `hide_count` | `ability.hide_count -> integer` | 游戏和 Mod 共用的隐藏计数。 | `abilities::Read<abilities::Field::HideCount>` |
-| `disable` | `ability:disable([with_hide]) -> boolean` | 增加一次禁用计数。传 true 时也增加一次隐藏计数。仅在原生计数按预期改变时返回 true。 | `abilities::Change<true>` |
-| `enable` | `ability:enable([with_hide]) -> boolean` | 用相同参数撤销一层。失效、已卸载或待减计数不足时返回 false。调用者负责配对。 | `abilities::Change<false>` |
+| `disable` | `ability:disable(with_hide?: boolean) -> boolean` | 增加一次禁用计数。传 true 时也增加一次隐藏计数。仅在原生计数按预期改变时返回 true。 | `abilities::Change<true>` |
+| `enable` | `ability:enable(with_hide?: boolean) -> boolean` | 用相同参数撤销一层。失效、已卸载或待减计数不足时返回 false。调用者负责配对。 | `abilities::Change<false>` |
 | `hide` | `ability:hide() -> boolean` | 只增加一层隐藏计数。隐藏可能阻止命令。失效、已卸载或计数越界时返回 false。 | `abilities::Visibility<true>` |
 | `show` | `ability:show() -> boolean` | 只减少一层隐藏计数。失效、已卸载或无隐藏层时返回 false。成功不保证按钮可见。 | `abilities::Visibility<false>` |
 | `item` | `ability.item -> item \| nil` | 授予此能力的物品。 | `equipment::Source<false>` |
@@ -320,7 +320,7 @@ main.lua 返回的 factory 函数在 Session 建立时收到的唯一参数，�
 | `ability` | `inventory.ability -> ability` | 原生背包能力。通过它升降级或卸载，见[背包指南](../modding/inventory.md)。 | `components::ReadInventory` |
 | `capacity` | `inventory.capacity -> integer` | 游戏报告的物品栏容量。 | `components::ReadInventory` |
 | `count` | `inventory.count -> integer` | 当前容量内的非空格数。 | `components::ReadInventory` |
-| `items` | `inventory:items() -> iterator, inventory, integer` | 按槽号升序遍历非空槽，返回槽号和物品。 | `components::ReadInventory` |
+| `items` | `inventory:items() -> InventoryIterator, inventory, integer` | 按槽号升序遍历非空槽，返回槽号和物品。 | `components::ReadInventory` |
 
 ## grant — 物品授予项
 
@@ -329,7 +329,7 @@ main.lua 返回的 factory 函数在 Session 建立时收到的唯一参数，�
 | 名称 | 签名 | 说明 | C++ 实现 |
 | --- | --- | --- | --- |
 | `remove` | `grant:remove() -> boolean` | 卸下本项技能并删除声明。成功时末项补位，其他声明保持身份。 | `equipment::ReadGrant` |
-| `regrant` | `grant:regrant() -> boolean` | 按当前定义重新授予携带者，允许绕过 can_use。地面返回 false。旧技能先卸下，失败不回滚，不迁移冷却。 | `equipment::ReadGrant` |
+| `regrant` | `grant:regrant() -> boolean` | 按当前定义直接授予携带者，不检查或修改背包 can_use。地面返回 false。旧技能先卸下，失败不回滚，不迁移冷却。 | `equipment::ReadGrant` |
 | `is_valid` | `grant:is_valid() -> boolean` | 物品和对应声明是否仍可访问。 | `equipment::ReadGrant` |
 | `item` | `grant.item -> item` | 声明所属物品。 | `equipment::ReadGrant` |
 | `index` | `grant.index -> integer` | 从 1 开始的当前授予序号。删除其它声明时可能变化，与背包槽号无关。 | `equipment::ReadGrant` |
@@ -345,26 +345,26 @@ Data Stage 直接使用 `data`。Session 在 `ctx.objects.read` 或 `ctx.objects
 
 | 签名 | 说明 |
 | --- | --- |
-| `data.units[id | unit] -> unit definition?` | 单位定义。支持载图和对局编辑，sells 是物品列表。 |
-| `data.abilities[id | ability] -> ability definition?` | 技能定义。支持载图和对局编辑。levels 从 1 开始。 |
-| `data.items[id | item] -> item definition?` | 物品定义。支持载图和对局编辑。abilities 是技能列表。 |
-| `schema:field(id) -> descriptor?` | 按字段 ID 查询描述副本。 |
+| `data.units[id \| unit] -> UnitDefinition?` | 单位定义。支持载图和对局编辑，sells 是物品列表。 |
+| `data.abilities[id \| ability] -> AbilityDefinition?` | 技能定义。支持载图和对局编辑。levels 从 1 开始。 |
+| `data.items[id \| item] -> ItemDefinition?` | 物品定义。支持载图和对局编辑。abilities 是技能列表。 |
+| `schema:field(id: string) -> descriptor?` | 按字段 ID 查询描述副本。 |
 | `schema:fields() -> descriptor[]` | 枚举该目录的字段描述副本。 |
-| `definition:edit(function(d) ... end)` | 同步编辑同一实例定义，回调中用 d 读取暂存值。正常返回后构造一次，回调失败丢弃这批修改。 |
+| `definition:edit(fn: EditDefinition)` | 同步编辑同一实例定义，回调中用 d 读取暂存值。正常返回后构造一次，回调失败丢弃这批修改。 |
 | `definition:reset()` | 清除此技能实例的所有覆盖，重新绑定最新公开定义。不会重新施加已生效的效果。 |
-| `object:derive([id]) -> object` | 从游戏基础原型派生。载图时必须提供 ID。 |
-| `object:clone([id]) -> object` | 复制当前有效覆盖。载图时必须提供 ID。 |
-| `list:append(object)` | 追加同目标家族的引用，可重复。 |
-| `list:remove(object)` | 移除全部匹配引用。 |
-| `objects.unit(id) -> ref` | 构造单位的低层引用，不检查是否存在。 |
+| `object:derive(id?: string) -> self` | 从游戏基础原型派生。载图时必须提供 ID。 |
+| `object:clone(id?: string) -> self` | 复制当前有效覆盖。载图时必须提供 ID。 |
+| `list:append(object: object)` | 追加同目标家族的引用，可重复。 |
+| `list:remove(object: object)` | 移除全部匹配引用。 |
+| `objects.unit(id: string) -> ref` | 构造单位的低层引用，不检查是否存在。 |
 | `objects.unit_ids() -> string[]` | 列出当前单位 ID。 |
-| `objects.ability(id) -> ref` | 构造技能的低层引用，不检查是否存在。 |
+| `objects.ability(id: string) -> ref` | 构造技能的低层引用，不检查是否存在。 |
 | `objects.ability_ids() -> string[]` | 列出当前技能 ID。 |
-| `objects.item(id) -> ref` | 构造物品的低层引用，不检查是否存在。 |
+| `objects.item(id: string) -> ref` | 构造物品的低层引用，不检查是否存在。 |
 | `objects.item_ids() -> string[]` | 列出当前物品 ID。 |
-| `ref:derive(id) -> ref` | 派生同家族类型并返回低层引用。 |
-| `ref:get(field[, level, column]) -> value` | 按字段 ID 读取原始值，等级和列默认 0。 |
-| `ref:set(field, value[, kind, level, column]) -> ref` | 写入原始值。kind 取 int、real、unreal 或 string。 |
+| `ref:derive(id: string) -> ref` | 派生同家族类型并返回低层引用。 |
+| `ref:get(field: string, level?: integer, column?: integer) -> any` | 按字段 ID 读取原始值，等级和列默认 0。 |
+| `ref:set(field: string, value: string\|number, kind?: Wire, level?: integer, column?: integer) -> ref` | 写入原始值。kind 取 int、real、unreal 或 string。 |
 
 ### 固定字段别名
 
@@ -383,5 +383,52 @@ local spellAliases={cast_range="aran",cooldown="acdn",mana_cost="amcs",level_cou
 local itemAliases={abilities="iabi", gold_cost="igol", lumber_cost="ilum", model="ifil",
                    stock={max="isto",start="isst",regen="istr"}}
 ```
+
+### 签名中的类型
+
+参数名后的 `?` 表示可省略，类型后的 `?` 表示可能为 nil。`self` 表示同一家族的对象。下列记录只列出固定字段和索引。
+
+| 类型 | 定义 |
+| --- | --- |
+| `VitalPolicy` | `'current'\|'ratio'\|'delta'` |
+| `AttributePolicy` | `'ratio'\|'delta'` |
+| `ResourcePolicy` | `'ratio'\|'absolute'\|'deficit'\|'keep'` |
+| `ObjectCallback` | `fun(data: data): any` |
+| `PublicationCallback` | `fun(status: 'applied'\|'rejected'\|'fault', value: any)` |
+| `InitializeGrant` | `fun(def: definition)` |
+| `EditDefinition` | `fun(def: definition)` |
+| `InventoryIterator` | `fun(inv: inventory, index: integer): integer?, item?` |
+| `Wire` | `'int'\|'real'\|'unreal'\|'string'` |
+
+| 类型 | 继承自 | 补充字段和索引 |
+| --- | --- | --- |
+| `AbilityDefinition` | object | `levels: AbilityLevel[]`, `level_count: integer?` |
+| `AbilityLevel` | — | `cast_range: number?`, `cooldown: number?`, `mana_cost: integer?`, `capacity: integer?`, `can_use: boolean?`, `can_pick_up: boolean?`, `can_drop: boolean?`, `drop_on_death: boolean?`, `[string]: any` |
+| `AttackFields` | — | `base_damage: integer?`, `dice: integer?`, `sides: integer?`, `cooldown: number?` |
+| `AttributeFields` | — | `base: integer?`, `growth: number?` |
+| `ChangeOptions` | — | `abilities?: 'update'\|'keep'`, `life?: ResourcePolicy`, `mana?: ResourcePolicy` |
+| `Color` | — | `r: integer`, `g: integer`, `b: integer` |
+| `ItemDefinition` | object | `model: string?`, `abilities: list`, `gold_cost: integer?`, `lumber_cost: integer?`, `stock: StockFields` |
+| `LifeFields` | — | `max: integer?` |
+| `Position` | — | `x: number`, `y: number`, `z: number` |
+| `Rotation` | — | `yaw: number`, `pitch: number`, `roll: number` |
+| `SelectionSnapshot` | — | `focus: unit\|item\|nil`, `units: unit[]`, `subgroups: unit[][]`, `active: integer?` |
+| `Sequence` | — | `index: integer`, `name: string`, `duration: number` |
+| `StockFields` | — | `max: integer?`, `start: integer?`, `regen: integer?` |
+| `UnitDefinition` | object | `life: LifeFields`, `strength: AttributeFields`, `agility: AttributeFields`, `intelligence: AttributeFields`, `attacks: AttackFields[]`, `model: string?`, `abilities: list`, `hero_abilities: list`, `sells: list` |
+| `ability` | agent | — |
+| `agent` | handle | — |
+| `code` | — | — |
+| `definition` | — | `id: string`, `levels: AbilityLevel[]`, `[string]: any` |
+| `descriptor` | — | `id: string`, `field: string?`, `type: string?`, `levelled: boolean`, `column: integer`, `wire: Wire?`, `slk: string?`, `target: string?`, `references: boolean?`, `[string]: any` |
+| `effect` | agent | — |
+| `inventory` | — | `[integer]: item?` |
+| `item` | widget | — |
+| `list` | — | `[integer]: object` |
+| `object` | — | `id: string`, `[string]: any` |
+| `player` | agent | — |
+| `ref` | — | `id: string`, `kind: integer` |
+| `unit` | widget | — |
+| `widget` | agent | — |
 
 固定名称取自 `src/lua/` 的运行时注册及内嵌 Lua，说明文字取自 `docs/api/lua-runtime.json`。校验见 `tools/gen-api-reference.py --check`。
