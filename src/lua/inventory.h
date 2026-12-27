@@ -1,6 +1,7 @@
 #pragma once
 #include "engine/classic/inventory.h"
 #include "lua/jass.h"
+#include "lua/object_data.h"
 
 namespace equipment {
   constexpr char meta[] = "shw3.grant";
@@ -78,6 +79,7 @@ namespace equipment {
     if (key == "item") return 1;
     if (key == "index") lua_pushinteger(L, g.index + 1);
     else if (key == "type_id") lua_pushlstring(L, objects::rawcode::fromEngine(g.id).data(), objects::rawcode::width);
+    else if (key == "definition") return objects::grantDefinition(L, g.index, g.id);
     else if (key == "ability") {
       auto a = classic::Grants::attached(classic::BorrowAgent(jass::HandleAt(L, -1).value), g.index, g.id);
       if (a) return jass::PushAgent(L, a, "ability");

@@ -12,7 +12,12 @@ namespace classic {
     objects::Overrides live;
     objects::Overrides pending;
 
+    Entry* acquire(const objects::Overlay&, const objects::Source&, const objects::Database&,
+                   const std::string& map, bool prepareReader);
+
   public:
+    size_t construct(const objects::Overlay&, const objects::Source&, const objects::Database&,
+                     const std::string& map, const std::function<size_t(size_t)>& factory);
     const auto& bindings() const { return live; }
     auto& incoming() { return pending; }
     bool owns(size_t ability) const;

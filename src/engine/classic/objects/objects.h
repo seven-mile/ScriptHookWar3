@@ -24,11 +24,17 @@ namespace classic {
   void flushObjects();
   void releaseVariants();
   bool restoreVariants();
-  bool definitionAvailable(size_t ability);
+  struct DefinitionTarget {
+    size_t agent;
+    uint32_t id;
+    std::optional<unsigned> grant{};
+  };
+  bool definitionAvailable(DefinitionTarget);
+  size_t constructGrant(size_t item, uint32_t id, const std::function<size_t(size_t)>& factory);
   // Read against the published source. Private writes never join a public draft.
-  bool readDefinition(size_t ability, const std::function<void(const objects::Source&,
+  bool readDefinition(DefinitionTarget, const std::function<void(const objects::Source&,
                       objects::Database&, const objects::Fields&)>& read);
-  bool writeDefinition(size_t ability, objects::Fields fields);
+  bool writeDefinition(DefinitionTarget, objects::Fields fields);
   bool restoreObjects(std::string_view bytes);
   // Game thread, outside Lua callbacks. Reevaluate against this World's baseline.
   Publication publish(const packages::Plan& plan, const objects::Database& runtime = {});

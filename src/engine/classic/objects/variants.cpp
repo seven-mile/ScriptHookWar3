@@ -5,18 +5,49 @@
 
 namespace classic {
   namespace {
-    bool materialize(VariantRecord& record, const objects::Overlay& overlay, const objects::Source& source,
+    bool materialize(VariantRecord* record, const objects::Overlay& overlay, const objects::Source& source,
                      objects::Database& edits, const std::string& map) {
       auto [pos, added] = edits.try_emplace(overlay.key);
       auto& fields = pos->second.fields;
       auto original = fields;
       for (auto& [field, value] : overlay.fields) fields[field] = value;
       auto id = objects::rawcode::toEngine(overlay.key.id);
-      bool ok = buildVariant(record, id, source, edits, map);
+      bool ok = prepareVariant(record, id, source, edits, map);
       if (added) edits.erase(pos);
       else fields = std::move(original);
       return ok;
     }
+  }
+
+  Variants::Entry* Variants::acquire(const objects::Overlay& overlay, const objects::Source& source,
+                                     const objects::Database& db, const std::string& map, bool prepareReader) {
+    auto [it, added] = pool.try_emplace(overlay);
+    auto& entry = it->second;
+    if (added || prepareReader) {
+      auto edits = db;
+      if (!materialize(added ? &entry.record : nullptr, overlay, source, edits, map)) {
+        if (added) {
+          entry.record.release();
+          pool.erase(it);
+        }
+        return nullptr;
+      }
+    }
+    ++entry.users;
+    return &entry;
+  }
+
+  size_t Variants::construct(const objects::Overlay& overlay, const objects::Source& source,
+                             const objects::Database& db, const std::string& map,
+                             const std::function<size_t(size_t)>& factory) {
+    if (!ensurePublicAbility(objects::rawcode::toEngine(overlay.key.id))) return 0;
+    auto entry = acquire(overlay, source, db, map, true);
+    if (!entry) return 0;
+    struct Pin {
+      Entry& entry;
+      ~Pin() { --entry.users; }
+    } pin{*entry};
+    return withVariantSource([&] { return factory(entry->record.row); });
   }
 
   bool Variants::owns(size_t a) const {
@@ -40,18 +71,9 @@ namespace classic {
       if (prev == live.end()) return true;
       bindDefinition(a, pool.at(prev->second.overlay).record.shared);
     } else {
-      auto [it, added] = pool.try_emplace(overlay);
-      auto& entry = it->second;
-      if (added) {
-        auto edits = db;
-        if (!materialize(entry.record, overlay, source, edits, map)) {
-          entry.record.release();
-          pool.erase(it);
-          return false;
-        }
-      }
-      bindDefinition(a, entry.record.row);
-      ++entry.users;
+      auto entry = acquire(overlay, source, db, map, false);
+      if (!entry) return false;
+      bindDefinition(a, entry->record.row);
     }
     if (prev != live.end()) {
       --pool.at(prev->second.overlay).users;
@@ -68,7 +90,7 @@ namespace classic {
       if (!entry.users || !overlay.affected(source, old, next)) continue;
       if (!edits) edits.emplace(next.edits);
       auto previous = entry.record.row;
-      if (!materialize(entry.record, overlay, source, *edits, map)) {
+      if (!materialize(&entry.record, overlay, source, *edits, map)) {
         // A pool contract failure after release is terminal for publication.
         // Do not leave known borrowers pointing at the old allocation.
         for (auto& [tag, saved] : live) {

@@ -7,6 +7,7 @@
 #include <array>
 #include <memory>
 #include <utility>
+#include <vector>
 
 namespace classic {
   namespace {
@@ -119,7 +120,7 @@ namespace classic {
     };
     Binding binding;
 
-    // Keep one Reader per World. Its last input must outlive the binding.
+    // Each active factory borrows a distinct Reader. Keep its last File alive until rebind.
     struct Input {
       std::string bytes;
       Local file;
@@ -128,7 +129,22 @@ namespace classic {
       std::unique_ptr<Input> input;
       Local metadata, reader;
     };
-    Scratch* scratch = nullptr;
+    std::vector<Scratch*> scratchPool;
+    size_t depth{};
+    struct RouteScope {
+      const Routes& routes;
+      Roots saved;
+      RouteScope(const Routes& r, const Roots& next) : routes(r), saved(r.read()) { routes.set(next); }
+      ~RouteScope() { routes.set(saved); }
+    };
+    const RouteScope* outer{};
+    struct Lease {
+      explicit Lease(const RouteScope& scope) {
+        if (depth == 0) outer = &scope;
+        ++depth;
+      }
+      ~Lease() { if (!--depth) outer = nullptr; }
+    };
   } // namespace
 
   bool activateSource(const objects::Source& source, const objects::Database& edits,
@@ -155,7 +171,7 @@ namespace classic {
     return true;
   }
 
-  bool buildVariant(VariantRecord& record, int key, const objects::Source& source,
+  bool prepareVariant(VariantRecord* record, int key, const objects::Source& source,
                     const objects::Database& edits, const std::string& map) {
     constexpr auto k = objects::Kind::Ability;
     const auto& layout = *g_build->view;
@@ -172,11 +188,13 @@ namespace classic {
     input->file.init(layout.fileCtor);
     memcpy(input->file.bytes, &vtable, sizeof vtable);
     if (!buildFile(source, edits, k, map, input->bytes, input->file.bytes)) return false;
-    if (!scratch) {
-      scratch = new Scratch{};
+    if (depth == scratchPool.size()) {
+      auto scratch = new Scratch{};
+      scratchPool.push_back(scratch);
       scratch->metadata.init(layout.metadataCtor[metadataKind(k)]);
       scratch->reader.init(layout.readerCtor[k]);
     }
+    auto scratch = scratchPool[depth];
     auto reader = scratch->reader.address();
     auto metadata = scratch->metadata.address();
     if (MemRead(reader) != MemRead(live.reader[k]) || MemRead(metadata) != MemRead(live.metadata[k]))
@@ -185,19 +203,41 @@ namespace classic {
     owner.metadata = metadata;
     native<void(__thiscall*)(size_t, int, size_t)>(layout.bind)(reader, 0, owner.file);
     scratch->input = std::move(input);
+    if (!record) return true;
     auto roots = live;
     roots.reader[k] = reader;
     roots.metadata[k] = metadata;
     roots.owner[k] = reinterpret_cast<size_t>(&owner);
-    routes.set(roots);
-    const bool ok = record.rebuild(key);
-    routes.set(live);
-    return ok;
+    RouteScope scope(routes, roots);
+    return record->rebuild(key);
+  }
+
+  size_t withPublicSource(const std::function<size_t()>& run) {
+    if (!outer) return run();
+    RouteScope scope(outer->routes, outer->saved);
+    return run();
+  }
+
+  size_t withVariantSource(const std::function<size_t()>& run) {
+    constexpr auto k = objects::Kind::Ability;
+    Routes routes;
+    if (!routes.locate(*g_build->view)) return 0;
+    auto roots = routes.read();
+    if (!roots.owner[k] || depth >= scratchPool.size()) return 0;
+    auto owner = *reinterpret_cast<const SourceViewLayout::Owner*>(roots.owner[k]);
+    auto scratch = scratchPool[depth];
+    roots.reader[k] = scratch->reader.address();
+    roots.metadata[k] = owner.metadata = scratch->metadata.address();
+    owner.file = scratch->input->file.address();
+    roots.owner[k] = reinterpret_cast<size_t>(&owner);
+    RouteScope scope(routes, roots);
+    Lease lease(scope);
+    return run();
   }
 
   void restoreSource() {
-    delete scratch;
-    scratch = nullptr;
+    for (auto scratch : scratchPool) delete scratch;
+    scratchPool.clear();
     if (!binding.current) return;
     binding.routes.set(binding.baseline);
     while (auto view = binding.current) {

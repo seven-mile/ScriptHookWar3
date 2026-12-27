@@ -195,6 +195,7 @@ struct GameBuild {
   struct VariantLayout {
     size_t build, insert;
     bool stackId, taggedEnd, nativeCopy;
+    size_t factory, definitionReturn;
     static constexpr size_t cached = sizeof(size_t) == 8 ? 0x78 : 0x54;
   } variant;
   struct AppearanceLayout {

@@ -1,21 +1,35 @@
 #include "pch.h"
 #include "engine/classic/ability.h"
 #include "lua/jass.h"
+#include "lua/inventory.h"
 #include "lua/object_data.h"
 #include <stdexcept>
 
 namespace objects {
   // The closure owns a checked handle, never a native pointer. Batch edits
   // share this root and its level views only for the duration of the callback.
-  static size_t instance(lua_State* L) {
-    jass::RequireWorld(L);
-    const auto& h = jass::CheckHandle(L, lua_upvalueindex(1));
-    return classic::BorrowAgent(h.value);
+  struct View {
+    uint32_t id;
+    std::optional<unsigned> grant;
+    Fields* batch{};
+  };
+
+  static classic::DefinitionTarget instance(lua_State* L, const View& view) {
+    // Grant reads invalidate the interned declaration on an observed slot
+    // change. A retained definition must not revive that old declaration.
+    if (view.grant) {
+      auto g = static_cast<equipment::Grant*>(lua_touserdata(L, lua_upvalueindex(3)));
+      if (!g->id) return {};
+    }
+    const auto& h = jass::HandleAt(L, lua_upvalueindex(1));
+    return {jass::Valid(h) ? classic::BorrowAgent(h.value) : 0, view.id, view.grant};
   }
 
   static int instanceCommand(lua_State* L) {
-    auto a = instance(L);
-    auto& batch = *static_cast<Fields**>(lua_touserdata(L, lua_upvalueindex(2)));
+    jass::RequireWorld(L);
+    auto& view = *static_cast<View*>(lua_touserdata(L, lua_upvalueindex(2)));
+    auto a = instance(L, view);
+    auto& batch = view.batch;
     try {
       std::string_view op = luaL_checkstring(L, 1);
       Fields fields;
@@ -37,8 +51,7 @@ namespace objects {
         int result = lua_pcall(L, 1, 0, 0);
         batch = nullptr;
         if (result != LUA_OK) throw std::runtime_error(lua_tostring(L, -1) ? lua_tostring(L, -1) : "definition edit failed");
-        const auto& h = jass::HandleAt(L, lua_upvalueindex(1));
-        a = jass::Valid(h) ? classic::BorrowAgent(h.value) : 0;
+        a = instance(L, view);
         bool changed = false;
         if (!classic::readDefinition(a, [&](const Source&, Database&, const Fields& live) {
               changed = before != live;
@@ -56,14 +69,24 @@ namespace objects {
     return lua_error(L);
   }
 
+  static int pushDefinition(lua_State* L, int owner, classic::DefinitionTarget target) {
+    if (!classic::definitionAvailable(target)) return 0;
+    lua_pushvalue(L, owner);
+    new (lua_newuserdatauv(L, sizeof(View), 0)) View{target.id, target.grant};
+    if (target.grant) lua_pushvalue(L, 1);
+    lua_pushcclosure(L, instanceCommand, target.grant ? 3 : 2);
+    return definitionView(L, target.id);
+  }
+
   int abilityDefinition(lua_State* L) {
     jass::RequireWorld(L);
-    const auto& h = jass::CheckHandle(L, 1);
-    auto a = classic::BorrowAgent(h.value);
-    if (!classic::definitionAvailable(a)) return 0;
-    lua_pushvalue(L, 1);
-    *static_cast<Fields**>(lua_newuserdatauv(L, sizeof(Fields*), 0)) = nullptr;
-    lua_pushcclosure(L, instanceCommand, 2);
-    return definitionView(L, classic::AbilityId(a));
+    auto a = classic::BorrowAgent(jass::CheckHandle(L, 1).value);
+    if (!a) return 0;
+    return pushDefinition(L, 1, {a, classic::AbilityId(a)});
+  }
+
+  int grantDefinition(lua_State* L, unsigned index, uint32_t id) {
+    auto item = classic::BorrowAgent(jass::CheckHandle(L, -1).value);
+    return pushDefinition(L, -1, {item, id, index});
   }
 } // namespace objects

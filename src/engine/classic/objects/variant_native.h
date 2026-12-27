@@ -1,9 +1,11 @@
 #pragma once
 #include "objects/source.h"
+#include <functional>
 
 struct GameBuild;
 namespace classic {
   bool attachVariants(size_t base, const GameBuild& build);
+  bool ensurePublicAbility(uint32_t id);
   bool nativeOverride(size_t ability);
   size_t cachedDefinition(size_t ability);
   void bindDefinition(size_t ability, size_t record);
@@ -19,6 +21,8 @@ namespace classic {
     bool rebuild(int key);
   };
 
-  bool buildVariant(VariantRecord&, int key, const objects::Source&, const objects::Database&,
+  size_t withPublicSource(const std::function<size_t()>& run);
+  size_t withVariantSource(const std::function<size_t()>& run);
+  bool prepareVariant(VariantRecord*, int key, const objects::Source&, const objects::Database&,
                     const std::string& map);
 }

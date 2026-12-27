@@ -2,6 +2,7 @@
 #include "engine/classic/appearance.h"
 #include "engine/classic/adapter.h"
 #include "engine/classic/ability.h"
+#include "engine/classic/inventory.h"
 #include "engine/classic/objects/variants.h"
 #include "engine/classic/build.h"
 #include "engine/classic/memory.h"
@@ -31,6 +32,7 @@ namespace {
     objects::ReferenceIndex references;
     classic::Variants variants;
     objects::ItemTints tints, pendingTints;
+    objects::GrantOverrides grants, pendingGrants;
     classic::Receipt receipt;
     bool switching = false;
     bool fault = false;
@@ -373,7 +375,20 @@ namespace classic {
         return Publication::Fault;
       }
     }
+    const bool itemChanges = std::ranges::any_of(next.changes.modified, [](const auto& key) {
+      return key.kind == objects::Kind::Item;
+    });
     world.references.accept(world.data, std::move(next));
+    if (!itemChanges) return Publication::Applied;
+    // A reordered item declaration must not resurrect an old affix if the
+    // same rawcode later returns to this slot. Keep live abilities untouched.
+    std::erase_if(world.grants, [](const auto& entry) {
+      auto item = resolveIdentity(entry.first.item);
+      if (!item) return true;
+      auto list = Grants::declarations(item);
+      auto i = entry.first.index;
+      return i >= list.count || list.ids[i] != objects::rawcode::toEngine(entry.second.key.id);
+    });
     return Publication::Applied;
   }
 
@@ -404,30 +419,44 @@ namespace classic {
   }
 
   std::string itemAbilities(uint32_t id) {
-    if (!world.ready() || world.fault || world.switching) return {};
+    if (!world.ready() || world.fault) return {};
     auto field = world.source.get(world.data, {objects::Kind::Item, objects::rawcode::fromEngine(id).data()}, {"iabi"});
     if (!field || field->type != objects::Value::String) return {};
     return std::get<std::string>(field->data);
   }
 
-  bool definitionAvailable(size_t a) {
-    return a && g_build->view && g_build->definitions && g_build->publication && g_build->variant.build &&
-           AttachedUnit(a) && abilityKind(AbilityId(a)) != AbilityKind::Unsupported &&
-           world.variants.owns(a);
+  bool definitionAvailable(DefinitionTarget target) {
+    if (!target.agent || !g_build->view || !g_build->definitions || !g_build->publication ||
+        !g_build->variant.build || abilityKind(target.id) == AbilityKind::Unsupported) return false;
+    if (target.grant) {
+      auto list = Grants::declarations(target.agent);
+      return *target.grant < list.count && list.ids[*target.grant] == target.id;
+    }
+    return AbilityId(target.agent) == target.id && AttachedUnit(target.agent) && world.variants.owns(target.agent);
   }
 
-  bool readDefinition(size_t a, const std::function<void(const objects::Source&,
+  bool readDefinition(DefinitionTarget target, const std::function<void(const objects::Source&,
                       objects::Database&, const objects::Fields&)>& read) {
-    if (!definitionAvailable(a)) return false;
-    const auto& live = world.variants.bindings();
-    auto it = live.find(AgentIdentity(a));
+    if (!definitionAvailable(target)) return false;
+    auto tag = AgentIdentity(target.agent);
+    const objects::Overlay* overlay = nullptr;
+    if (target.grant) {
+      auto it = world.grants.find({tag, *target.grant});
+      if (it != world.grants.end() && objects::rawcode::toEngine(it->second.key.id) == target.id)
+        overlay = &it->second;
+    } else {
+      const auto& live = world.variants.bindings();
+      if (auto it = live.find(tag); it != live.end()) overlay = &it->second.overlay;
+    }
     static const objects::Fields empty;
-    read(world.source, world.data, it == live.end() ? empty : it->second.overlay.fields);
+    read(world.source, world.data, overlay ? overlay->fields : empty);
     return true;
   }
 
-  static std::string snapshot(const objects::Database& db, const objects::Overrides& overrides) {
-    return objects::snapshot::pack(objects::snapshot::encode(world.packages, world.initial, db, overrides, world.tints));
+  static std::string snapshot(const objects::Database& db, const objects::Overrides& overrides,
+                              const objects::GrantOverrides& grants) {
+    return objects::snapshot::pack(objects::snapshot::encode(world.packages, world.initial, db, overrides,
+                                                             world.tints, grants));
   }
 
   const objects::ItemTints& itemTints() { return world.tints; }
@@ -438,37 +467,80 @@ namespace classic {
     auto next = world.tints;
     next[tag] = tint;
     auto bytes = objects::snapshot::pack(objects::snapshot::encode(
-        world.packages, world.initial, world.data, world.variants.bindings(), next));
+        world.packages, world.initial, world.data, world.variants.bindings(), next, world.grants));
     if (bytes.empty() || !mods::ReserveObjects(bytes.size())) return false;
     world.tints.swap(next);
     mods::SaveObjects(bytes);
     return true;
   }
 
-  bool writeDefinition(size_t a, objects::Fields fields) {
-    if (!definitionAvailable(a)) return false;
+  bool writeDefinition(DefinitionTarget target, objects::Fields fields) {
+    if (!definitionAvailable(target)) return false;
     ObjectScope scope;
-    objects::Key key{objects::Kind::Ability, objects::rawcode::fromEngine(AbilityId(a)).data()};
-    objects::SavedOverlay saved{AgentIdentity(AbilityOwner(a)), {key, std::move(fields)}};
-    auto overrides = world.variants.bindings();
+    objects::Key key{objects::Kind::Ability, objects::rawcode::fromEngine(target.id).data()};
+    objects::Overlay overlay{key, std::move(fields)};
+    if (!overlay.fields.empty() && !objects::validAbilityOverlay(overlay, world.source, world.data)) return false;
+    auto a = target.agent;
     auto tag = AgentIdentity(a);
-    if (saved.overlay.fields.empty()) overrides.erase(tag);
-    else {
-      if (!objects::validAbilityOverlay(saved.overlay, world.source, world.data)) return false;
-      overrides[tag] = saved;
+    if (target.grant) {
+      auto next = world.grants;
+      objects::GrantSlot slot{tag, *target.grant};
+      if (overlay.fields.empty()) next.erase(slot);
+      else next[slot] = std::move(overlay);
+      auto bytes = snapshot(world.data, world.variants.bindings(), next);
+      if (bytes.empty() || !mods::ReserveObjects(bytes.size())) return false;
+      world.grants.swap(next);
+      mods::SaveObjects(bytes);
+      return true;
     }
-    auto bytes = snapshot(world.data, overrides);
+    objects::SavedOverlay saved{AgentIdentity(AbilityOwner(a)), std::move(overlay)};
+    auto overrides = world.variants.bindings();
+    if (saved.overlay.fields.empty()) overrides.erase(tag);
+    else overrides[tag] = saved;
+    auto bytes = snapshot(world.data, overrides, world.grants);
     if (bytes.empty() || !mods::ReserveObjects(bytes.size())) return false;
     if (!world.variants.assign(a, std::move(saved), world.source, world.data, world.map[key.kind])) return false;
     mods::SaveObjects(bytes);
     return true;
   }
 
+  size_t constructGrant(size_t item, uint32_t id, const std::function<size_t(size_t)>& factory) {
+    if (world.grants.empty() || world.switching || world.fault) return 0;
+    auto tag = AgentIdentity(item);
+    auto first = world.grants.lower_bound({tag, 0});
+    if (first == world.grants.end() || first->first.item != tag) return 0;
+    auto index = Grants::next(item, id);
+    if (!index) return 0;
+    auto it = world.grants.find({tag, *index});
+    if (it == world.grants.end() || objects::rawcode::toEngine(it->second.key.id) != id) return 0;
+    // A nested callback can change the rule for a later equip. Capture this one now.
+    auto overlay = it->second;
+    return world.variants.construct(overlay, world.source, world.data, world.map[objects::Kind::Ability],
+                                    [&](size_t row) {
+      auto a = factory(row);
+      if (a && !writeDefinition({a, id}, overlay.fields)) {
+        if (cachedDefinition(a) == row) bindDefinition(a, 0);
+        log("could not retain granted ability definition");
+      }
+      return a;
+    });
+  }
+
   // An agent may have disappeared between the last edit and the game save.
   // Only reconnect a surviving identity on its original owner and ability chain.
   bool restoreVariants() {
     auto& pending = world.variants.incoming();
-    if (pending.empty() && world.pendingTints.empty()) return true;
+    if (pending.empty() && world.pendingTints.empty() && world.pendingGrants.empty()) return true;
+    for (auto& [slot, overlay] : world.pendingGrants) {
+      auto item = resolveIdentity(slot.item);
+      if (!item) continue;
+      if (AgentClassId(item) != 'item' || slot.index >= g_build->inventory.capacity ||
+          !objects::validAbilityOverlay(overlay, world.source, world.data)) return false;
+      auto list = Grants::declarations(item);
+      if (slot.index < list.count && list.ids[slot.index] == objects::rawcode::toEngine(overlay.key.id))
+        world.grants.emplace(slot, std::move(overlay));
+    }
+    world.pendingGrants.clear();
     for (auto& [tag, tint] : world.pendingTints) {
       auto item = resolveIdentity(tag);
       if (item && (AgentClassId(item) != 'item' || itemType(item) != tint.type)) return false;
@@ -481,7 +553,7 @@ namespace classic {
       bool found = false;
       VisitAbilities(unit, [&](size_t member) { found = member == a; return !found; });
       if (!found || AbilityId(a) != objects::rawcode::toEngine(saved.overlay.key.id) ||
-          !definitionAvailable(a) ||
+          !definitionAvailable({a, AbilityId(a)}) ||
           !objects::validAbilityOverlay(saved.overlay, world.source, world.data)) return false;
     }
     ObjectScope scope;
@@ -502,6 +574,7 @@ namespace classic {
   }
 
   void releaseVariants() {
+    std::erase_if(world.grants, [](const auto& entry) { return !resolveIdentity(entry.first.item); });
     std::erase_if(world.tints, [](const auto& entry) { return !resolveIdentity(entry.first); });
     if (!world.variants.sweep()) world.fault = true;
   }
@@ -529,7 +602,8 @@ namespace classic {
     ObjectScope scope;
     auto raw = objects::snapshot::unpack(bytes);
     if (!raw) return false;
-    auto rows = objects::snapshot::decode(world.packages, *raw, &world.variants.incoming(), &world.pendingTints);
+    auto rows = objects::snapshot::decode(world.packages, *raw, &world.variants.incoming(),
+                                          &world.pendingTints, &world.pendingGrants);
     if (!rows || commit(world.data, *rows) != Publication::Applied) return false;
     log(std::format("object restore {} bytes, {} encoded", raw->size(), bytes.size()));
     return true;
@@ -538,7 +612,7 @@ namespace classic {
   static Publication applyDraft() {
     // Reserve inert slots before touching the native records. A rejection
     // must leave the last published snapshot intact, including on first use.
-    auto bytes = snapshot(world.draft, world.variants.bindings());
+    auto bytes = snapshot(world.draft, world.variants.bindings(), world.grants);
     if (bytes.empty() || !mods::ReserveObjects(bytes.size())) return Publication::Rejected;
     auto result = commit(std::move(world.draft), {});
     if (result == Publication::Applied) mods::SaveObjects(bytes);

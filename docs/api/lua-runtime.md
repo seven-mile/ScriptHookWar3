@@ -332,6 +332,7 @@ main.lua 返回的 factory 函数在 Session 建立时收到的唯一参数，�
 | `index` | `grant.index -> integer` | 从 1 开始的授予序号，与背包槽号无关。 | `equipment::ReadGrant` |
 | `type_id` | `grant.type_id -> string` | 声明的技能类型 ID。 | `equipment::ReadGrant` |
 | `ability` | `grant.ability -> ability \| nil` | 当前挂载的能力。地面物品、空洞或不匹配时为 nil。 | `equipment::ReadGrant` |
+| `definition` | `grant.definition -> definition \| nil` | 此物品该授予项的私有技能定义，地面上也可编辑。写入同步保存，下次授予时复制覆盖到新技能。不会修改已挂载实例或结算已有加成。定义不可用时返回 nil。 | `equipment::ReadGrant` |
 
 ## 物编 API
 

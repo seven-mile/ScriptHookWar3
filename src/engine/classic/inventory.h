@@ -1,5 +1,6 @@
 #pragma once
 #include "engine/classic/ability.h"
+#include "engine/classic/appearance.h"
 #include "engine/classic/builds.inc"
 #include <array>
 
@@ -51,9 +52,12 @@ namespace classic {
     }
 
     static Grants read(size_t handle) {
+      return declarations(BorrowAgent(handle));
+    }
+
+    static Grants declarations(size_t item) {
       Grants result;
       const auto& l = g_build->inventory;
-      auto item = BorrowAgent(handle);
       auto base = item ? slots(item) : 0;
       if (!base || l.capacity > result.ids.size()) return {};
       // Newer clients keep a per-item list, including runtime additions.
@@ -65,7 +69,7 @@ namespace classic {
         result.count = n;
         return result;
       }
-      auto text = itemAbilities(CallFn<unsigned>("GetItemTypeId", handle));
+      auto text = itemAbilities(itemType(item));
       std::string_view list(text);
       while (!list.empty() && result.count < l.capacity) {
         auto token = list.substr(0, list.find(','));
@@ -81,6 +85,23 @@ namespace classic {
       uint64_t tag;
       std::memcpy(&tag, reinterpret_cast<const void*>(base + index * g_build->inventory.stride), sizeof tag);
       return tag;
+    }
+
+    // Classic appends successful grants in order. Newer clients store
+    // an ID per declaration and may leave holes for a different ID.
+    static std::optional<unsigned> next(size_t item, uint32_t id) {
+      const auto& l = g_build->inventory;
+      auto base = slots(item);
+      if (!base) return {};
+      auto list = declarations(item);
+      for (unsigned i = 0; i < list.count; ++i) {
+        if (l.declaredId && list.ids[i] != id) continue;
+        auto tag = link(base, i);
+        if (tag != UINT64_MAX && resolveIdentity(tag)) continue;
+        if (list.ids[i] == id) return i;
+        if (!l.declaredId) break;
+      }
+      return {};
     }
 
     static size_t attached(size_t item, unsigned index, uint32_t id) {
