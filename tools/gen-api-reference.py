@@ -98,6 +98,8 @@ def extract(source_text: str) -> dict[str, list[tuple[str, str]]]:
             stack.append(Frame(kind="table"))
         elif m := RE_NEWMETATABLE.match(stmt):
             stack.append(Frame(kind="meta", label=m.group(1)))
+        elif stmt == "script::PushVM(L)":
+            pending_push = "script::PushVM"
         elif m := RE_PUSHFUNC.match(stmt):
             pending_push = m.group(1)
         elif m := RE_PUSHCLOSURE.match(stmt):

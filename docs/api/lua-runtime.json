@@ -24,7 +24,7 @@
       }
     },
     "jass": {
-      "title": "jass — 原始 JASS native 调用",
+      "title": "jass — native 调用与地图脚本",
       "summary": "按签名动态转发任意 JASS native，可用 native 取决于客户端版本。只读 `h.kind` 提供类型标签，widget 可识别具体类型。同一 Agent 可跨接口用作表键。详见[JASS 与实例 API](../modding/native.md)。",
       "entries": {
         "call": {
@@ -34,6 +34,10 @@
         "signature": {
           "signature": "jass.signature(name: string) -> string?",
           "summary": "查询某个 native 在当前客户端的签名字符串，不存在时返回 nil。"
+        },
+        "vm": {
+          "signature": "jass.vm -> ScriptVM",
+          "summary": "当前 Session 的只读 JASS 目录。globals 与 functions 支持名称和 pairs 查询。全局变量 value 读取当前值，函数提供粗类型签名。详见[地图脚本](../modding/native.md#只读地图脚本)。"
         },
         "code": {
           "signature": "jass.code(action: string|function) -> code",
@@ -916,6 +920,9 @@
       "ItemDefinition": "object"
     },
     "aliases": {
+      "ScriptType": "'integer'|'real'|'string'|'boolean'|'handle'|'code'|'unknown'",
+      "ScriptReturn": "'nothing'|ScriptType",
+      "ScriptScalar": "integer|number|boolean|string",
       "VitalPolicy": "'current'|'ratio'|'delta'",
       "AttributePolicy": "'ratio'|'delta'",
       "ResourcePolicy": "'ratio'|'absolute'|'deficit'|'keep'",
@@ -927,6 +934,24 @@
       "Wire": "'int'|'real'|'unreal'|'string'"
     },
     "fields": {
+      "ScriptVM": {
+        "globals": "table<string, ScriptGlobal>",
+        "functions": "table<string, ScriptFunction>"
+      },
+      "ScriptFunction": {
+        "name": "string",
+        "returns": "ScriptReturn?",
+        "parameters": "ScriptType[]?"
+      },
+      "ScriptGlobal": {
+        "name": "string",
+        "type": "ScriptType",
+        "is_array": "boolean",
+        "value": "ScriptScalar|ScriptArray|nil"
+      },
+      "ScriptArray": {
+        "[integer]": "ScriptScalar?"
+      },
       "SelectionSnapshot": {
         "focus": "unit|item|nil",
         "units": "unit[]",

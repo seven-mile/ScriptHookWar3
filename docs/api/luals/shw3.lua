@@ -4,6 +4,9 @@
 ---@type table<string, integer>
 state = {}
 
+---@alias shw3.ScriptType 'integer'|'real'|'string'|'boolean'|'handle'|'code'|'unknown'
+---@alias shw3.ScriptReturn 'nothing'|shw3.ScriptType
+---@alias shw3.ScriptScalar integer|number|boolean|string
 ---@alias shw3.VitalPolicy 'current'|'ratio'|'delta'
 ---@alias shw3.AttributePolicy 'ratio'|'delta'
 ---@alias shw3.ResourcePolicy 'ratio'|'absolute'|'deficit'|'keep'
@@ -98,6 +101,28 @@ local Position = {}
 ---@field pitch number
 ---@field roll number
 local Rotation = {}
+
+---@class shw3.ScriptArray
+---@field [integer] shw3.ScriptScalar?
+local ScriptArray = {}
+
+---@class shw3.ScriptFunction
+---@field name string
+---@field returns shw3.ScriptReturn?
+---@field parameters shw3.ScriptType[]?
+local ScriptFunction = {}
+
+---@class shw3.ScriptGlobal
+---@field name string
+---@field type shw3.ScriptType
+---@field is_array boolean
+---@field value shw3.ScriptScalar|shw3.ScriptArray|nil
+local ScriptGlobal = {}
+
+---@class shw3.ScriptVM
+---@field globals table<string, shw3.ScriptGlobal>
+---@field functions table<string, shw3.ScriptFunction>
+local ScriptVM = {}
 
 ---@class shw3.SelectionSnapshot
 ---@field focus shw3.unit|shw3.item|nil
@@ -554,6 +579,7 @@ local items = {}
 
 ---按签名动态转发任意 JASS native，可用 native 取决于客户端版本。只读 `h.kind` 提供类型标签，widget 可识别具体类型。同一 Agent 可跨接口用作表键。详见[JASS 与实例 API](../modding/native.md)。
 ---@class shw3.jass
+---@field vm shw3.ScriptVM # 当前 Session 的只读 JASS 目录。globals 与 functions 支持名称和 pairs 查询。全局变量 value 读取当前值，函数提供粗类型签名。详见[地图脚本](../modding/native.md#只读地图脚本)。
 jass = {}
 
 ---按 native 当前签名检查参数并转发调用，返回值类型随签名而定。
