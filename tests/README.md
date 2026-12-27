@@ -192,6 +192,25 @@ visibility complete
 
 同时观察命令面板的按钮消失、变灰和恢复。最后脚本只隐藏第二个 AIt6，检查第一个实例不受影响、两把攻击之爪合计仍加 12 点攻击。
 
+## 本地界面
+
+CI 中的 [UI 离线测试](unit/ui.cpp) 使用两个 Lua VM 和共享的 Dear ImGui 上下文，验证同名窗口、重复行、按钮、复选框、输入归属和错误恢复，不创建设备。
+
+[真实设备测试](unit/ui_device.cpp) 单独在有图形驱动的 Windows 桌面运行。使用对应架构的 Developer PowerShell 设置 $deps 为上文的 TripletDir，在仓库根目录执行。窗口隐藏，不改变桌面显示模式。
+
+```powershell
+cl.exe /nologo /std:c++20 /EHsc /utf-8 /MT /UNDEBUG "/I$deps/include" /Isrc tests/unit/ui_device.cpp src/ui/d3d9.cpp src/ui/host.cpp /link "/LIBPATH:$deps/lib" imgui.lib d3d9.lib user32.lib
+./ui_device.exe
+
+# 仅 x86，另测 D3D8。两个版本的 SDK 头不能放进同一编译单元。
+cl.exe /nologo /std:c++20 /EHsc /utf-8 /MT /UNDEBUG /DTEST_D3D8 "/I$deps/include" /Isrc tests/unit/ui_device.cpp src/ui/d3d8.cpp src/ui/host.cpp /Fe:ui_device8.exe /link "/LIBPATH:$deps/lib" imgui.lib user32.lib
+./ui_device8.exe
+```
+
+x86 验证 D3D8 和 D3D9，x64 验证 D3D9。对同一设备执行三次 Reset，切换后备缓冲宽度，检查前景光标、裁剪内外像素、非默认视口、世界和观察及投影变换、引用释放。两个后端的用例还在 UI 分发中请求结束，验证延迟清理。
+
+游戏中用 [ui](clients/ui) 和 [ui-peer](clients/ui-peer) 两个测试包，普通单机窗口模式。1.20e 至 1.27a 从另一张地图开始，确保 Maps 目录有 (2)BootyBay.w3m。后续客户端从 Plunder Isle 开始，确保有 (2)EchoIsles.w3x 或 (2)BootyBay.w3m。两个包自动切图，每轮应看到一次预期异常、on_ui disabled for ui-error、peer still updating 和 ui complete。第二次 ui complete 后退出。需要验证手动交互时，换用[双包示例](../docs/modding/ui.md)，测试鼠标跨面板拖动、取消和重新获得焦点。不要在日常包目录中保留会反复换图的测试包。
+
 ## Selection Appearance Inspector
 
 加载 [appearance](../examples/appearance)，选择步兵并输入 `-gold`，再用 `-look` 检查 1.5 倍、基础颜色 #FFC440 和 alpha 220。对地面物品重复，同类的另一件物品应保持原样。

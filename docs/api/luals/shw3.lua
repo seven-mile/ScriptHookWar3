@@ -200,6 +200,13 @@ local UpgradeEffect = {}
 ---@field art string?
 local UpgradeLevel = {}
 
+---@class shw3.WindowRect
+---@field x number
+---@field y number
+---@field width number
+---@field height number
+local WindowRect = {}
+
 ---技能定义。支持载图和对局编辑。levels 从 1 开始。
 ---@class shw3.abilities
 ---@field [string] shw3.AbilityDefinition?
@@ -788,6 +795,36 @@ function selection.snapshot() end
 ---此刻全部选中单位的数组，空选返回空表；元素顺序不能用来判断焦点。
 ---@return shw3.unit[]
 function selection.units() end
+
+---只在 Session 的 on_ui 回调中使用。窗口、控件作用域与单机输入示例见[即时界面](../modding/ui.md)。
+---@class shw3.ui
+ui = {}
+
+---显示当前包的窗口。展开时立即执行 draw，不可嵌套窗口。
+---@param title string
+---@param draw fun()
+---@param initial? shw3.WindowRect
+function ui.window(title, draw, initial) end
+
+---在窗口内为同名控件划分 ID 作用域，立即执行 draw。整数 ID 按十进制字符串处理。
+---@param key string|integer
+---@param draw fun()
+function ui.id(key, draw) end
+
+---在窗口中显示纯文本，不解释格式码。
+---@param text string
+function ui.text(text) end
+
+---按钮在本次界面更新中被点击时返回 true。
+---@param label string
+---@return boolean
+function ui.button(label) end
+
+---依次返回值是否改变、操作后的布尔值。调用者保存新值。
+---@param label string
+---@param value boolean
+---@return boolean, boolean
+function ui.checkbox(label, value) end
 
 ---从 Selection 或 JASS 取得的同一单位共享视图。
 ---@class shw3.unit: shw3.widget

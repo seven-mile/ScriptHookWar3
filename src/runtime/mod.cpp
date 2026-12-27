@@ -224,6 +224,18 @@ void mods::Frame() {
       mod->Invoke(mod->spec.onFrame);
 }
 
+bool mods::HasUI() {
+  for (auto* mod : ordered)
+    if (mod->phase == ModRuntime::Running && mod->spec.onUI) return true;
+  return false;
+}
+
+void mods::UI() {
+  for (auto* mod : ordered)
+    if (mod->phase == ModRuntime::Running && mod->spec.onUI)
+      mod->Invoke(mod->spec.onUI);
+}
+
 void mods::End() {
   for (auto it = ordered.rbegin(); it != ordered.rend(); ++it) {
     auto& mod = **it;

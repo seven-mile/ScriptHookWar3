@@ -1,5 +1,8 @@
 {
   "name": "scripthookwar3",
   "version-string": "unreleased",
-  "dependencies": ["detours", "lua", "tomlplusplus", "stormlib", "zlib"]
+  "dependencies": [
+    "detours", "imgui", "lua", "tomlplusplus", "stormlib", "zlib",
+    { "name": "wine-d3d8", "platform": "x86" }
+  ]
 }

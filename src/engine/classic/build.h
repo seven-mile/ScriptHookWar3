@@ -188,6 +188,14 @@ struct GameBuild {
   DWORD timestamp, imageSize;
   size_t getInstance, lookupNative, lookupCall;
   size_t update, clockCall, clockSetter, reset;
+  struct Graphics {
+    enum class Callback { EndScene, Submit };
+    enum class Backend { D3D8, D3D9 };
+    size_t entry, device;
+    Callback callback;
+    Backend backend;
+    std::string_view prefix; // Exact entry instruction bytes for this build, checked before attaching.
+  } graphics;
   size_t internCode, codeName, resolveCode;
   size_t internCall, writeCodeCall, readCodeCall;
   size_t vmCode, vmSymbols;
@@ -281,3 +289,4 @@ struct GameBuild {
 inline size_t g_engineBase{};
 inline const GameBuild* g_build{};
 bool InstallSessionHooks(size_t base, const GameBuild& build);
+void StartSessionUI();

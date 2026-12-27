@@ -10,7 +10,7 @@
 #include "engine/classic/jass/call.h"
 #include "engine/classic/jass/callback_session.h"
 #include "runtime/mod_session.h"
-#include "engine/classic/objects/objects.h"
+#include "ui/host.h"
 
 #include <detours/detours.h>
 
@@ -78,15 +78,18 @@ namespace {
       active = true;
       SessionTrace("start");
       mods::Start();
+      StartSessionUI();
       OutputDebugStringW(L"ScriptHookWar3: session started\n");
     }
     mods::Frame();
+    ui::update(mods::UI);
     return result;
   }
 
   DWORD __cdecl OnReset() {
     // Game destroys every remaining VM, clears instance 5 and releases
     // JASS globals. No native calls are valid in the cleanup handlers.
+    ui::stop();
     SessionTrace("reset");
     classic::releaseVariants();
     classic::restoreSource();

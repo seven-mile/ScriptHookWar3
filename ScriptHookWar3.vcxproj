@@ -110,6 +110,16 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="src\dllmain.cpp" />
+    <ClCompile Include="src\engine\classic\ui.cpp" />
+    <ClCompile Include="src\ui\frame.cpp" />
+    <ClCompile Include="src\ui\d3d9.cpp" />
+    <ClCompile Include="src\ui\host.cpp" />
+    <ClInclude Include="src\ui\d3d8.h" />
+    <ClCompile Include="src\ui\d3d8.cpp" Condition="'$(Platform)'=='Win32'" />
+    <None Include="src\ui\d3d.inl" />
+    <ClInclude Include="src\ui\frame.h" />
+    <ClInclude Include="src\ui\graphics.h" />
+    <ClInclude Include="src\ui\host.h" />
     <ClCompile Include="src\engine\classic\adapter.cpp" />
     <ClInclude Include="src\engine\classic\adapter.h" />
     <ClInclude Include="src\engine\classic\build.h" />

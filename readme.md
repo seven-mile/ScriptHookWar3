@@ -2,11 +2,13 @@
 
 在单机 Warcraft III 的普通 JASS 地图上运行本地 Lua Mod。包可以在载图时和对局中修改单位、技能和[自带技能的物品](examples/equipment)，进入游戏后用[实例外观](examples/appearance)、[生命与魔法](docs/modding/vitals.md)、[英雄培养](docs/modding/heroes.md)、[战斗组件](examples/combat)、[能力枚举与缴械](examples/abilities)和 JASS native 操作世界，并在读档时恢复具名动作和整数状态。无需改写原地图。
 
-[写第一个 Mod](docs/modding/README.md) · [六客户端能力](docs/modding/clients.md) · [框架设计](docs/design/README.md) · [验证方法](tests/README.md) · [离线 ABI 工具](tools/README.md)
+[写第一个 Mod](docs/modding/README.md) · [双包即时界面](docs/modding/ui.md) · [六客户端能力](docs/modding/clients.md) · [框架设计](docs/design/README.md) · [验证方法](tests/README.md) · [离线 ABI 工具](tools/README.md)
 
 ## 构建
 
 使用 Windows、Visual Studio 2022 或更新版本、MSVC C++ 工具、Windows SDK，以及已启用 MSBuild 集成的 vcpkg。项目默认 v143，其他工具集可传入对应的 PlatformToolset。依赖由 [vcpkg.json](vcpkg.json) 声明，两个目标均使用静态 triplet。
+
+Win32 通过仓库的 [vcpkg 端口](ports/wine-d3d8/portfile.cmake) 取得 Wine 10.0 的三份未修改 D3D8 声明头和 [LGPL 2.1 授权文本](https://github.com/wine-mirror/wine/blob/b073859675060c9211fcbccfd90e4e87520dc2c2/COPYING.LIB)。安装后在 triplet 的 `share/wine-d3d8/copyright` 可查看许可。运行时使用游戏的 Direct3D 设备，无需安装 Wine。
 
 在 Developer PowerShell 中运行
 
