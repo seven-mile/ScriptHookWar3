@@ -32,20 +32,6 @@ local function load(family)
     catalog[family]={rows=rows, names=names, ids=ids, columns=columns}
     return catalog[family]
 end
-for key,family in pairs(families) do
-    schema[key]={
-        fields=function()
-            local t,result=load(family),{}
-            for i,id in ipairs(t.ids) do result[i]=copy(t.rows[id]) end
-            return result
-        end,
-        field=function(_,id)
-            local row=load(family).rows[id]
-            if row then return copy(row) end
-        end
-    }
-end
-
 -- Domain names deliberately kept separate from the WE storage vocabulary.
 local unitAliases={
     upgrades="upgr", researches="ures",
@@ -130,6 +116,30 @@ local function applicable(s,m)
     if not m.usespecific or m.usespecific=="" or m.usespecific=="_" then return true end
     local allowed=","..m.usespecific..","
     return allowed:find(","..s.base..",",1,true) or (s.code and allowed:find(","..s.code..",",1,true))
+end
+for key,family in pairs(families) do
+    schema[key]={
+        fields=function(_,row)
+            local s
+            if row~=nil then
+                call("check")
+                s=state[row]
+                assert(s and s.kind==family,"expected a definition from this family and view")
+            end
+            local t,result=load(family),{}
+            for _,id in ipairs(t.ids) do
+                local m=t.rows[id]
+                if not s or (#id==4 and m.levelled==(s.level>0) and applicable(s,m)) then
+                    result[#result+1]=copy(m)
+                end
+            end
+            return result
+        end,
+        field=function(_,id)
+            local row=load(family).rows[id]
+            if row then return copy(row) end
+        end
+    }
 end
 local function resolveColumn(s,rows,column,key)
     if not column then return end
@@ -329,8 +339,12 @@ object=function(kind,id)
 end
 local instanceKind = {[refs.units]="unit", [refs.abilities]="ability", [refs.items]="item"}
 local function collection(kind)
+    local rows={}
+    -- Method names must not overlap valid four-character rawcodes.
+    function rows:ids() return call("ids",kind) end
     return setmetatable({},{
         __index=function(_,id)
+            if rows[id] then return rows[id] end
             if type(id)=="userdata" then
                 local expected=instanceKind[kind]
                 assert(expected and id:is_a(expected),"unexpected instance for collection")
@@ -340,7 +354,7 @@ local function collection(kind)
         end,
         __newindex=function() error("use derive or clone") end,
         __pairs=function()
-            local ids,i=call("ids",kind),0
+            local ids,i=rows:ids(),0
             return function()
                 i=i+1
                 local id=ids[i]
