@@ -14,6 +14,7 @@
 #include "engine/classic/selection.h"
 #include "lua/components.h"
 #include "lua/unit.h"
+#include "lua/upgrade.h"
 #include "ui/frame.h"
 #include <deque>
 #include <memory>
@@ -178,6 +179,7 @@ namespace {
         {"handle", "kind", Kind, false},
         {"handle", "is_a", IsA, true},
         {"agent", "is_valid", IsValid, true},
+        {"player", "upgrades", upgrades::Collection, false},
         {"player", "id", PlayerId, true},
         {"player", "gold", PlayerGold, true},
         {"player", "unit_count", PlayerUnits, true},

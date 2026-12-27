@@ -333,7 +333,7 @@ local function collection(kind)
         __index=function(_,id)
             if type(id)=="userdata" then
                 local expected=instanceKind[kind]
-                assert(expected and id:is_a(expected),"unexpected instance for collection")
+                assert((kind==refs.upgrades and id.kind=="upgrade") or (expected and id:is_a(expected)),"unexpected instance for collection")
                 id=id.type_id
             end
             return object(kind,id)

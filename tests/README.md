@@ -287,6 +287,10 @@ x86 验证 D3D8 和 D3D9，x64 验证 D3D9。对同一设备执行三次 Reset�
 
 确认日志先后出现 `dragon runes 4`、`dragon new 11 11`、`dragon update 11 14 Elder Dragon`、`dragon early` 和 `dragon complete`。检查已有单位与新单位的武器骰数，确认修改效果后先前研究的玩家和新研究玩家保留不同收益。早期读档回调检查名字、作用列表、玩家等级，之后第三位玩家首次研究应获得存档时的加成。冷读以 `dragon cold` 开始，随后执行相同的恢复断言。
 
+### 玩家科技视图
+
+使用上面的龙血科技存档夹具。核对同玩家表键、跨玩家隔离、0 上限拒绝、运行时首次发布前后可见性以及恢复早期的定义反查。前三端日志应有 `dragon downgrade false`，1.29.2 和两种 1.31.1 应为 true。均须经过 early 并到达 complete。
+
 ## 包内 JASS 源文件
 
 在上一节的单机测试地图上安装 [jass-library](clients/jass-library) 和 [jass-source](clients/jass-source) 两个包。库 ID 排在驱动包之后，但 requires 要求库先执行。库没有 main.lua，由 compile.lua 按返回顺序提供状态和动作文件，读取原地图变量并调用原地图函数。驱动包的 JASS 初始化读取库的启动计数，其 Lua on_create 再检查该结果。

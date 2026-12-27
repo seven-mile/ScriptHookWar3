@@ -152,6 +152,9 @@ def extract(source_text: str) -> dict[str, list[tuple[str, str]]]:
         body = source.split(f"inline int {reader}(", 1)[1].split("\n  }", 1)[0]
         results[owner] = [(key, f"components::{reader}")
                           for key in dict.fromkeys(re.findall(r'key == "(\w+)"', body))]
+    upgrade = SOURCE.with_name("upgrade.h").read_text(encoding="utf-8")
+    body = upgrade.split("inline int Read(", 1)[1].split("\n  }", 1)[0]
+    results["upgrade"] = [(key, "upgrades::Read") for key in re.findall(r'key == "(\w+)"', body)]
     grant = SOURCE.with_name("inventory.h").read_text(encoding="utf-8")
     body = grant.split("inline int ReadGrant(", 1)[1].split("\n  }", 1)[0]
     results["grant"] = [(key, "equipment::ReadGrant") for key in re.findall(r'key == "(\w+)"', body)]

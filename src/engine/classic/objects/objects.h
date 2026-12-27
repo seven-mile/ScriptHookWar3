@@ -27,6 +27,7 @@ namespace classic {
   bool attachGrants(size_t base, const GameBuild& build);
   enum class AbilityKind { Unsupported, Ordinary, Inventory, Item };
   AbilityKind abilityKind(uint32_t id);
+  bool publishedUpgrade(const std::string& id);
   bool publishedUnit(const std::string& id);
   void flushObjects();
   void releaseVariants();

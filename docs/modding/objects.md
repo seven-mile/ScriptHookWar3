@@ -257,3 +257,28 @@ end
 - **长提示**　请缩短单个字段的文本。[1.24e 批量发布长提示时曾崩溃](https://github.com/seven-mile/ScriptHookWar3/issues/14)，即使总量在预算内，也不能保证游戏能处理每个字段。
 
 [设计手册](../design/publication.md#session-物编快照)说明了恢复时机和失败处理。
+
+## 玩家的科技进度
+
+在 Session 里，`player.upgrades.Rhme` 代表这个玩家的人族近战武器研究。研究开始前就能访问它，同一 Session 中同一玩家和 rawcode 得到同一对象，可以用作 Lua 表键。未知科技返回 nil。读档后从玩家和 rawcode 重新取得视图。
+
+例如从抽奖池选一项尚能研究的科技，直接奖励一级。让调用方决定随机数来源和没有可用选项时的补偿。
+
+```lua
+local function reward(player, roll)
+    local choices = {}
+    for _, id in ipairs({"Rhme", "Rhar", "Rhri"}) do
+        local tech = player.upgrades[id]
+        if tech and (tech.max_allowed == -1 or tech.level < tech.max_allowed) then
+            choices[#choices + 1] = tech
+        end
+    end
+    if #choices == 0 then return nil end
+    local tech = choices[1 + roll % #choices]
+    if tech:add_level(1) then return tech.type_id end
+end
+```
+
+- `level` 是只读的已完成等级。`add_level(n)` 请求增加非负等级，`set_level(n)` 请求达到指定非负等级。操作立即生效，不模拟扣费、排队或耗时。返回值表示是否完全达成，失败后应读回实际等级。1.20e、1.24e、1.27a 不支持降低等级。即使可以降级，也不要通过反复降升来刷新旧效果。
+- `max_allowed` 是原生玩家上限，允许写入 -1 或非负整数。设成 0 不撤销已生效的贡献，也不保证中止已经开始的研究。物编等级总数仍然有效。
+- 在物编事务内，`data.upgrades[tech]` 与 `data.upgrades[tech.type_id]` 指向同一个公开定义。修改它不会自动重算玩家历史。新科技要等到发布回调报告 applied 才能通过玩家查询。实例操作不会随物编事务回滚，见[龙血科技](../../examples/dragonblood/main.lua)。
