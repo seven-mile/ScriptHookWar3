@@ -18,6 +18,7 @@ struct JassLayout {
   size_t nativeName = 0x18; // pointer-sized slots for name, function, uint32 argc and prototype
   size_t pool = 0x2874;
   size_t poolCount = 4;
+  size_t arrayCount = sizeof(size_t);
   bool byteBoolean{};
   size_t scriptInstance{}, scriptVtable{}, reverseKey{};
   std::variant<ReverseSymbols, IndexedSymbols> symbols{};

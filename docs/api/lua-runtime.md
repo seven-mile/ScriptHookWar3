@@ -18,7 +18,7 @@
 | `every` | `game.every(seconds: number, action: string)` | 注册由游戏保存的计时动作，名字必须出现在 actions 表中，只能在 on_create 调用一次；读档后由游戏恢复进度。 | `Subscribe` |
 | `on_loaded` | `game.on_loaded(action: string)` | 监听游戏载入事件并触发具名 action，调用约定同 game.every。 | `Subscribe` |
 
-## jass — 原始 JASS native 调用
+## jass — native 调用与地图脚本
 
 按签名动态转发任意 JASS native，可用 native 取决于客户端版本。只读 `h.kind` 提供类型标签，widget 可识别具体类型。同一 Agent 可跨接口用作表键。详见[JASS 与实例 API](../modding/native.md)。
 
@@ -26,6 +26,7 @@
 | --- | --- | --- | --- |
 | `call` | `jass.call(name: string, ...) -> any` | 按 native 当前签名检查参数并转发调用，返回值类型随签名而定。 | `Raw<jass::Call>` |
 | `signature` | `jass.signature(name: string) -> string?` | 查询某个 native 在当前客户端的签名字符串，不存在时返回 nil。 | `Raw<jass::Signature>` |
+| `vm` | `jass.vm -> ScriptVM` | 当前 Session 的只读 JASS 目录。globals 按名称或 pairs 查询，描述符的 value 每次读取当前值。详见[地图脚本](../modding/native.md#只读地图脚本)。 | `script::PushVM` |
 | `code` | `jass.code(action: string\|function) -> code` | 把具名 action 或匿名函数包装成可传给 native 的 code 句柄；匿名版本只在当前 Session 有效。 | `RawCode` |
 
 ## selection — 本地玩家选择
@@ -390,6 +391,8 @@ local itemAliases={abilities="iabi", gold_cost="igol", lumber_cost="ilum", model
 
 | 类型 | 定义 |
 | --- | --- |
+| `ScriptType` | `'integer'\|'real'\|'string'\|'boolean'\|'handle'\|'code'\|'unknown'` |
+| `ScriptScalar` | `integer\|number\|boolean\|string` |
 | `VitalPolicy` | `'current'\|'ratio'\|'delta'` |
 | `AttributePolicy` | `'ratio'\|'delta'` |
 | `ResourcePolicy` | `'ratio'\|'absolute'\|'deficit'\|'keep'` |
@@ -412,6 +415,9 @@ local itemAliases={abilities="iabi", gold_cost="igol", lumber_cost="ilum", model
 | `LifeFields` | — | `max: integer?` |
 | `Position` | — | `x: number`, `y: number`, `z: number` |
 | `Rotation` | — | `yaw: number`, `pitch: number`, `roll: number` |
+| `ScriptArray` | — | `[integer]: ScriptScalar?` |
+| `ScriptGlobal` | — | `name: string`, `type: ScriptType`, `is_array: boolean`, `value: ScriptScalar\|ScriptArray\|nil` |
+| `ScriptVM` | — | `globals: table<string, ScriptGlobal>` |
 | `SelectionSnapshot` | — | `focus: unit\|item\|nil`, `units: unit[]`, `subgroups: unit[][]`, `active: integer?` |
 | `Sequence` | — | `index: integer`, `name: string`, `duration: number` |
 | `StockFields` | — | `max: integer?`, `start: integer?`, `regen: integer?` |

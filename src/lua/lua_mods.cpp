@@ -8,6 +8,7 @@
 #include "engine/classic/objects/assets.h"
 #include "engine/classic/jass/call.h"
 #include "lua/jass.h"
+#include "lua/script.h"
 #include "engine/classic/selection.h"
 #include "lua/components.h"
 #include "lua/unit.h"
@@ -521,6 +522,8 @@ namespace {
       lua_setfield(L, -2, "signature");
       lua_pushcfunction(L, RawCode);
       lua_setfield(L, -2, "code");
+      script::PushVM(L);
+      lua_setfield(L, -2, "vm");
       lua_setglobal(L, "jass");
       lua_newtable(L);
       lua_pushcfunction(L, Raw<Focus>); lua_setfield(L, -2, "focus");

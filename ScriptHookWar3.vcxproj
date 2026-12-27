@@ -127,6 +127,8 @@
     <ClCompile Include="src\engine\classic\jass\native_table.cpp" />
     <ClInclude Include="src\engine\classic\jass\native_table.h" />
     <ClInclude Include="src\engine\classic\jass\string.h" />
+    <ClCompile Include="src\engine\classic\jass\symbols.cpp" />
+    <ClInclude Include="src\engine\classic\jass\symbols.h" />
     <ClCompile Include="src\engine\classic\jass\vm.cpp" />
     <ClInclude Include="src\engine\classic\jass\vm.h" />
     <ClInclude Include="src\engine\classic\memory.h" />
@@ -168,6 +170,7 @@
     <ClInclude Include="src\lua\components.h" />
     <ClInclude Include="src\lua\inventory.h" />
     <ClInclude Include="src\lua\jass.h" />
+    <ClInclude Include="src\lua\script.h" />
     <ClCompile Include="src\lua\lua_mods.cpp" />
     <ClInclude Include="src\lua\lua_mods.h" />
     <ClCompile Include="src\lua\object_data.cpp" />
