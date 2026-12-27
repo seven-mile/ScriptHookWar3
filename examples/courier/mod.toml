@@ -1,0 +1,5 @@
+id = "courier"
+version = "1.0.0"
+
+[modules]
+command = "command.lua"

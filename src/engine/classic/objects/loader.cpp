@@ -383,23 +383,24 @@ namespace classic {
     return !world.source.baseId(world.data, {objects::Kind::Unit, id}).empty();
   }
 
-  static bool definedAbility(const std::string& id, bool allowItem) {
-    if (!world.ready() || world.fault || world.switching) return false;
-    const objects::Key key{objects::Kind::Ability, id};
-    auto base = world.source.baseId(world.data, key);
-    if (base.empty()) return false;
-    // Equipment owns its own abilities. Special unit components require
-    // additional initialization. Check the stock class even for aliases.
+  AbilityKind abilityKind(uint32_t id) {
+    if (!world.ready() || world.fault || world.switching) return AbilityKind::Unsupported;
+    const auto raw = objects::rawcode::fromEngine(id);
+    const objects::Key key{objects::Kind::Ability, {raw.data(), objects::rawcode::width}};
+    const auto base = world.source.baseId(world.data, key);
+    if (base.empty()) return AbilityKind::Unsupported;
+    // Resolve stock aliases and published clones before calling an ID-based native.
     const auto& row = world.source.tables.at("AbilityData").at(base);
     auto it = row.find("code");
     const auto& code = it == row.end() ? base : it->second;
     static constexpr std::string_view components[]{
-        "Aatk", "Amov", "AHer", "AInv", "AHbu", "AObu", "AUbu", "AEbu", "ANbu", "AGbu"};
+        "Aatk", "Amov", "AHer", "AHbu", "AObu", "AUbu", "AEbu", "ANbu", "AGbu"};
     for (auto special : components)
-      if (code == special || base == special) return false;
-    if (allowItem) return true;
+      if (code == special || base == special) return AbilityKind::Unsupported;
     auto item = world.source.get(world.data, key, {"aite"});
-    return !item || (item->type == objects::Value::Integer && !std::get<int32_t>(item->data));
+    if (item && (item->type != objects::Value::Integer || std::get<int32_t>(item->data)))
+      return AbilityKind::Item;
+    return code == "AInv" ? AbilityKind::Inventory : AbilityKind::Ordinary;
   }
 
   std::string itemAbilities(uint32_t id) {
@@ -409,11 +410,9 @@ namespace classic {
     return std::get<std::string>(field->data);
   }
 
-  bool ordinaryAbility(const std::string& id) { return definedAbility(id, false); }
-
   bool definitionAvailable(size_t a) {
     return a && g_build->view && g_build->definitions && g_build->publication && g_build->variant.build &&
-           AttachedUnit(a) && definedAbility(objects::rawcode::fromEngine(AbilityId(a)).data(), true) &&
+           AttachedUnit(a) && abilityKind(AbilityId(a)) != AbilityKind::Unsupported &&
            world.variants.owns(a);
   }
 

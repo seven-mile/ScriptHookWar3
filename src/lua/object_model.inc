@@ -54,7 +54,8 @@ local unitAliases={
     attacks={{base_damage="ua1b",dice="ua1d",sides="ua1s",cooldown="ua1c"},
              {base_damage="ua2b",dice="ua2d",sides="ua2s",cooldown="ua2c"}}
 }
-local spellAliases={cast_range="aran",cooldown="acdn",mana_cost="amcs",level_count="alev"}
+local spellAliases={cast_range="aran",cooldown="acdn",mana_cost="amcs",level_count="alev",
+    capacity="inv1",drop_on_death="inv2",can_use="inv3",can_pick_up="inv4",can_drop="inv5"}
 local itemAliases={abilities="iabi", gold_cost="igol", lumber_cost="ilum", model="ifil",
                    stock={max="isto",start="isst",regen="istr"}}
 local aliases={[refs.units]=unitAliases,[refs.abilities]=spellAliases,[refs.items]=itemAliases}

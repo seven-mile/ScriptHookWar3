@@ -10,7 +10,7 @@ namespace classic {
 
     static Inventory borrow(size_t handle) {
       auto u = BorrowAgent(handle);
-      auto a = u ? MemRead(u + g_build->inventory.component) : 0;
+      auto a = InventorySlot(u);
       if (!a || AbilityOwner(a) != u) return {};
       return {handle, a, CallFn<int>("UnitInventorySize", handle)};
     }

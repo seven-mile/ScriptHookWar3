@@ -93,7 +93,7 @@ unit、item 和 destructable 继承此只读属性。请在 Session 处理函数
 | `movement` | `unit.movement -> movement \| nil` | 当前移动组件的视图。无可用组件时为 nil。 | `components::Get<components::View::Movement>` |
 | `attack` | `unit.attack -> attack \| nil` | 攻击视图。没有可用攻击组件时返回 nil。 | `components::Get<components::View::Attack>` |
 | `defense` | `unit.defense -> defense` | 单位的防御视图。 | `components::Get<components::View::Defense>` |
-| `add_ability` | `unit:add_ability(id) -> ability \| nil` | 给现有单位添加已发布的普通技能，返回新挂载的实例。重复 ID、未知或不支持的类型、失效单位或未确认新增时返回 nil。 | `abilities::Add` |
+| `add_ability` | `unit:add_ability(id) -> ability \| nil` | 立即挂载已发布的技能，返回新实例。重复 ID、槽位冲突、类型不支持、单位失效或未确认挂载时返回 nil。见[挂载条件](../modding/native.md#挂载条件)。 | `abilities::Add` |
 | `ability` | `unit:ability(id) -> ability \| nil` | 按四字节物编 ID 精确匹配，返回当前能力链上的第一个实例。 | `abilities::List<abilities::Query::First>` |
 | `abilities` | `unit:abilities([id]) -> ability[]` | 当前能力实例的数组快照，可按四字节 ID 过滤。允许重复 ID，顺序不保证稳定。 | `abilities::List<abilities::Query::All>` |
 | `abilities_of_class` | `unit:abilities_of_class(class) -> ability[]` | 按四字节原生类 ID 精确匹配全部实例。 | `abilities::List<abilities::Query::Class>` |
@@ -286,10 +286,10 @@ main.lua 返回的 factory 函数在 Session 建立时收到的唯一参数，�
 | `class` | `ability.class -> string` | 四字节原生类 ID，例如背包 AInv。 | `abilities::Code<true>` |
 | `unit` | `ability.unit -> unit \| nil` | 当前挂载单位。已解除挂载时返回 nil，失效句柄报错。 | `abilities::Unit` |
 | `is_attached` | `ability:is_attached() -> boolean` | 检查当前 Agent 身份及在所属单位能力链中的成员关系。失效后返回 false。 | `abilities::Attached` |
-| `remove` | `ability:remove() -> boolean` | 请求游戏移除该普通技能。要求仍挂载且同一单位上的物编 ID 唯一。永久性不阻止显式移除。 | `abilities::Modify<abilities::Edit::Remove>` |
+| `remove` | `ability:remove() -> boolean` | 请求游戏移除当前实例。要求仍挂载且能按物编 ID 唯一定位。永久性不阻止显式移除。失败返回 false。 | `abilities::Modify<abilities::Edit::Remove>` |
 | `level` | `ability.level -> integer` | 当前实例等级，从 1 开始。 | `abilities::GetStat<abilities::Stat::Level>` |
-| `set_level` | `ability:set_level(level) -> integer \| nil` | 按原生升级或降级流程设置正整数等级，返回游戏限制后的实际值。要求普通技能已挂载且 ID 唯一，失败返回 nil。 | `abilities::Apply<abilities::Operation::Level>` |
-| `definition` | `ability.definition -> definition \| nil` | 已挂载技能的实例定义视图。通过 levels[n] 读写有数值编码的 AbilityData 等级字段，赋 nil 恢复继承。内建组件、原生私有副本或无法解析的定义返回 nil。 | `objects::abilityDefinition` |
+| `set_level` | `ability:set_level(level) -> integer \| nil` | 按原生升级或降级流程设置正整数等级，返回实际达到的等级。要求仍挂载且能按物编 ID 唯一定位。失败返回 nil。 | `abilities::Apply<abilities::Operation::Level>` |
+| `definition` | `ability.definition -> definition \| nil` | 已挂载技能的实例定义视图。通过 levels[n] 读写有数值编码的 AbilityData 等级字段，赋 nil 恢复继承。修改配置不会重放等级变化。类型不支持、定义无法解析或已有原生私有副本时返回 nil。 | `objects::abilityDefinition` |
 | `mana_cost` | `ability.mana_cost -> integer \| nil` | 当前等级的原生耗魔读数。以下法术字段仅对已挂载且可识别的 CAbilitySpell 实例返回值。 | `abilities::GetStat<abilities::Stat::Mana>` |
 | `cooldown` | `ability.cooldown -> number \| nil` | 当前等级配置的冷却秒数。 | `abilities::GetStat<abilities::Stat::Duration>` |
 | `cooldown_remaining` | `ability.cooldown_remaining -> number \| nil` | 当前法术的剩余冷却秒数，未冷却时为 0。 | `abilities::GetStat<abilities::Stat::Remaining>` |
@@ -316,9 +316,9 @@ main.lua 返回的 factory 函数在 Session 建立时收到的唯一参数，�
 | 名称 | 签名 | 说明 | C++ 实现 |
 | --- | --- | --- | --- |
 | `unit` | `inventory.unit -> unit` | 背包所属单位。 | `components::ReadInventory` |
-| `ability` | `inventory.ability -> ability` | 原生背包能力。 | `components::ReadInventory` |
+| `ability` | `inventory.ability -> ability` | 原生背包能力。通过它升降级或卸载，见[背包指南](../modding/inventory.md)。 | `components::ReadInventory` |
 | `capacity` | `inventory.capacity -> integer` | 游戏报告的物品栏容量。 | `components::ReadInventory` |
-| `count` | `inventory.count -> integer` | 当前占用的槽位数。 | `components::ReadInventory` |
+| `count` | `inventory.count -> integer` | 当前容量内的非空格数。 | `components::ReadInventory` |
 | `items` | `inventory:items() -> iterator, inventory, integer` | 按槽号升序遍历非空槽，返回槽号和物品。 | `components::ReadInventory` |
 
 ## grant — 物品授予项
@@ -374,7 +374,8 @@ local unitAliases={
     attacks={{base_damage="ua1b",dice="ua1d",sides="ua1s",cooldown="ua1c"},
              {base_damage="ua2b",dice="ua2d",sides="ua2s",cooldown="ua2c"}}
 }
-local spellAliases={cast_range="aran",cooldown="acdn",mana_cost="amcs",level_count="alev"}
+local spellAliases={cast_range="aran",cooldown="acdn",mana_cost="amcs",level_count="alev",
+    capacity="inv1",drop_on_death="inv2",can_use="inv3",can_pick_up="inv4",can_drop="inv5"}
 local itemAliases={abilities="iabi", gold_cost="igol", lumber_cost="ilum", model="ifil",
                    stock={max="isto",start="isst",regen="istr"}}
 ```

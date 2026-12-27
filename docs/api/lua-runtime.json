@@ -173,7 +173,7 @@
         },
         "add_ability": {
           "signature": "unit:add_ability(id) -> ability | nil",
-          "summary": "给现有单位添加已发布的普通技能，返回新挂载的实例。重复 ID、未知或不支持的类型、失效单位或未确认新增时返回 nil。"
+          "summary": "立即挂载已发布的技能，返回新实例。重复 ID、槽位冲突、类型不支持、单位失效或未确认挂载时返回 nil。见[挂载条件](../modding/native.md#挂载条件)。"
         },
         "ability": {
           "signature": "unit:ability(id) -> ability | nil",
@@ -659,7 +659,7 @@
         },
         "remove": {
           "signature": "ability:remove() -> boolean",
-          "summary": "请求游戏移除该普通技能。要求仍挂载且同一单位上的物编 ID 唯一。永久性不阻止显式移除。"
+          "summary": "请求游戏移除当前实例。要求仍挂载且能按物编 ID 唯一定位。永久性不阻止显式移除。失败返回 false。"
         },
         "level": {
           "signature": "ability.level -> integer",
@@ -667,11 +667,11 @@
         },
         "set_level": {
           "signature": "ability:set_level(level) -> integer | nil",
-          "summary": "按原生升级或降级流程设置正整数等级，返回游戏限制后的实际值。要求普通技能已挂载且 ID 唯一，失败返回 nil。"
+          "summary": "按原生升级或降级流程设置正整数等级，返回实际达到的等级。要求仍挂载且能按物编 ID 唯一定位。失败返回 nil。"
         },
         "definition": {
           "signature": "ability.definition -> definition | nil",
-          "summary": "已挂载技能的实例定义视图。通过 levels[n] 读写有数值编码的 AbilityData 等级字段，赋 nil 恢复继承。内建组件、原生私有副本或无法解析的定义返回 nil。"
+          "summary": "已挂载技能的实例定义视图。通过 levels[n] 读写有数值编码的 AbilityData 等级字段，赋 nil 恢复继承。修改配置不会重放等级变化。类型不支持、定义无法解析或已有原生私有副本时返回 nil。"
         },
         "mana_cost": {
           "signature": "ability.mana_cost -> integer | nil",
@@ -757,7 +757,7 @@
         },
         "ability": {
           "signature": "inventory.ability -> ability",
-          "summary": "原生背包能力。"
+          "summary": "原生背包能力。通过它升降级或卸载，见[背包指南](../modding/inventory.md)。"
         },
         "capacity": {
           "signature": "inventory.capacity -> integer",
@@ -765,7 +765,7 @@
         },
         "count": {
           "signature": "inventory.count -> integer",
-          "summary": "当前占用的槽位数。"
+          "summary": "当前容量内的非空格数。"
         },
         "items": {
           "signature": "inventory:items() -> iterator, inventory, integer",
