@@ -9,6 +9,8 @@
 #include "engine/classic/jass/call.h"
 #include "lua/jass.h"
 #include "lua/script.h"
+#include "engine/classic/jass/vm.h"
+#include "runtime/mod_session.h"
 #include "engine/classic/selection.h"
 #include "lua/components.h"
 #include "lua/unit.h"
@@ -635,7 +637,15 @@ std::vector<ModSpec> DiscoverSessionMods() {
       OutputDebugStringA(("SHW3 skipped dependent " + package.id + "\n").c_str());
       continue;
     }
-    if (package.main.empty() && package.jassInit.empty()) continue;
+    if (package.main.empty() && package.compile.empty()) continue;
+    auto& included = classic::compiledScripts();
+    auto script = included.find(package.id);
+    // Restores can bypass compilation. A same-named map function alone
+    // must never arm an initializer or its companion Lua session.
+    if (!package.compile.empty() && script == included.end() && !mods::HasSavedModule(package.id)) {
+      failed.insert(package.id);
+      continue;
+    }
     ModSpec spec{package.id, 1};
     if (!package.main.empty()) {
       auto vm = std::make_shared<Vm>(package.id);
@@ -645,17 +655,17 @@ std::vector<ModSpec> DiscoverSessionMods() {
         continue;
       }
     }
-    if (!package.jassInit.empty()) {
+    if (script != included.end() && !script->second.empty()) {
       auto functions = classic::scriptFunctions();
-      auto signature = functions ? functions->signature(package.jassInit) : std::nullopt;
+      auto signature = functions ? functions->signature(script->second) : std::nullopt;
       if (!signature || signature->count || std::string_view(signature->returns) != "nothing") {
         failed.insert(package.id);
-        SessionTrace(("invalid JASS initializer " + package.id + ": " + package.jassInit).c_str());
+        SessionTrace(("invalid JASS initializer " + package.id + ": " + script->second).c_str());
         continue;
       }
       // Share the package's existing saved marker. Restored Sessions never
       // repeat trigger installation, even for a package with no Lua entry.
-      spec.onCreate = [init = package.jassInit, create = std::move(spec.onCreate)](ModState& state) {
+      spec.onCreate = [init = script->second, create = std::move(spec.onCreate)](ModState& state) {
         CallFn<int>("ExecuteFunc", init);
         if (create) create(state);
       };

@@ -93,6 +93,7 @@ namespace {
     const auto result = reset();
     // A load can build slots before the first frame, then reset again.
     failedProbe = false;
+    classic::resetCompiledScripts();
     ResetCallbacks();
     mods::End();
     if (active) {

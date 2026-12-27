@@ -2,6 +2,5 @@ id = "a-driver"
 version = "1.0.0"
 [requires]
 z-lib = "*"
-[jass]
-sources = ["start.j"]
-init = "FixtureDriver"
+[assets]
+start = "start.j"

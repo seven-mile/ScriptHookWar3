@@ -7,6 +7,7 @@
 #include "engine/classic/state_store.h"
 #include "lua/lua_mods.h"
 #include <charconv>
+#include <algorithm>
 
 namespace {
   constexpr std::string_view marker = "@shw3/table/1/";
@@ -127,6 +128,11 @@ bool RegisterMod(ModSpec spec) {
 static bool prepared{};
 static std::vector<ModRuntime*> ordered;
 static std::vector<std::string> pending;
+
+bool mods::HasSavedModule(std::string_view id) {
+  auto prefix = std::format("{}{}/", marker, id);
+  return std::ranges::any_of(pending, [&](auto& name) { return name.starts_with(prefix); });
+}
 
 void mods::ObserveSlot(std::string_view name) {
   if (name.starts_with(marker) || name.starts_with(action)) pending.emplace_back(name);

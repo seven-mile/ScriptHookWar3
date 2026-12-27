@@ -187,6 +187,8 @@
     <ClInclude Include="src\objects\schema.h" />
     <ClCompile Include="src\objects\source.cpp" />
     <ClInclude Include="src\objects\source.h" />
+    <ClCompile Include="src\lua\compile.cpp" />
+    <ClInclude Include="src\lua\compile.h" />
     <ClCompile Include="src\packages\plan.cpp" />
     <ClInclude Include="src\packages\plan.h" />
     <ClInclude Include="src\pch.h" />

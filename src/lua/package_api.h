@@ -2,6 +2,29 @@
 #include "packages/plan.h"
 #include <lua.hpp>
 namespace packages {
+  inline void openStage(lua_State* L) {
+    luaL_requiref(L, "_G", luaopen_base, 1);
+    lua_pop(L, 1);
+    for (auto name :
+         {"dofile", "loadfile", "load", "pcall", "xpcall", "print", "collectgarbage"}) {
+      lua_pushnil(L);
+      lua_setglobal(L, name);
+    }
+    luaL_requiref(L, "table", luaopen_table, 1);
+    lua_pop(L, 1);
+    luaL_requiref(L, "string", luaopen_string, 1);
+    lua_pop(L, 1);
+    luaL_requiref(L, "math", luaopen_math, 1);
+    for (auto name : {"random", "randomseed"}) {
+      lua_pushnil(L);
+      lua_setfield(L, -2, name);
+    }
+    lua_pop(L, 1);
+    lua_sethook(
+        L, [](lua_State* vm, lua_Debug*) { luaL_error(vm, "stage instruction limit"); },
+        LUA_MASKCOUNT, 4000000);
+  }
+
   // No package.searchers, native loading, paths or cross-VM references.
   inline int requireLocal(lua_State* L) {
     luaL_checktype(L, 1, LUA_TSTRING);

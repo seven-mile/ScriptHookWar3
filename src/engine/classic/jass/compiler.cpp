@@ -4,36 +4,45 @@
 #include "engine/classic/memory.h"
 #include "engine/classic/objects/assets.h"
 #include <detours/detours.h>
+#include "engine/classic/jass/vm.h"
+#include "lua/compile.h"
+#include <algorithm>
 #include <intrin.h>
 
 namespace {
   struct File { const char* path; const char* source; };
   struct EngineFile { const char* path; const char* source; size_t flags{}, extra{}; };
 
-  // Only the map's ordinary JASS batch participates. Other compiler clients
-  // include AI scripts and map validation, and 1.31 also supports Lua maps.
+  // The verified call site selects a map batch. Its shape alone cannot
+  // identify the caller or distinguish repeated compilation of one map.
   size_t mapReturn;
+  // The VM owns admission. 1.29 can clear object layers between compilation
+  // and Session start without discarding the compiled program.
+  std::map<std::string, std::string> included;
   template<class T, class Compile>
   size_t compose(void* caller, const T* input, Compile compile) {
-    if (size_t(caller) != mapReturn || !input || !input[0].path || !input[1].path ||
-        !input[2].path || !input[2].source || input[3].path ||
-        _stricmp(input[1].path, "Blizzard.j"))
+    if (size_t(caller) != mapReturn) return compile(input);
+    if (!input || !input[0].path || !input[1].path || !input[2].path || input[3].path ||
+        !input[0].source || !input[1].source || !input[2].source ||
+        _stricmp(input[0].path, "common.j") || _stricmp(input[1].path, "Blizzard.j") ||
+        _stricmp(input[2].path, "war3map.j"))
       return compile(input);
 
+    // Other batches can use this caller after the map. Only a map batch
+    // may replace the current VM's admission result.
+    included.clear();
     auto plan = classic::loadingPlan();
-    if (!plan) return compile(input);
-    std::vector<T> files;
-    for (const auto& package : *plan) {
-      if (package.jass.empty()) continue;
-      if (files.empty()) files.assign(input, input + 3);
-      for (const auto& file : package.jass)
-        files.push_back({file.path.c_str(), file.bytes.c_str()});
-    }
-    if (files.empty()) return compile(input);
+    if (!plan || std::ranges::none_of(*plan, [](auto& p) { return !p.compile.empty(); }))
+      return compile(input);
+    auto batch = packages::composeJass(*plan, {input[0].source, input[1].source, input[2].source});
+    for (auto& msg : batch.diagnostics) SessionTrace(msg.c_str());
+    if (batch.files.empty()) return compile(input);
+    std::vector<T> files(input, input + 3);
+    for (auto& file : batch.files) files.push_back({file.path.c_str(), file.bytes.c_str()});
     files.push_back({});
-    // The engine consumes the borrowed array synchronously. Never retry a
-    // failed compile without mods, which would change the program's symbols.
+    // Keep the original engine context and submit exactly once.
     auto program = compile(files.data());
+    if (program) included = std::move(batch.included);
     SessionTrace(program ? "JASS sources compiled" : "JASS source compilation failed");
     return program;
   }
@@ -68,6 +77,7 @@ namespace {
 
 bool AttachScriptCompiler(size_t base, const GameBuild& build) {
   auto [entry, call, abi] = build.compiler;
+  // _ReturnAddress() at hook entry points just past the five-byte E8 rel32.
   mapReturn = base + call + 5;
   if (MemRead<BYTE>(base + call) != 0xe8 || MemReadOffsetPtr<size_t>(base + call + 1) != base + entry) {
     SessionTrace("JASS compiler mismatch");
@@ -88,3 +98,6 @@ bool AttachScriptCompiler(size_t base, const GameBuild& build) {
   default: return false;
   }
 }
+
+const std::map<std::string, std::string>& classic::compiledScripts() { return included; }
+void classic::resetCompiledScripts() { included.clear(); }

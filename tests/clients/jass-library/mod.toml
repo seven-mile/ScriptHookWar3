@@ -1,5 +1,5 @@
 id = "z-lib"
 version = "1.0.0"
-[jass]
-sources = ["state.j", "actions.j"]
-init = "FixtureStart"
+[assets]
+state = "state.j"
+actions = "actions.j"

@@ -1,3 +1,4 @@
+#include "lua/compile.h"
 #include "lua/object_data.h"
 #include <algorithm>
 #include <cassert>
@@ -62,6 +63,50 @@ int main() {
     return 1;
   }
   assert(std::get<int>(d.begin()->second.fields.begin()->second.data) == 34);
+  {
+    put("z/assets/source.j", "\xef\xbb\xbfglobals\ninteger array MyArray\nendglobals\n");
+    put("z/mod.toml", manifest("source", "[assets]\ncode='source.j'\n[modules]\nhelper='helper.lua'"));
+    put("z/compile.lua", R"(
+      assert(compiler.has("Existing") and not compiler.has("NotDeclared"))
+      assert(mod.stage=="compile.lua" and not data and not io and not game)
+      assert(require("helper").value==10)
+      return {sources={assets.read("code"), "function Demo takes nothing returns nothing\nendfunction"},init="Demo"}
+    )");
+    put("a/compile.lua", R"(
+      assert(compiler.has("Demo") and compiler.has("MyArray"))
+      assert(assets.read("code","source"):find("globals"))
+      return {sources={"globals\ninteger Count = "..(5+6).."\nendglobals"}}
+    )");
+    auto test = packages::discover(root);
+    auto run = [&](std::string_view input) {
+      return packages::composeJass(test, {"native Existing takes nothing returns nothing", "", input});
+    };
+    auto ok = run("// function Demo\nfunction Other takes nothing returns nothing\n"
+                  "local string s = \"first\nfunction Demo \\\"\"\ncall Run(function Demo)\nendfunction");
+    assert(ok.diagnostics.empty() && ok.included.at("source") == "Demo" && ok.files.size() == 3);
+    assert(ok.files.front().bytes.starts_with("globals") && ok.files.back().bytes.find("11") != std::string::npos);
+    for (auto collision : {"function Demo takes nothing returns nothing",
+                           "globals\rconstant integer MyArray=1\rendglobals",
+                           "globals\ninteger array MyArray\nendglobals", "type Demo extends handle"}) {
+      auto skipped = run(collision);
+      assert(skipped.included.empty() && skipped.files.empty());
+      assert(skipped.diagnostics.front().find("duplicate") != std::string::npos);
+      assert(skipped.diagnostics[1].find("dependency") != std::string::npos);
+    }
+    test.resize(1);
+    for (auto invalid : {"return nil", "return {sources={}}", "return {sources={'x',oops=3}}",
+                         "return {sources={'x'},init='Existing'}", "return {sources={'x'}, typo='foo'}",
+                         "return {sources={'function main takes nothing returns nothing'}}",
+                         "return {sources={'function F takes nothing returns nothing','function F'}}",
+                         "return {sources={assets.read('missing')}}", "return {sources={'\\255'}}"}) {
+      test[0].compile = invalid;
+      auto result = run("");
+      assert(result.included.empty() && result.files.empty() && !result.diagnostics.empty());
+    }
+    put("z/mod.toml", manifest("source", "[assets]\nicon='x.blp'\n[modules]\nhelper='helper.lua'"));
+    fs::remove(root / "z/compile.lua");
+    fs::remove(root / "a/compile.lua");
+  }
   auto before = d;
   auto reject = [&](const char* reason) {
     if (objects::evaluate(root, d, err) || d != before || err.find(reason) == err.npos) {
@@ -69,31 +114,6 @@ int main() {
       std::abort();
     }
   };
-  auto scripts = [&](std::string fields) {
-    put("y/mod.toml", manifest("addon", "[jass]\n" + fields));
-  };
-  put("y/jass/z.j", "\xef\xbb\xbfglobals\nendglobals\n");
-  put("y/jass/start.j", "function Demo takes nothing returns nothing\nendfunction\n");
-  scripts("sources=['z.j','start.j']\ninit='Demo'");
-  auto entries = packages::discover(root);
-  const auto& addon = *std::find_if(entries.begin(), entries.end(), [](auto& p){ return p.id == "addon"; });
-  assert(addon.jassInit == "Demo" && addon.jass.size() == 2 &&
-         addon.jass[0].bytes == "globals\nendglobals\n" && addon.jass[1].path == "SHW3\\addon\\start.j");
-  scripts("sources=[]");
-  reject("1-128");
-  scripts("sources=['../start.j']");
-  reject("filename");
-  scripts("sources=['start.j','start.j']");
-  reject("duplicate JASS");
-  scripts("sources=['start.j']\ninit='main'");
-  reject("initializer");
-  scripts("sources=['start.j']\ninit='1Bad'");
-  reject("initializer");
-  scripts("sources=['start.j']\nunrecognized=1");
-  reject("unknown jass");
-  scripts("sources=['bad.j']");
-  put("y/jass/bad.j", "invalid\xff");
-  reject("UTF-8");
   put("y/mod.toml", manifest("client"));
   reject("duplicate package");
   put("y/mod.toml", manifest("addon", "[requires]\ngone='*'"));

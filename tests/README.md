@@ -264,8 +264,9 @@ visibility complete
 
 ## 包内 JASS 源文件
 
-在上一节的单机测试地图上安装 [jass-library](clients/jass-library) 和 [jass-source](clients/jass-source) 两个包。库 ID 排在驱动包之后，但 requires 要求库先执行。库没有 Lua 入口，按清单顺序提供状态和动作文件，读取原地图变量并调用原地图函数。驱动包的 JASS 初始化读取库的启动计数，其 Lua on_create 再检查该结果。
+在上一节的单机测试地图上安装 [jass-library](clients/jass-library) 和 [jass-source](clients/jass-source) 两个包。库 ID 排在驱动包之后，但 requires 要求库先执行。库没有 main.lua，由 compile.lua 按返回顺序提供状态和动作文件，读取原地图变量并调用原地图函数。驱动包的 JASS 初始化读取库的启动计数，其 Lua on_create 再检查该结果。
 
+- 冲突对照。在库的 state.j 的 endglobals 前声明 `integer udg_VMInteger`，与测试地图重名。应看到库因重名跳过，驱动包因依赖缺失跳过，两个包都不初始化。再用一个无依赖、排在库之后的包检查 `compiler.has("FixtureStarts")` 为假，并返回 `{sources = {"globals\ninteger UserFlag = " .. (21*2) .. "\nendglobals"}}`。它的 on_create 应读到 `jass.vm.globals.UserFlag.value == 42`，看不到 FixtureStarts。恢复 state.j 后再做以下测试。
 - 新局允许多次出现 `JASS sources compiled`。进入 Session 后只应出现一次 `JASS init pass`，然后出现 `JASS timer pass`。
 - 另测读档时保持地图、包和版本不变。等计时器运行后存档，再原地读档。预期出现 `JASS restore pass` 和新的 `JASS timer pass`。库的启动计数仍为 1，计时器在恢复的事件计数基础上继续增加。读档未必重新调用编译器。
-- 单独测试存读档也可使用常规地图。将库的 FixtureInitial 改为常量 19088743，计时动作改用加法。驱动的 start.j 开头声明整数全局 FixtureResult，入口将其赋值为 FixtureStarts + 71，并在 Lua 校验 FixtureResult 代替 udg_VMResult。这样不依赖自建地图中的额外符号。
+- 单独测试存读档也可使用常规地图。移除库 compile.lua 里对 VMResearchSum 的前置要求，将库的 FixtureInitial 改为常量 19088743，计时动作改用加法。驱动的 start.j 开头声明整数全局 FixtureResult，入口将其赋值为 FixtureStarts + 71，并在 Lua 校验 FixtureResult 代替 udg_VMResult。这样不依赖自建地图中的额外符号。
