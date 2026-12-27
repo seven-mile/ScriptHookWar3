@@ -1,5 +1,9 @@
 # 验收
 
+## 自动验证
+
+[CI](../.github/workflows/ci.yml) 在 PR 和主线提交上分别构建 x86、x64 Release，运行离线测试，并在 x64 任务检查 API 参考是否同步。工作流固定 vcpkg 版本，缓存编译好的依赖包。每个架构的产物只含 ASI，保留 7 天。游戏客户端、宿主和地图均不参与 CI。原生 ABI 和存读档仍需在本地实跑验证。
+
 ## 离线测试
 
 使用匹配目标位宽的 Visual Studio Developer PowerShell，在仓库根目录运行。TripletDir 直接包含 include 和 lib。脚本为每轮创建独立临时目录，开启 C++ 断言，失败时抛错。
@@ -8,7 +12,7 @@
 ./tests/unit/run.ps1 -TripletDir ./vcpkg_installed/x86-windows-static/x86-windows-static
 ```
 
-换用 x64 工具环境和对应目录再执行一次。离线用例检查基础表与地图继承、[增量反查与候选丢弃](unit/references.cpp)、字段类型与连续读写、包排序与跨阶段组合。包括循环依赖、无效模块和数据脚本报错等拒绝路径。用例使用临时文件，不需要游戏。
+换用 x64 工具环境和对应目录再执行一次。离线用例检查基础表与地图继承、[增量反查与候选丢弃](unit/references.cpp)、字段类型与连续读写、包排序与跨阶段组合。包括循环依赖、无效模块和数据脚本报错等拒绝路径。[Lua 语法检查](unit/syntax.cpp) 用插件同版本的 Lua 编译 examples 和 tests 下的脚本，不执行脚本。用例使用临时文件，不需要游戏。
 
 ## 六客户端回归
 

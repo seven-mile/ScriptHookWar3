@@ -16,6 +16,10 @@ try {
         & "$out/$test.exe"
         if ($LASTEXITCODE) { throw "$test failed" }
     }
+    cl.exe @common "$PSScriptRoot/syntax.cpp" /link "/LIBPATH:$deps/lib" lua.lib
+    if ($LASTEXITCODE) { throw "Lua syntax checker compilation failed" }
+    & "$out/syntax.exe" "$root/examples" "$root/tests"
+    if ($LASTEXITCODE) { throw "Lua syntax check failed" }
 } finally {
     Pop-Location
     Write-Host "Test binaries in $out"
