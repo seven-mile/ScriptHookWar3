@@ -9,7 +9,7 @@ return function()
         schema = 1,
         on_create = function()
             local trigger = J("CreateTrigger")
-            for _, text in ipairs({"-courier", "-upgrade", "-retire"}) do
+            for _, text in ipairs({"-courier", "-pouch", "-upgrade", "-retire"}) do
                 J("TriggerRegisterPlayerChatEvent", trigger, p, text, true)
             end
             J("TriggerAddAction", trigger, jass.code("command"))

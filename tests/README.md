@@ -227,4 +227,4 @@ visibility complete
 
 ## 可升级信使
 
-复制 [courier](../examples/courier) 整个目录，用 [courier.lua](clients/courier.lua) 替换 main.lua。使用新单机地图和未占用的 `Save\SHW3Courier.w3z`。六端对照地图为前三版 Booty Bay、后三版 Plunder Isle。脚本复用示例的命令处理，核对已有种族背包、错误类型和等级、旧实例失效、运输时无加成、扩缩容和卸载。动态发布第二种背包后装备五件攻击之爪，存档后缩容使加成从 30 变为 12。原地读档早期检查五件和加成 30，继续缩容、检查保留格的授予身份，最后卸载清零。日志须依次出现 `courier transport ok`、`courier published`、`courier restored` 和 `courier complete`。测试后移走该存档。
+复制 [courier](../examples/courier) 整个目录，用 [courier.lua](clients/courier.lua) 替换 main.lua。使用新单机地图和未占用的 `Save\SHW3Courier.w3z`。六端对照地图为前三版 Booty Bay、后三版 Plunder Isle。脚本复用示例的命令处理，核对已有种族背包、单个信使加格、旧实例失效、运输时无加成、升降级和卸载。动态背包第二级从四格私有扩到五格，装五件攻击之爪。公开更新到六格并关闭使用，私有容量仍为五，未覆盖的权限跟随公开值。保存后降级，加成从 30 变为 12。原地读档早期检查五件、加成 30 和权限。直接改定义缩到两格仍有五份加成，清除覆盖后第五件恢复可见，第六件新装备不产生加成。再验证降级时保留格的授予身份，最后卸载清零。日志须依次出现 `courier transport ok`、`courier published`、`courier restored` 和 `courier complete`。测试后移走该存档。
