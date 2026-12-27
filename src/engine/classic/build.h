@@ -190,6 +190,9 @@ struct GameBuild {
   MovementLayout movement;
   VitalLayout vitals;
   InventoryLayout inventory;
+  struct {
+    size_t detach, begin, end, canUse;
+  } grantOps;
   HeroLayout hero;
   AbilityLayout ability;
   SpellLayout spell;

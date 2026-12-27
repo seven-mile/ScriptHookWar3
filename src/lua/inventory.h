@@ -80,6 +80,16 @@ namespace equipment {
     return 1;
   }
 
+  template<bool regrant> int Change(lua_State* L) {
+    jass::RequireWorld(L);
+    auto& g = *static_cast<Grant*>(luaL_checkudata(L, 1, meta));
+    auto index = Current(L, g);
+    if (!index) return luaL_error(L, "stale item grant");
+    auto item = classic::BorrowAgent(jass::HandleAt(L, -1).value);
+    lua_pushboolean(L, classic::changeGrant(item, *index, regrant));
+    return 1;
+  }
+
   inline int ReadGrant(lua_State* L) {
     jass::RequireWorld(L);
     auto& g = *static_cast<Grant*>(luaL_checkudata(L, 1, meta));
@@ -91,6 +101,8 @@ namespace equipment {
     const auto index = Current(L, g);
     if (!index) return luaL_error(L, "stale item grant");
     if (key == "item") return 1;
+    if (key == "remove") { lua_pushcfunction(L, Change<false>); return 1; }
+    if (key == "regrant") { lua_pushcfunction(L, Change<true>); return 1; }
     if (key == "index") lua_pushinteger(L, *index + 1);
     else if (key == "type_id") lua_pushlstring(L, objects::rawcode::fromEngine(g.id).data(), objects::rawcode::width);
     else if (key == "definition") return objects::grantDefinition(L, *index, g.id);

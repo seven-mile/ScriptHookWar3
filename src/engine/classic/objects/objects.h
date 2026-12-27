@@ -37,7 +37,16 @@ namespace classic {
     std::optional<unsigned> grant{};
   };
   bool definitionAvailable(DefinitionTarget);
-  size_t constructGrant(size_t item, uint32_t id, const std::function<size_t(size_t)>& factory);
+  size_t constructGrant(size_t item, uint32_t id, const std::function<size_t(size_t)>& factory,
+                        std::optional<unsigned> index);
+  bool appendGrantLink(size_t item, unsigned index, uint32_t id);
+  void eraseGrantLink(size_t item, unsigned index, unsigned tail);
+  bool detachGrant(size_t item, unsigned index, uint32_t id);
+  bool equipGrant(size_t item, unsigned index, uint32_t id, bool explicitGrant);
+  size_t createGrant(size_t unit, uint32_t id, size_t item, unsigned slot, unsigned index);
+  std::optional<unsigned> addGrant(size_t item, uint32_t id, objects::Fields fields);
+  bool changeGrant(size_t item, unsigned index, bool regrant);
+  bool readGrantBase(uint32_t id, const std::function<void(const objects::Source&, objects::Database&)>& read);
   // Read against the published source. Private writes never join a public draft.
   bool readDefinition(DefinitionTarget, const std::function<void(const objects::Source&,
                       objects::Database&, const objects::Fields&)>& read);

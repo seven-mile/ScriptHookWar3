@@ -12,6 +12,7 @@ namespace objects {
     uint32_t id;
     std::optional<unsigned> grant;
     Fields* batch{};
+    bool draft{};
   };
 
   static classic::DefinitionTarget instance(lua_State* L, const View& view) {
@@ -29,14 +30,18 @@ namespace objects {
   static int instanceCommand(lua_State* L) {
     jass::RequireWorld(L);
     auto& view = *static_cast<View*>(lua_touserdata(L, lua_upvalueindex(2)));
-    auto a = instance(L, view);
+    auto a = view.draft ? classic::DefinitionTarget{} : instance(L, view);
     auto& batch = view.batch;
     try {
       std::string_view op = luaL_checkstring(L, 1);
       Fields fields;
       int count = 0;
       bool write = op == "set" || op == "unset" || op == "edit" || op == "reset";
-      bool ok = classic::readDefinition(a, [&](const Source& source, Database& db, const Fields& live) {
+      if (view.draft && !batch) throw std::runtime_error("expired grant initializer");
+      bool ok = view.draft ? classic::readGrantBase(view.id, [&](const Source& source, Database& db) {
+        if (!write) count = readProperty(L, source, db, *batch);
+        else if (op != "reset") fields = *batch;
+      }) : classic::readDefinition(a, [&](const Source& source, Database& db, const Fields& live) {
         const auto& current = batch ? *batch : live;
         if (!write) {
           count = readProperty(L, source, db, current);
@@ -77,6 +82,41 @@ namespace objects {
     if (target.grant) lua_pushvalue(L, 1);
     lua_pushcclosure(L, instanceCommand, target.grant ? 3 : 2);
     return definitionView(L, target.id);
+  }
+
+  int addGrant(lua_State* L) {
+    auto item = jass::CheckAgent(L, "item");
+    luaL_checktype(L, 2, LUA_TSTRING);
+    if (lua_rawlen(L, 2) != rawcode::width) return luaL_argerror(L, 2, "expected four-byte rawcode");
+    uint32_t id = rawcode::toEngine({lua_tostring(L, 2), rawcode::width});
+    if (classic::abilityKind(id) != classic::AbilityKind::Item)
+      return luaL_argerror(L, 2, "expected published item ability");
+    std::optional<unsigned> index;
+    if (lua_isnoneornil(L, 3)) index = classic::addGrant(item, id, {});
+    else {
+      luaL_checktype(L, 3, LUA_TFUNCTION);
+      // Keep the root alive on our stack even if the callback collects the proxy.
+      auto view = new (lua_newuserdatauv(L, sizeof(View), 0)) View{id, {}, nullptr, true};
+      lua_pushvalue(L, 3);
+      lua_pushnil(L);
+      lua_pushvalue(L, -3);
+      lua_pushcclosure(L, instanceCommand, 2);
+      int result;
+      {
+        Fields fields;
+        view->batch = &fields;
+        definitionView(L, id);
+        result = lua_pcall(L, 1, 0, 0);
+        view->batch = nullptr;
+        const auto& h = jass::HandleAt(L, 1);
+        if (result == LUA_OK && jass::Valid(h))
+          index = classic::addGrant(classic::BorrowAgent(h.value), id, std::move(fields));
+      }
+      if (result != LUA_OK) return lua_error(L);
+    }
+    if (!index) lua_pushnil(L);
+    else equipment::PushGrant(L, 1, *index, id);
+    return 1;
   }
 
   int abilityDefinition(lua_State* L) {

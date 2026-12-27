@@ -121,6 +121,10 @@
           "signature": "item.charges -> integer",
           "summary": "原生剩余使用次数。"
         },
+        "add_grant": {
+          "signature": "item:add_grant(type_id[, initialize]) -> grant | nil",
+          "summary": "追加已发布的物品技能，可先用 initialize(definition) 设置本项词缀。容量或提交失败返回 nil。穿戴中按背包 can_use 尝试授予，实际结果看 grant.ability。"
+        },
         "grants": {
           "signature": "item.grants -> grant[]",
           "summary": "按授予顺序返回数组快照。各项为实时视图。"
@@ -777,6 +781,14 @@
       "title": "grant — 物品授予项",
       "summary": "物品实例上的独立声明。跨穿脱、公开列表修改和原生末项搬移保留身份，可作 Lua 表键。删除后重新添加同类型会得到新声明。",
       "entries": {
+        "remove": {
+          "signature": "grant:remove() -> boolean",
+          "summary": "卸下本项技能并删除声明。成功时末项补位，其他声明保持身份。"
+        },
+        "regrant": {
+          "signature": "grant:regrant() -> boolean",
+          "summary": "按当前定义重新授予携带者，允许绕过 can_use。地面返回 false。旧技能先卸下，失败不回滚，不迁移冷却。"
+        },
         "is_valid": {
           "signature": "grant:is_valid() -> boolean",
           "summary": "物品和对应声明是否仍可访问。"

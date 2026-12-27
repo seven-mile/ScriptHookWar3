@@ -1,6 +1,6 @@
 #include "pch.h"
 #include "engine/classic/objects/variant_native.h"
-#include "engine/classic/ability.h"
+#include "engine/classic/inventory.h"
 #include "engine/classic/adapter.h"
 #include <detours/detours.h>
 #include <intrin.h>
@@ -40,10 +40,10 @@ namespace classic {
 
     // Nested factories begin at the public roots even when the outer
     // ability is still reading its private File.
-    Ptr create(Ptr unit, unsigned id, Ptr item, Ptr flags, Ptr arg) {
+    Ptr create(Ptr unit, unsigned id, Ptr item, Ptr flags, Ptr arg, std::optional<unsigned> index = {}) {
       if (current) {
         QueryScope suspended(nullptr);
-        return withPublicSource([&] { return create(unit, id, item, flags, arg); });
+        return withPublicSource([&] { return create(unit, id, item, flags, arg, index); });
       }
       auto original = [&] {
         return g_build->stackGlobals ? FactoryStack(factory)(unit, id, item, flags, arg)
@@ -58,13 +58,30 @@ namespace classic {
         auto result = original();
         if (result && !q.used) SessionTrace("grant factory missed definition lookup");
         return result;
-      });
+      }, index);
       // A failed native creation must never be retried.
       return invoked ? ability : original();
     }
     Ptr __fastcall factoryFast(Ptr u, unsigned id, Ptr i, Ptr f, Ptr arg) { return create(u, id, i, f, arg); }
     Ptr __cdecl factoryStack(Ptr u, unsigned id, Ptr i, Ptr f, Ptr arg) { return create(u, id, i, f, arg); }
 
+  }
+
+  size_t createGrant(size_t unit, uint32_t id, size_t item, unsigned slot, unsigned index) {
+    // Same notification bracket and zero-based inventory slot as the wear loop.
+    auto notify = [&](size_t rva) {
+      if (g_build->stackGlobals) reinterpret_cast<void(__cdecl*)(size_t)>(g_engineBase + rva)(unit);
+      else reinterpret_cast<void(__thiscall*)(size_t)>(g_engineBase + rva)(unit);
+    };
+    notify(g_build->grantOps.begin);
+    auto a = create(unit, id, item, 0, slot, index);
+    if (a) {
+      auto tag = AgentIdentity(a);
+      auto link = Grants::slots(item) + index * g_build->inventory.stride;
+      std::memcpy(reinterpret_cast<void*>(link), &tag, sizeof tag);
+    }
+    notify(g_build->grantOps.end);
+    return a;
   }
 
   bool attachAbilityFactory(size_t base, const GameBuild& build) {
