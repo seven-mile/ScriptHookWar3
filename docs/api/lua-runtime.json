@@ -108,6 +108,22 @@
         "type_id": {
           "signature": "item.type_id -> string",
           "summary": "当前四字节物品类型 ID，只读。与 data.items 的键相同。"
+        },
+        "carrier": {
+          "signature": "item.carrier -> unit | nil",
+          "summary": "携带者，地面物品为 nil。"
+        },
+        "slot": {
+          "signature": "item.slot -> integer | nil",
+          "summary": "在携带者背包中的一基槽号。"
+        },
+        "charges": {
+          "signature": "item.charges -> integer",
+          "summary": "原生剩余使用次数。"
+        },
+        "grants": {
+          "signature": "item.grants -> grant[]",
+          "summary": "按授予顺序返回数组快照。各项为实时视图。"
         }
       }
     },
@@ -170,6 +186,10 @@
         "abilities_of_class": {
           "signature": "unit:abilities_of_class(class) -> ability[]",
           "summary": "按四字节原生类 ID 精确匹配全部实例。"
+        },
+        "inventory": {
+          "signature": "unit.inventory -> inventory | nil",
+          "summary": "当前背包组件。存在时仍可能受科技限制。"
         }
       }
     },
@@ -716,6 +736,66 @@
         "show": {
           "signature": "ability:show() -> boolean",
           "summary": "只减少一层隐藏计数。失效、已卸载或无隐藏层时返回 false。成功不保证按钮可见。"
+        },
+        "item": {
+          "signature": "ability.item -> item | nil",
+          "summary": "授予此能力的物品。"
+        },
+        "grant": {
+          "signature": "ability.grant -> grant | nil",
+          "summary": "通过实际能力链接定位来源，无法核对时为 nil。"
+        }
+      }
+    },
+    "inventory": {
+      "title": "inventory — 物品栏",
+      "summary": "只读组件。用 inv[1] 到 inv[inv.capacity] 访问真实槽位，空位返回 nil。详见[装备检查](../modding/inventory.md)。",
+      "entries": {
+        "unit": {
+          "signature": "inventory.unit -> unit",
+          "summary": "背包所属单位。"
+        },
+        "ability": {
+          "signature": "inventory.ability -> ability",
+          "summary": "原生背包能力。"
+        },
+        "capacity": {
+          "signature": "inventory.capacity -> integer",
+          "summary": "游戏报告的物品栏容量。"
+        },
+        "count": {
+          "signature": "inventory.count -> integer",
+          "summary": "当前占用的槽位数。"
+        },
+        "items": {
+          "signature": "inventory:items() -> iterator, inventory, integer",
+          "summary": "按槽号升序遍历非空槽，返回槽号和物品。"
+        }
+      }
+    },
+    "grant": {
+      "title": "grant — 物品授予项",
+      "summary": "按物品、位置和技能类型区分，同一声明可以跨多次穿脱。",
+      "entries": {
+        "is_valid": {
+          "signature": "grant:is_valid() -> boolean",
+          "summary": "物品和对应声明是否仍可访问。"
+        },
+        "item": {
+          "signature": "grant.item -> item",
+          "summary": "声明所属物品。"
+        },
+        "index": {
+          "signature": "grant.index -> integer",
+          "summary": "从 1 开始的授予序号，与背包槽号无关。"
+        },
+        "type_id": {
+          "signature": "grant.type_id -> string",
+          "summary": "声明的技能类型 ID。"
+        },
+        "ability": {
+          "signature": "grant.ability -> ability | nil",
+          "summary": "当前挂载的能力。地面物品、空洞或不匹配时为 nil。"
         }
       }
     }

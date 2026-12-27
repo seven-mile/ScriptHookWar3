@@ -5,12 +5,13 @@
 #include "engine/classic/vital.h"
 #include "engine/classic/hero.h"
 #include "lua/ability.h"
+#include "lua/inventory.h"
 
 namespace components {
   // A widget caches its views by logical slot, never by native address.
   enum class View {
     Appearance, Animation, Life, Mana, Movement, Defense, Attack, Weapons, First, Second,
-    Hero, Strength, Agility, Intelligence
+    Hero, Strength, Agility, Intelligence, Inventory
   };
   constexpr char meta[] = "shw3.component";
 
@@ -39,7 +40,8 @@ namespace components {
   template<View view> int Get(lua_State* L) {
     jass::RequireWorld(L);
     const auto& unit = jass::CheckHandle(L, 1);
-    if ((view == View::Hero && !classic::Hero::borrow(unit.value).ability) ||
+    if ((view == View::Inventory && !classic::Inventory::borrow(unit.value).ability) ||
+        (view == View::Hero && !classic::Hero::borrow(unit.value).ability) ||
         (view == View::Appearance && !classic::Appearance{classic::BorrowAgent(unit.value)}.sprite()) ||
         (view == View::Attack && !classic::Attack::borrow(unit.value)) ||
         (view == View::Movement && !classic::Movement::borrow(unit.value))) {
@@ -521,8 +523,60 @@ namespace components {
     return 1;
   }
 
+  inline classic::Inventory Inventory(lua_State* L, const Receiver& r) {
+    if (r.view != View::Inventory) luaL_argerror(L, 1, "inventory expected");
+    auto inv = classic::Inventory::borrow(r.handle);
+    if (!inv.ability) luaL_error(L, "inventory component unavailable");
+    return inv;
+  }
+
+  inline int NextItem(lua_State* L) {
+    const auto inv = Inventory(L, Check(L));
+    auto pos = luaL_optinteger(L, 2, 0);
+    if (pos < 0 || pos >= inv.capacity) return 0;
+    for (int i = static_cast<int>(pos) + 1; i <= inv.capacity; ++i) {
+      if (auto h = inv.item(i)) {
+        lua_pushinteger(L, i);
+        jass::PushHandle(L, h, "item");
+        return 2;
+      }
+    }
+    return 0;
+  }
+
+  inline int Items(lua_State* L) {
+    Inventory(L, Check(L));
+    lua_pushcfunction(L, NextItem);
+    lua_pushvalue(L, 1);
+    lua_pushinteger(L, 0);
+    return 3;
+  }
+
+  inline int ReadInventory(lua_State* L, const Receiver& r) {
+    auto inv = Inventory(L, r);
+    if (lua_type(L, 2) == LUA_TNUMBER) {
+      auto slot = luaL_checkinteger(L, 2);
+      auto h = slot >= 1 && slot <= inv.capacity ? inv.item(static_cast<int>(slot)) : 0;
+      if (h) jass::PushHandle(L, h, "item");
+      else lua_pushnil(L);
+      return 1;
+    }
+    const auto key = Key(L);
+    if (key == "unit") return 1;
+    if (key == "ability") return jass::PushAgent(L, inv.ability, "ability");
+    if (key == "capacity") lua_pushinteger(L, inv.capacity);
+    else if (key == "count") {
+      int n = 0;
+      for (int i = 1; i <= inv.capacity; ++i) if (inv.item(i)) ++n;
+      lua_pushinteger(L, n);
+    } else if (key == "items") lua_pushcfunction(L, Items);
+    else return luaL_error(L, "unknown inventory member");
+    return 1;
+  }
+
   inline int Index(lua_State* L) {
     const auto r = Check(L);
+    if (r.view == View::Inventory) return ReadInventory(L, r);
     if (r.view == View::Hero) return ReadHero(L, r, Key(L));
     if (IsAttribute(r.view)) return ReadAttribute(L, r, Key(L));
     if (r.view == View::Life || r.view == View::Mana) return ReadVital(L, Vital(L, r), Key(L));
@@ -590,6 +644,7 @@ namespace components {
 
   inline int Write(lua_State* L) {
     const auto r = Check(L);
+    if (r.view == View::Inventory) return luaL_error(L, "inventory is read-only");
     if (r.view == View::Hero) {
       const auto h = Hero(L, r);
       const auto key = Key(L);
