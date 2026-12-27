@@ -220,3 +220,7 @@ visibility complete
 复制 [英雄示例](../examples/heroes)，用 [heroes.lua](clients/heroes.lua) 替换 main.lua，保留模块和清单。在上述普通单机地图使用空闲的 `Save\SHW3Heroes.w3z` 槽。脚本依赖这些地图的默认英雄平衡常数和等级表。
 
 覆盖步兵、三种主属性、生命魔法策略、升级事件、已学技能降级、技能点、装备加成与本体修改。带圆环保存五级英雄，摘装备并转生，再原地读档。加载事件内核对属性和派生值，随后摘装备、转生并觉醒。日志依次出现 `heroes prepared`、`heroes restored`、`heroes complete`。
+
+## Inventory 与装备来源
+
+复制 [背包示例](../examples/inventory)，用 [inventory.lua](clients/inventory.lua) 替换 main.lua，把 [inventory-data.lua](clients/inventory-data.lua) 复制为 data.lua，保留 lua/inspect.lua 和模块清单。使用空闲的 Ieq1 和 `Save\SHW3Inventory.w3z`，在上述普通单机地图启动。脚本会保存并原地读档。确认地面出现三条未挂载的 AIt6，选中圣骑士和读档后各打印一次 Inventory 1/6，最后出现 `inv complete`。另可直接安装未替换的示例并输入 `-gear` 检查地面物品和单位。
