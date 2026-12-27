@@ -4,6 +4,18 @@
 
 把 [selection](../../examples/ui/selection) 和 [squad](../../examples/ui/squad) 两个目录直接放进 `mods/`。单机进入普通地图，框选几名同类单位。两个窗口都叫 Field kit，左侧可以固定一名伤员并治疗，右侧可以只显示受伤成员，点击 Focus 切换选择。固定后改变选择，左侧仍显示原来的单位。读档后局部选择和界面状态重新开始。
 
+## 用 Studio 比较实例和公开类型
+
+把 [Studio](../../examples/studio) 目录整体复制到 `mods/studio`，在单机 JASS 地图开新局。这个独立 Lua 包使用与其它 Mod 相同的公开接口。暂时只有鼠标操作，原始 ID 和字段名使用 ASCII 显示。请先备份存档。
+
+1. 选中一个步兵，在 Selection Inspector 横向拖动 HP max，再选另一个步兵。只有刚才的单位改变。Pin 可以把左侧面板固定到当前实例。移除对象后会解除固定。
+2. 点击 Browse hfoo，右侧 Object Browser 切换到公开类型。用 Fields 翻页找到 `uhpm HP`，横向拖动数值。改动先留在面板内，Discard 放弃本次草稿，Apply to type 把本行多个字段放进一次物编事务。提交完成后再训练一个步兵，比较它与之前两个实例。公开定义不会自动迁移全部实例属性。
+3. 点击 Back 返回列表。切换 units、items、abilities 或 upgrades，用左右按钮翻页或水平拖动 Page 快进。Refresh 重新读取 ID 列表，包含其他 Mod 新建的对象。技能和科技的 Level 0 表示基础行，1 起为等级行。
+
+左侧面板只对有相应组件的存活单位提供生命、魔法、基础移速和武器参数编辑。地面物品可以查看授予列表、修改使用次数。左侧写入立即交给游戏，不能通过右侧的 Discard 撤销。右侧只编辑已有数值的 int、real、unreal 字段，等级数量只读。它直接操作公开物编数据，不会推断地图自定义规则、科技效果参数的业务约束或推荐数值范围。
+
+有草稿时请先应用或放弃，再切换对象或等级。若其他 Mod 在此期间改了同一字段，Studio 会拒绝覆盖，请放弃草稿后重试。`applied` 表示整批发布完成，回读值以后续视图为准。`rejected` 或 `fault` 见[事务边界](objects.md#事务和生命周期)。选中状态和草稿不随存档恢复，已发布物编遵循框架的存读档规则。
+
 ## 每次更新都描述当前界面
 
 ```lua
@@ -38,6 +50,20 @@ end
 可以传入第三个参数指定首次显示时的客户区像素位置和大小，例如 `ui.window("Vitals", draw, {x = 32, y = 80, width = 360, height = 190})`。四项须为有限数值，宽高须为正。后续帧保留玩家拖动和缩放的结果。省略时由 ImGui 决定，多个包的窗口可能重叠。
 
 窗口折叠后跳过其内容。设备未就绪、窗口最小化或图形路径不受支持时，整个 `on_ui` 也可能跳过。计时和必须执行的工作应当留在 [Session 回调](session.md)。未捕获的 UI 错误会停用这个包本局的 `on_ui`，已生效的游戏写入不会撤销。
+
+## 数值和布局
+
+`ui.drag_int` 和 `ui.drag_float` 返回本帧是否改变及操作后的值。水平拖动的速度按每像素增量传入，必须为正有限数。可省略上下限，提供时要求上限大于下限。控件不会在静止时把原值改到范围内。取消输入不会回滚先前已经执行的实例写入。
+
+```lua
+local changed, range = ui.drag_float("Range", weapon.range, 1, 0, 100000)
+if changed then weapon.range = range end
+ui.same_line()
+if ui.button("Reset") then weapon.range = original end
+ui.separator()
+```
+
+用 `ui.same_line()` 把下一个控件放到上一项右侧，`ui.separator()` 在当前窗口画分隔线。公开物编发布可能阻塞游戏线程。像 Studio 一样用普通 Lua 值保存草稿，点击确认再写入，避免每帧重建类型。
 
 ## 同名控件
 

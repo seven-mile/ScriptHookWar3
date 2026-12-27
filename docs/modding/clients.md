@@ -33,6 +33,6 @@
 
 ## 未纳入本版
 
-Inspector、完整 Lua 热替换和原生 Lua 地图支持均不在正式接口内。Ctrl+F7、Ctrl+F8 和 objects.reload 不再有作用。修改磁盘上的包后重新载图。需要在当前局调整单个单位时，参考[实例接口](native.md)。
+旧版内置 Inspector、完整 Lua 热替换和原生 Lua 地图支持均不在正式接口内。Ctrl+F7、Ctrl+F8 和 objects.reload 不再有作用。修改磁盘上的包后重新载图。需要在当前局调整单个单位时，参考[实例接口](native.md)。
 
 通过同一套样例不意味着存档可跨版本迁移。1.31 两种位宽都需要已有宿主。参见[安装说明](../../readme.md)和[回归步骤](../../tests/README.md)。
