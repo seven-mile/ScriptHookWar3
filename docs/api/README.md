@@ -46,6 +46,28 @@ end
 
 在使用处用 `---@type MyHolyLightLevel` 标注保存圣光等级视图的局部变量。不要把该字段加入所有技能共享的 `shw3.AbilityLevel`。
 
+### 给当前地图补全 rawcode
+
+例如已核对当前地图有步兵和圣骑士，可以在编辑器库中单独放入以下文件。保留集合继承，以便继续用变量或实例索引。只声明确定存在的 ID。
+
+```lua
+---@meta
+---@class MapUnits: shw3.units
+---@field hfoo shw3.UnitDefinition # 步兵
+---@field Hpal shw3.UnitDefinition # 圣骑士
+
+---@class MapData: shw3.data
+---@field units MapUnits
+```
+
+在 data.lua 中局部标注，或对 Session 物编回调中的参数做同样处理。在 `content.units.` 后可以看到这两个候选。换地图时应切换对应的标注库，`@cast` 本身不会检查游戏数据。
+
+```lua
+local content = data
+---@cast content MapData
+local footman = content.units.hfoo
+```
+
 ## 修改方法
 
 1. 在 [lua-runtime.json](lua-runtime.json) 维护签名和说明。参数用 `name: type`，可选参数用 `name?: type`，多参数用逗号加空格分隔。回调和策略名放在 `types.aliases`，继承关系和补充字段分别放在 `types.bases` 与 `types.fields`。
