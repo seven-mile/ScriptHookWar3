@@ -15,28 +15,6 @@ namespace classic {
       return {handle, a, CallFn<int>("UnitInventorySize", handle)};
     }
 
-    static const char* install(size_t handle, uint32_t id, int level) {
-      auto u = BorrowAgent(handle);
-      if (!u) return "invalid_unit";
-      if (InventorySlot(u)) return "already_present";
-      const auto levels = inventoryLevels(id);
-      if (!levels) return "unknown_type";
-      if (!*levels) return "wrong_class";
-      if (level < 1 || level > *levels) return "invalid_level";
-
-      size_t match;
-      if (!UniqueAbility(u, id, match) || match) return "already_present";
-      const auto identity = AgentIdentity(u);
-      if (!CallFn<bool>("UnitAddAbility", handle, id)) return "not_applied";
-      // Native calls can reenter. Never compensate a failure by removing an ID.
-      u = BorrowAgent(handle);
-      auto a = InventorySlot(u);
-      if (!a || AgentIdentity(u) != identity || AbilityOwner(a) != u || AbilityId(a) != id ||
-          AgentClassId(a) != 'AInv' || !UniqueAbility(u, id, match) || match != a) return "not_applied";
-      if (AbilityLevel(a) != level && SetAbilityLevel(a, level) != level) return "not_applied";
-      return nullptr;
-    }
-
     size_t item(int slot) const {
       if (slot < 1 || slot > capacity) return 0;
       return CallFn<size_t>("UnitItemInSlot", unit, slot - 1);

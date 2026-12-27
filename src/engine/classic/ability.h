@@ -56,8 +56,11 @@ namespace classic {
   }
 
   inline bool Ordinary(uint32_t id) {
-    auto code = objects::rawcode::fromEngine(id);
-    return ordinaryAbility({code.data(), objects::rawcode::width});
+    return abilityKind(id) == AbilityKind::Ordinary;
+  }
+
+  inline size_t InventorySlot(size_t unit) {
+    return unit ? MemRead(unit + g_build->inventory.component) : 0;
   }
 
   // ID-based natives are only unambiguous for a single exact match.
@@ -75,15 +78,18 @@ namespace classic {
   inline size_t AddAbility(size_t handle, uint32_t id) {
     auto unit = BorrowAgent(handle);
     size_t match;
-    if (!unit || !Ordinary(id) || !UniqueAbility(unit, id, match) || match) return 0;
+    if (!unit) return 0;
+    const auto kind = abilityKind(id);
+    if (kind == AbilityKind::Inventory) {
+      if (InventorySlot(unit)) return 0; // Includes technology-locked racial backpacks.
+    } else if (kind != AbilityKind::Ordinary) return 0;
+    if (!UniqueAbility(unit, id, match) || match) return 0;
     const auto identity = AgentIdentity(unit);
     if (!CallFn<bool>("UnitAddAbility", handle, id)) return 0;
     unit = BorrowAgent(handle);
-    return unit && AgentIdentity(unit) == identity && UniqueAbility(unit, id, match) ? match : 0;
-  }
-
-  inline size_t InventorySlot(size_t unit) {
-    return unit ? MemRead(unit + g_build->inventory.component) : 0;
+    if (!unit || AgentIdentity(unit) != identity || !UniqueAbility(unit, id, match) || !match) return 0;
+    if (kind == AbilityKind::Inventory && InventorySlot(unit) != match) return 0;
+    return match;
   }
 
   inline size_t UniqueOwnerHandle(size_t a) {

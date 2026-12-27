@@ -173,7 +173,7 @@
         },
         "add_ability": {
           "signature": "unit:add_ability(id) -> ability | nil",
-          "summary": "给现有单位添加已发布的普通技能，返回新挂载的实例。重复 ID、未知或不支持的类型、失效单位或未确认新增时返回 nil。"
+          "summary": "立即挂载已发布的普通技能或背包能力。已有背包时拒绝再装。重复 ID、未知或不支持的类型、失效单位或未确认新增时返回 nil。非英雄使用物品可能导致旧版崩溃，见[背包指南](../modding/inventory.md)。"
         },
         "ability": {
           "signature": "unit:ability(id) -> ability | nil",
@@ -190,10 +190,6 @@
         "inventory": {
           "signature": "unit.inventory -> inventory | nil",
           "summary": "当前背包组件。存在时仍可能受科技限制。"
-        },
-        "add_inventory": {
-          "signature": "unit:add_inventory(id [, level]) -> inventory | nil, reason",
-          "summary": "立即安装已发布的 AInv 类能力，默认 1 级。已有背包不替换。失败返回 nil 和原因。非英雄使用物品可能导致旧版崩溃，详见[背包指南](../modding/inventory.md)。"
         }
       }
     },
@@ -675,7 +671,7 @@
         },
         "definition": {
           "signature": "ability.definition -> definition | nil",
-          "summary": "已挂载技能的实例定义视图。通过 levels[n] 读写有数值编码的 AbilityData 等级字段，赋 nil 恢复继承。内建组件、原生私有副本或无法解析的定义返回 nil。"
+          "summary": "已挂载技能的实例定义视图。通过 levels[n] 读写有数值编码的 AbilityData 等级字段，赋 nil 恢复继承。支持背包，修改配置不迁移现有物品。其余受限组件、已有原生私有副本或无法解析的定义返回 nil。"
         },
         "mana_cost": {
           "signature": "ability.mana_cost -> integer | nil",
@@ -761,7 +757,7 @@
         },
         "ability": {
           "signature": "inventory.ability -> ability",
-          "summary": "原生背包能力。"
+          "summary": "原生背包能力。通过它升降级或卸载，见[背包指南](../modding/inventory.md)。"
         },
         "capacity": {
           "signature": "inventory.capacity -> integer",
@@ -769,7 +765,7 @@
         },
         "count": {
           "signature": "inventory.count -> integer",
-          "summary": "当前占用的槽位数。"
+          "summary": "当前容量内的非空格数。直接修改定义缩容可能隐藏仍在生效的装备。"
         },
         "items": {
           "signature": "inventory:items() -> iterator, inventory, integer",
