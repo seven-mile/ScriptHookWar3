@@ -152,6 +152,8 @@ local StockFields = {}
 ---@field model string?
 ---@field abilities shw3.list
 ---@field hero_abilities shw3.list
+---@field upgrades shw3.list
+---@field researches shw3.list
 ---@field sells shw3.list
 local UnitDefinition = {}
 
@@ -164,6 +166,39 @@ function UnitDefinition:derive(id) end
 ---@param id? string
 ---@return shw3.UnitDefinition
 function UnitDefinition:clone(id) end
+
+---@class shw3.UpgradeDefinition: shw3.object
+---@field levels shw3.UpgradeLevel[]
+---@field effects shw3.UpgradeEffect[]
+---@field level_count integer?
+---@field gold_cost integer?
+---@field lumber_cost integer?
+---@field time integer?
+local UpgradeDefinition = {}
+
+---从游戏基础原型派生。载图时必须提供 ID。
+---@param id? string
+---@return shw3.UpgradeDefinition
+function UpgradeDefinition:derive(id) end
+
+---复制当前有效覆盖。载图时必须提供 ID。
+---@param id? string
+---@return shw3.UpgradeDefinition
+function UpgradeDefinition:clone(id) end
+
+---@class shw3.UpgradeEffect
+---@field kind string?
+---@field base number?
+---@field increment number?
+---@field code shw3.AbilityDefinition|shw3.UnitDefinition|nil
+local UpgradeEffect = {}
+
+---@class shw3.UpgradeLevel
+---@field name string?
+---@field tip string?
+---@field ubertip string?
+---@field art string?
+local UpgradeLevel = {}
 
 ---技能定义。支持载图和对局编辑。levels 从 1 开始。
 ---@class shw3.abilities
@@ -345,6 +380,7 @@ function attribute:add_base(delta, policy) end
 ---@field items shw3.schema
 ---@field buffs shw3.schema
 ---@field upgrades shw3.schema
+---@field upgrade_effects shw3.schema
 ---@field destructables shw3.schema
 ---@field doodads shw3.schema
 local catalog = {}
@@ -396,6 +432,7 @@ function ctx_session.time() end
 ---@class shw3.data
 ---@field units shw3.units
 ---@field abilities shw3.abilities
+---@field upgrades shw3.upgrades
 ---@field items shw3.items
 ---@field schema shw3.catalog
 data = {}
@@ -669,6 +706,15 @@ function objects.item(id) end
 ---@return string[]
 function objects.item_ids() end
 
+---构造科技的低层引用，不检查是否存在。
+---@param id string
+---@return shw3.ref
+function objects.upgrade(id) end
+
+---列出当前科技 ID。
+---@return string[]
+function objects.upgrade_ids() end
+
 ---由 `ctx.game.player(id)` 或 JASS 返回的 player 共享这些方法。
 ---@class shw3.player: shw3.agent
 local player = {}
@@ -788,6 +834,11 @@ function unit:abilities_of_class(class) end
 ---@field [string] shw3.UnitDefinition?
 ---@field [shw3.unit] shw3.UnitDefinition?
 local units = {}
+
+---科技定义。等级从 1 开始，effects 为四个固定槽，修改定义不回算研究历史。
+---@class shw3.upgrades
+---@field [string] shw3.UpgradeDefinition?
+local upgrades = {}
 
 ---所有单位共享相同的接口。死亡期间只读。数字上限为 2^24 点，详见[生命与魔法](../modding/vitals.md)。
 ---@class shw3.vital

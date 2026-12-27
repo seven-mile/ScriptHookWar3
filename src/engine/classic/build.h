@@ -104,6 +104,11 @@ struct ItemLayout {
   static constexpr size_t storage = 0x238; // largest ItemData database, Win64
   static constexpr size_t rowWords = 3;
 };
+// Upgrades have a Source like every other family. Their gameplay
+// records materialize per player, outside the global Definition pools.
+constexpr bool hasGlobalDefinition(objects::Kind kind) {
+  return kind != objects::Kind::Upgrade;
+}
 struct DefinitionLayout {
   objects::ByKind<size_t> tables;
   size_t hash, init, bind, build, ability;
@@ -242,7 +247,7 @@ struct GameBuild {
     // The native File factory dispatches on the low 32 bits of Owner word 1.
     // Values are shared by all Classic builds, independent of Kind ordinals.
     static constexpr ::objects::ByKind<unsigned> category{
-        /* Unit */ 0, /* Ability */ 4, /* Item */ 1};
+        /* Unit */ 0, /* Ability */ 4, /* Item */ 1, /* Upgrade */ 6};
   } assembly;
   ObjectLayout objects;
   std::string_view framePrefix;

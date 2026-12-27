@@ -83,12 +83,16 @@
 
 ## 扩展可编辑对象种类
 
-[对象种类表](../../src/objects/database.h)只列出可以实际读写的种类。科技和可破坏物目前能发现元数据，尚未接入读写。添加一种对象时依次检查以下边界。
+[对象种类表](../../src/objects/database.h)只列出可以实际读写的种类。可破坏物目前能发现元数据，尚未接入读写。添加一种对象时依次检查以下边界。
 
 1. 在 Kind 末尾、Count 前追加枚举，再按相同顺序填写 families。已有编号用于 Lua 桥接，保留原顺序。声明文件后缀、主表、元数据、Profile 来源、字段编码和动态 ID 前缀。[地图文件](../../src/objects/map_wire.h)按编码决定是否读写等级与列，不能从“是不是技能”推断。不同文件格式需要独立验证。
 2. 在 [Source](../../src/objects/source.cpp) 接入实际表、默认值和引用语义，检查专属字段规则和 [Lua 模型](../../src/lua/object_model.inc)。能解析元数据不代表可以沿用技能的等级或单位的 Profile 查询。
-3. 核对 `GameBuild::Assembly::category`。原生工厂读取 Owner 第二个指针字的低 32 位选择物编文件。单位 0、技能 4、物品 1 是六端共用的游戏编号，与框架 Kind 序号和加载顺序无关。私有装配用该编号请求文件，真实装配用它识别交付目标。在每个构建填入 objects.files 和已启用 view 的各列。列按 families 排列，缺少非零入口会在编译时失败。开局等待所有文件交付。用 inspect-port.py 的 CCustomItemData 和 .w3t 扩展名候选核对物品 File，再对照实际装配。六端核对中，1.20e 只命中扩展名，1.24e 至 1.29.2 两者都命中，1.31.1 双架构只命中 RTTI。核对每个家族的 Reader、Owner 和 Metadata 换源入口。若某客户端没有这种原生加载过程，先处理该客户端的支持范围，不能填假地址或沿用其他种类的入口。
+3. 核对 `GameBuild::Assembly::category`。原生工厂读取 Owner 第二个指针字的低 32 位选择物编文件。单位 0、技能 4、物品 1、科技 6 是六端共用的游戏编号，与框架 Kind 序号和加载顺序无关。私有装配用该编号请求文件，真实装配用它识别交付目标。在每个构建填入 objects.files 和已启用 view 的各列。列按 families 排列，缺少非零入口会在编译时失败。开局等待所有文件交付。用 inspect-port.py 的 CCustomItemData 和 .w3t 扩展名候选核对物品 File，再对照实际装配。六端核对中，1.20e 只命中扩展名，1.24e 至 1.29.2 两者都命中，1.31.1 双架构只命中 RTTI。核对每个家族的 Reader、Owner 和 Metadata 换源入口。若某客户端没有这种原生加载过程，先处理该客户端的支持范围，不能填假地址或沿用其他种类的入口。
 4. 先用同 rawcode 跨文件往返测试检查隔离，再在普通地图验证首次加载。同步验证换源、还原和读档。[发布阶段](../../src/engine/classic/objects/publication.cpp)和当前快照格式都在编译期核对家族集合。扩充快照时保留旧版段序和解码入口。
+
+### 科技定位
+
+从原生文件工厂的类别 6 核对 W3Q。Reader 构造关联 UpgradeData 和 upgradeid，Metadata 构造关联 UpgradeMetaData 和 ID。六个客户端都有独立的 Owner、Reader 和 Metadata。保持 Definition 表项为零，见 `hasGlobalDefinition`。验证时在注册前预查未知 ID，发布后读取名称、改名并分别让不同玩家研究。只检查 Lua 读回会漏掉缓存及玩家历史的差异。
 
 ### 物品重建的定位证据
 

@@ -342,12 +342,13 @@ main.lua 返回的 factory 函数在 Session 建立时收到的唯一参数，�
 
 [物编指南](../modding/objects.md) · [装备示例](../../examples/equipment/data.lua)
 
-Data Stage 直接使用 `data`。Session 在 `ctx.objects.read` 或 `ctx.objects.edit` 的闭包内使用参数 `data`，后者只允许写入运行期支持的家族。集合用四字符 ID 查询。Session 也接受同家族实例，按当前 type_id 查询公开定义。找不到返回 nil，`pairs` 按 ID 遍历。对象以 `.id` 取 ID。下表的 schema 指 `data.schema.<目录>`，list 指引用列表。低层 `objects` 和其返回的 ref 仅在 Data Stage 可用。
+Data Stage 直接使用 `data`。Session 在 `ctx.objects.read` 或 `ctx.objects.edit` 的闭包内使用参数 `data`，后者只允许写入运行期支持的家族。集合用四字符 ID 查询。Session 的单位、技能和物品集合也接受同家族实例，按当前 type_id 查询公开定义。找不到返回 nil，`pairs` 按 ID 遍历。对象以 `.id` 取 ID。下表的 schema 指 `data.schema.<目录>`，list 指引用列表。低层 `objects` 和其返回的 ref 仅在 Data Stage 可用。
 
 | 签名 | 说明 |
 | --- | --- |
 | `data.units[id \| unit] -> UnitDefinition?` | 单位定义。支持载图和对局编辑，sells 是物品列表。 |
 | `data.abilities[id \| ability] -> AbilityDefinition?` | 技能定义。支持载图和对局编辑。levels 从 1 开始。 |
+| `data.upgrades[id] -> UpgradeDefinition?` | 科技定义。等级从 1 开始，effects 为四个固定槽，修改定义不回算研究历史。 |
 | `data.items[id \| item] -> ItemDefinition?` | 物品定义。支持载图和对局编辑。abilities 是技能列表。 |
 | `schema:field(id: string) -> descriptor?` | 按字段 ID 查询描述副本。 |
 | `schema:fields() -> descriptor[]` | 枚举该目录的字段描述副本。 |
@@ -363,16 +364,19 @@ Data Stage 直接使用 `data`。Session 在 `ctx.objects.read` 或 `ctx.objects
 | `objects.ability_ids() -> string[]` | 列出当前技能 ID。 |
 | `objects.item(id: string) -> ref` | 构造物品的低层引用，不检查是否存在。 |
 | `objects.item_ids() -> string[]` | 列出当前物品 ID。 |
+| `objects.upgrade(id: string) -> ref` | 构造科技的低层引用，不检查是否存在。 |
+| `objects.upgrade_ids() -> string[]` | 列出当前科技 ID。 |
 | `ref:derive(id: string) -> ref` | 派生同家族类型并返回低层引用。 |
 | `ref:get(field: string, level?: integer, column?: integer) -> any` | 按字段 ID 读取原始值，等级和列默认 0。 |
 | `ref:set(field: string, value: string\|number, kind?: Wire, level?: integer, column?: integer) -> ref` | 写入原始值。kind 取 int、real、unreal 或 string。 |
 
 ### 固定字段别名
 
-下列映射取自内嵌 Lua。unitAliases、spellAliases、itemAliases 分别用于单位、技能和物品。右侧是字段 ID。等级字段通过 `ability.levels[n]` 读写。实际可用字段以当前客户端的 schema 为准。
+下列映射取自内嵌 Lua。unitAliases、spellAliases、itemAliases、upgradeAliases 分别用于单位、技能、物品和科技。右侧是字段 ID。等级字段通过 `ability.levels[n]` 或 `upgrade.levels[n]` 读写。实际可用字段以当前客户端的 schema 为准。
 
 ```lua
 local unitAliases={
+    upgrades="upgr", researches="ures",
     life={max="uhpm"}, abilities="uabi", hero_abilities="uhab", sells="usei",
     strength={base="ustr",growth="ustp"}, agility={base="uagi",growth="uagp"},
     intelligence={base="uint",growth="uinp"}, model="umdl",
@@ -383,6 +387,7 @@ local spellAliases={cast_range="aran",cooldown="acdn",mana_cost="amcs",level_cou
     capacity="inv1",drop_on_death="inv2",can_use="inv3",can_pick_up="inv4",can_drop="inv5"}
 local itemAliases={abilities="iabi", gold_cost="igol", lumber_cost="ilum", model="ifil",
                    stock={max="isto",start="isst",regen="istr"}}
+local upgradeAliases={level_count="glvl",gold_cost="gglb",lumber_cost="glmb",time="gtib"}
 ```
 
 ### 签名中的类型
@@ -423,7 +428,10 @@ local itemAliases={abilities="iabi", gold_cost="igol", lumber_cost="ilum", model
 | `SelectionSnapshot` | — | `focus: unit\|item\|nil`, `units: unit[]`, `subgroups: unit[][]`, `active: integer?` |
 | `Sequence` | — | `index: integer`, `name: string`, `duration: number` |
 | `StockFields` | — | `max: integer?`, `start: integer?`, `regen: integer?` |
-| `UnitDefinition` | object | `life: LifeFields`, `strength: AttributeFields`, `agility: AttributeFields`, `intelligence: AttributeFields`, `attacks: AttackFields[]`, `model: string?`, `abilities: list`, `hero_abilities: list`, `sells: list` |
+| `UnitDefinition` | object | `life: LifeFields`, `strength: AttributeFields`, `agility: AttributeFields`, `intelligence: AttributeFields`, `attacks: AttackFields[]`, `model: string?`, `abilities: list`, `hero_abilities: list`, `upgrades: list`, `researches: list`, `sells: list` |
+| `UpgradeDefinition` | object | `levels: UpgradeLevel[]`, `effects: UpgradeEffect[]`, `level_count: integer?`, `gold_cost: integer?`, `lumber_cost: integer?`, `time: integer?` |
+| `UpgradeEffect` | — | `kind: string?`, `base: number?`, `increment: number?`, `code: AbilityDefinition\|UnitDefinition\|nil` |
+| `UpgradeLevel` | — | `name: string?`, `tip: string?`, `ubertip: string?`, `art: string?` |
 | `ability` | agent | — |
 | `agent` | handle | — |
 | `code` | — | — |

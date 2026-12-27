@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "engine/classic/build.h"
 #include "engine/classic/objects/objects.h"
 #include "engine/classic/objects/publication_native.h"
 #include "objects/rawcode.h"
@@ -11,7 +12,7 @@ namespace classic {
     auto keys = changes.modified;
     keys.insert(changes.added.begin(), changes.added.end());
     keys.insert(changes.consumers.begin(), changes.consumers.end());
-    constexpr std::array passes{Kind::Ability, Kind::Item, Kind::Unit};
+    constexpr std::array passes{Kind::Upgrade, Kind::Ability, Kind::Item, Kind::Unit};
     static_assert(std::ranges::is_permutation(passes, objects::families, {}, {}, &objects::Family::kind));
     if (!install())
       return Publication::Rejected;
@@ -22,7 +23,7 @@ namespace classic {
     // point to a pseudo-unit (HERO) or a cold skill without a Definition.
     for (auto k : passes)
       for (auto& key : keys)
-        if (key.kind == k) {
+        if (key.kind == k && hasGlobalDefinition(k)) {
           int id = objects::rawcode::toEngine(key.id);
           auto body = find(k, id);
           const bool added = changes.added.contains(key);
