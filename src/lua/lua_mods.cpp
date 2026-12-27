@@ -347,14 +347,13 @@ namespace {
       return fn(l);
     }
 
-    bool Protected(int results, int nargs = 0, bool isolateUI = false) {
+    [[nodiscard]] bool Protected(int results, int nargs = 0) {
       const auto outer = lua_gethook(L);
       lua_sethook(L, [](lua_State* l, lua_Debug*) { luaL_error(l, "instruction limit"); },
                   LUA_MASKCOUNT, 200000);
       const auto status = lua_pcall(L, nargs, results, 0);
       lua_sethook(L, outer, outer ? LUA_MASKCOUNT : 0, outer ? 200000 : 0);
       if (status == LUA_OK) return true;
-      if (!isolateUI) failed = true;
       const char* error = lua_type(L, -1) == LUA_TSTRING ? lua_tostring(L, -1) : nullptr;
       Log(error ? error : "script error");
       lua_pop(L, 1);
@@ -374,9 +373,13 @@ namespace {
       lua_rawgeti(L, LUA_REGISTRYINDEX, ref);
       auto outer = ui::active;
       ui::active = phase == UI ? ui::Dispatch{L, id.c_str(), outer.frame} : ui::Dispatch{};
-      if (!Protected(0, 0, phase == UI) && phase == UI) {
-        uiFailed = true;
-        Log(("on_ui disabled for " + id).c_str());
+      if (!Protected(0)) {
+        if (phase == UI) {
+          uiFailed = true;
+          Log(("on_ui disabled for " + id).c_str());
+        } else {
+          failed = true;
+        }
       }
       ui::active = outer;
       current = previous;
@@ -425,7 +428,7 @@ namespace {
         luaL_unref(L, LUA_REGISTRYINDEX, item.callback);
         luaL_unref(L, LUA_REGISTRYINDEX, item.value);
         current = &state;
-        Protected(0, 2);
+        if (!Protected(0, 2)) failed = true;
         current = nullptr;
       }
     }
@@ -450,7 +453,7 @@ namespace {
         if (simulationTime < timer.next) continue;
         do { timer.next += timer.seconds; } while (timer.next <= simulationTime);
         lua_rawgeti(L, LUA_REGISTRYINDEX, timer.ref);
-        Protected(0);
+        if (!Protected(0)) failed = true;
         if (failed) break;
       }
       current = nullptr;

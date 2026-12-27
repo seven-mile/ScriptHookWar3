@@ -46,7 +46,7 @@
       "summary": "只在 Session 的 on_ui 回调中使用。窗口、控件作用域与单机输入示例见[即时界面](../modding/ui.md)。",
       "entries": {
         "window": {
-          "signature": "ui.window(title: string, draw: fun())",
+          "signature": "ui.window(title: string, draw: fun(), initial?: WindowRect)",
           "summary": "显示当前包的窗口。展开时立即执行 draw，不可嵌套窗口。"
         },
         "id": {
@@ -958,6 +958,12 @@
         "units": "unit[]",
         "subgroups": "unit[][]",
         "active": "integer?"
+      },
+      "WindowRect": {
+        "x": "number",
+        "y": "number",
+        "width": "number",
+        "height": "number"
       },
       "ChangeOptions": {
         "abilities?": "'update'|'keep'",

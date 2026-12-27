@@ -22,5 +22,5 @@ return function()
         end
         if count == 0 then ui.text("No matching units") end
     end
-    return {schema = 1, on_ui = function() ui.window("Field kit", draw) end}
+    return {schema = 1, on_ui = function() ui.window("Field kit", draw, {x = 404, y = 80, width = 360, height = 190}) end}
 end

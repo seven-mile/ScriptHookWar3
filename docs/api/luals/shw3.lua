@@ -140,6 +140,13 @@ function UnitDefinition:derive(id) end
 ---@return shw3.UnitDefinition
 function UnitDefinition:clone(id) end
 
+---@class shw3.WindowRect
+---@field x number
+---@field y number
+---@field width number
+---@field height number
+local WindowRect = {}
+
 ---技能定义。支持载图和对局编辑。levels 从 1 开始。
 ---@class shw3.abilities
 ---@field [string] shw3.AbilityDefinition?
@@ -724,7 +731,8 @@ ui = {}
 ---显示当前包的窗口。展开时立即执行 draw，不可嵌套窗口。
 ---@param title string
 ---@param draw fun()
-function ui.window(title, draw) end
+---@param initial? shw3.WindowRect
+function ui.window(title, draw, initial) end
 
 ---在窗口内为同名控件划分 ID 作用域，立即执行 draw。整数 ID 按十进制字符串处理。
 ---@param key string|integer

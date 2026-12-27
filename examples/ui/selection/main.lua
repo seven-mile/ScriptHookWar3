@@ -20,5 +20,5 @@ return function()
             life.current = math.min(life.current + 100, life.max)
         end
     end
-    return {schema = 1, on_ui = function() ui.window("Field kit", draw) end}
+    return {schema = 1, on_ui = function() ui.window("Field kit", draw, {x = 32, y = 80, width = 360, height = 190}) end}
 end

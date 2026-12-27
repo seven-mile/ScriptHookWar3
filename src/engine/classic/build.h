@@ -276,4 +276,4 @@ struct GameBuild {
 inline size_t g_engineBase{};
 inline const GameBuild* g_build{};
 bool InstallSessionHooks(size_t base, const GameBuild& build);
-bool EnsureGraphicsHook();
+void StartSessionUI();

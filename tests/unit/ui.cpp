@@ -62,7 +62,9 @@ int main() {
     end
     local changed, value = ui.checkbox("Enabled", enabled or false)
     if changed then enabled = value end
-  end))";
+  end, {x=left, y=80, width=360, height=190}))";
+  run(a, "left=32");
+  run(b, "left=404");
   run(a, panel, "requires on_ui");
   auto draw = [&](bool focused = true) {
     frame.start();
@@ -75,6 +77,7 @@ int main() {
     assert(frame.visible.size() == 2 && ImGui::GetDrawData()->TotalIdxCount > 0);
   };
   draw();
+  run(a, "left=500"); // First use only. Do not reposition a live panel.
   io.AddMousePosEvent(70, 130);
   draw(false);
   assert(!io.MouseDrawCursor);
@@ -112,6 +115,7 @@ int main() {
   frame.start();
   ui::active = {a, "alpha", &frame};
   run(b, panel, "requires on_ui");
+  run(a, "ui.window('bad', function() end, {x=1,y=1,width=0,height=4})", "positive size");
   run(a, "ui.window('###', function()end)", "expected 1..256");
   run(a, "ui.window('bad', function() ui.button('###') end)", "expected 1..256");
   run(a, "ui.window('bad', function() ui.id(1, function() error('scope') end) end)", "scope");

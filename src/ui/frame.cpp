@@ -1,4 +1,5 @@
 #include "ui/frame.h"
+#include <cmath>
 
 namespace ui {
   namespace {
@@ -7,6 +8,15 @@ namespace ui {
       if (active.frame->inWindow != window)
         luaL_error(L, window ? "expected ui.window scope" : "nested ui.window");
       return *active.frame;
+    }
+
+    float coordinate(lua_State* L, const char* key) {
+      lua_pushstring(L, key);
+      lua_rawget(L, 3);
+      float value = static_cast<float>(luaL_checknumber(L, -1));
+      lua_pop(L, 1);
+      if (!std::isfinite(value)) luaL_argerror(L, 3, "expected finite coordinates");
+      return value;
     }
 
     const char* label(lua_State* L) {
@@ -23,15 +33,18 @@ namespace ui {
     auto& f = require(L, false);
     const char* title = label(L);
     luaL_checktype(L, 2, LUA_TFUNCTION);
+    const bool placed = !lua_isnoneornil(L, 3);
     // Package IDs cannot contain slash. Reserve ### for this suffix.
     const char* name = lua_pushfstring(L, "%s###%s/%s", title, active.package, title);
     luaL_checkstack(L, 2, "window");
-    // Stagger windows on first use. ImGui retains their positions in memory.
-    size_t columns = ImGui::GetIO().DisplaySize.x >= 800 ? 2 : 1;
-    float x = 32.f + 372.f * float(f.pending.size() % columns);
-    float y = 80.f + 202.f * float(f.pending.size() / columns % 2);
-    ImGui::SetNextWindowPos({x, y}, ImGuiCond_Once);
-    ImGui::SetNextWindowSize({360, 190}, ImGuiCond_Once);
+    if (placed) {
+      luaL_checktype(L, 3, LUA_TTABLE);
+      ImVec2 pos{coordinate(L, "x"), coordinate(L, "y")};
+      ImVec2 size{coordinate(L, "width"), coordinate(L, "height")};
+      if (size.x <= 0 || size.y <= 0) return luaL_argerror(L, 3, "expected positive size");
+      ImGui::SetNextWindowPos(pos, ImGuiCond_Once);
+      ImGui::SetNextWindowSize(size, ImGuiCond_Once);
+    }
     int status = LUA_OK;
     bool open = ImGui::Begin(name);
     Rect rect{ImGui::GetWindowPos(), ImGui::GetWindowSize()};

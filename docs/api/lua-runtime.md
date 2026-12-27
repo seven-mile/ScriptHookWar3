@@ -34,7 +34,7 @@
 
 | 名称 | 签名 | 说明 | C++ 实现 |
 | --- | --- | --- | --- |
-| `window` | `ui.window(title: string, draw: fun())` | 显示当前包的窗口。展开时立即执行 draw，不可嵌套窗口。 | `ui::window` |
+| `window` | `ui.window(title: string, draw: fun(), initial?: WindowRect)` | 显示当前包的窗口。展开时立即执行 draw，不可嵌套窗口。 | `ui::window` |
 | `id` | `ui.id(key: string\|integer, draw: fun())` | 在窗口内为同名控件划分 ID 作用域，立即执行 draw。整数 ID 按十进制字符串处理。 | `ui::id` |
 | `text` | `ui.text(text: string)` | 在窗口中显示纯文本，不解释格式码。 | `ui::text` |
 | `button` | `ui.button(label: string) -> boolean` | 按钮在本次界面更新中被点击时返回 true。 | `ui::button` |
@@ -428,6 +428,7 @@ local itemAliases={abilities="iabi", gold_cost="igol", lumber_cost="ilum", model
 | `Sequence` | — | `index: integer`, `name: string`, `duration: number` |
 | `StockFields` | — | `max: integer?`, `start: integer?`, `regen: integer?` |
 | `UnitDefinition` | object | `life: LifeFields`, `strength: AttributeFields`, `agility: AttributeFields`, `intelligence: AttributeFields`, `attacks: AttackFields[]`, `model: string?`, `abilities: list`, `hero_abilities: list`, `sells: list` |
+| `WindowRect` | — | `x: number`, `y: number`, `width: number`, `height: number` |
 | `ability` | agent | — |
 | `agent` | handle | — |
 | `code` | — | — |

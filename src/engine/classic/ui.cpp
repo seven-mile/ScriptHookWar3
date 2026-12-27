@@ -2,6 +2,7 @@
 #include "engine/classic/builds.inc"
 #include "engine/classic/adapter.h"
 #include "ui/host.h"
+#include "runtime/mod_session.h"
 #include <detours/detours.h>
 
 namespace {
@@ -72,11 +73,13 @@ namespace {
 // First session with a running on_ui callback. This optional transaction can
 // fail independently of the core adapter. Like the core hooks it lives for
 // the process, while the UI context and device resources live for a session.
-bool EnsureGraphicsHook() {
+void StartSessionUI() {
+  if (!mods::HasUI()) return;
   static const bool installed = install();
   if (!installed) {
     SessionTrace("UI unavailable: could not install graphics hook");
     OutputDebugStringA("ScriptHookWar3: optional graphics hook unavailable\n");
+    return;
   }
-  return installed;
+  ui::start();
 }

@@ -78,7 +78,7 @@ namespace {
       active = true;
       SessionTrace("start");
       mods::Start();
-      if (mods::HasUI() && EnsureGraphicsHook()) ui::start();
+      StartSessionUI();
       OutputDebugStringW(L"ScriptHookWar3: session started\n");
     }
     mods::Frame();
