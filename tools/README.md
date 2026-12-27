@@ -23,3 +23,15 @@ abi-graphs.py 接受一个或多个 PE 文件，每个文件输出一条记录�
 审核时记录每个候选的调用上下文、其他候选、独立对照与实机结果。看不到调用可能源自内联或可观察范围。多个匹配不应自动取第一项。规则在这些历史客户端上调整过，不能用已知样本命中率推断下一版本的可靠性。
 
 [版本适配](../docs/design/porting.md) · [Adapter 契约](../docs/design/classic.md) · [验收](../tests/README.md)
+
+## Studio 设备候选
+
+[Studio E0](../docs/design/studio.md) 的探针使用同一套 Image 和 Capstone。对 1.20e 样本手动传入两个设备表 RVA，其他版本从 RTTI 查询。1.31 的指令比较使用含 PE 头、按 RVA 索引的同一客户端观察文件，工具检查架构、时间戳、映像大小和代码覆盖长度，输出观察文件 SHA-256 以便复核。
+
+```powershell
+python tools/studio-evidence.py "$client"
+python tools/studio-evidence.py "$game120" --tables 0x70b338 0x70b3f8
+python tools/studio-evidence.py "$client131" --view "$observation"
+```
+
+探针只比较槽 17、18，从各入口线性解码至首个返回、断点或 1024 字节上限。indirect 只列出指定候选位移，包含寄存器先取表项再调用的简单形式。不追踪分支、尾调用或对象类型，可能漏报和误报。普通 PE 导入、字符串和 RTTI 结果均不能证明后端已启用。
