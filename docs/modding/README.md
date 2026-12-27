@@ -1,6 +1,6 @@
 # 用 Lua 写第一个 ScriptHookWar3 Mod
 
-[六客户端功能对照](clients.md) · [Lua 运行时 API 参考](../api/lua-runtime.md) · [物编 API](../api/lua-runtime.md#物编-api)
+[本地即时界面](ui.md) · [六客户端功能对照](clients.md) · [Lua 运行时 API 参考](../api/lua-runtime.md) · [物编 API](../api/lua-runtime.md#物编-api)
 
 使用[矩阵](clients.md)中列出的任一客户端和普通单机 JASS 地图。只运行可信包，准备独立的测试存档。构建及 ASI 安装见[项目首页](../../readme.md)。
 

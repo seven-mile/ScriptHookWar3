@@ -364,7 +364,7 @@ def luals(metadata: dict) -> str:
                 methods.append("---@return " + qualify(name if result == "self" else result))
             separator = ":" if ":" in head else "."
             methods.extend([f"function {name}{separator}{key}({', '.join(params)}) end", ""])
-        public = name in {"game", "jass", "selection", "objects", "data"}
+        public = name in {"game", "jass", "ui", "selection", "objects", "data"}
         lines.extend([("" if public else "local ") + name + " = {}", ""])
         lines.extend(methods)
     return "\n".join(lines)

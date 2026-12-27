@@ -1,0 +1,117 @@
+#include "ui/frame.h"
+#include <cassert>
+#include <cstdio>
+
+namespace {
+  ui::Frame frame;
+
+  lua_State* vm() {
+    auto* L = luaL_newstate();
+    luaL_openlibs(L);
+    const luaL_Reg methods[] = {
+      {"window", ui::window}, {"text", ui::text}, {"button", ui::button},
+      {"id", ui::id}, {"checkbox", ui::checkbox}, {nullptr, nullptr}
+    };
+    luaL_newlib(L, methods);
+    lua_setglobal(L, "ui");
+    return L;
+  }
+
+  void run(lua_State* L, const char* script, const char* error = nullptr) {
+    int result = luaL_dostring(L, script);
+    if (error) {
+      assert(result != LUA_OK);
+      assert(std::string_view(lua_tostring(L, -1)).find(error) != std::string_view::npos);
+      lua_pop(L, 1);
+    } else if (result != LUA_OK) {
+      std::fprintf(stderr, "%s\n", lua_tostring(L, -1));
+      std::abort();
+    }
+    assert(lua_gettop(L) == 0 && !frame.inWindow);
+  }
+
+  void input() {
+    ui::Pointer m;
+    assert(!m.route(0, true, false) && !m.route(2, true, true));
+    assert(!m.route(0, false, true) && !m.route(2, false, true));
+    assert(m.route(0, true, true) && m.route(1, true, false));
+    assert(m.route(0, false, false) && m.dragging());
+    m.cancel();
+    assert(!m.dragging() && m.route(1, false, false) && m.cancelled);
+    assert(!m.route(0, false, true) && !m.route(0, true, false));
+    assert(!m.cancelled);
+  }
+}
+
+int main() {
+  input();
+  ImGui::CreateContext();
+  auto& io = ImGui::GetIO();
+  io.IniFilename = nullptr;
+  io.DisplaySize = {1360, 720};
+  unsigned char* pixels;
+  int width, height;
+  io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
+  auto* a = vm();
+  auto* b = vm();
+  const char* panel = R"(ui.window("Same", function()
+    for i = 1, 2 do
+      ui.id(i, function()
+        if ui.button("Upgrade") then clicked = i end
+      end)
+    end
+    local changed, value = ui.checkbox("Enabled", enabled or false)
+    if changed then enabled = value end
+  end))";
+  run(a, panel, "requires on_ui");
+  auto draw = [&] {
+    frame.start();
+    ui::active = {a, "alpha", &frame};
+    run(a, panel);
+    ui::active = {b, "beta", &frame};
+    run(b, panel);
+    ui::active = {};
+    frame.finish();
+    assert(frame.visible.size() == 2 && ImGui::GetDrawData()->TotalIdxCount > 0);
+  };
+  draw();
+  auto click = [&](int window, int row) {
+    const auto rect = frame.visible.at(window);
+    float y = rect.pos.y + ImGui::GetFrameHeight() + ImGui::GetStyle().WindowPadding.y +
+      row * ImGui::GetFrameHeightWithSpacing() + 5;
+    float x = rect.pos.x + 14;
+    assert(frame.hit(x, y));
+    io.AddMousePosEvent(x, y);
+    draw();
+    io.AddMouseButtonEvent(0, true);
+    draw();
+    io.AddMouseButtonEvent(0, false);
+    draw();
+  };
+  click(0, 1);
+  click(1, 0);
+  click(1, 2);
+  run(a, "assert(clicked == 2 and not enabled)");
+  run(b, "assert(clicked == 1 and enabled)");
+  frame.start();
+  ui::active = {a, "alpha", &frame};
+  run(b, panel, "requires on_ui");
+  run(a, "ui.window('###', function()end)", "expected 1..256");
+  run(a, "ui.window('bad', function() ui.button('###') end)", "expected 1..256");
+  run(a, "ui.window('bad', function() ui.id(1, function() error('scope') end) end)", "scope");
+  run(a, "ui.window('bad', function() ui.window('again', function()end) end)", "nested ui.window");
+  run(a, "ui.text('x')", "expected ui.window");
+  lua_sethook(a, [](lua_State* L, lua_Debug*) { luaL_error(L, "limit"); }, LUA_MASKCOUNT, 1000);
+  run(a, "ui.window('bad', function() while true do end end)", "limit");
+  lua_sethook(a, nullptr, 0, 0);
+  ui::active = {b, "beta", &frame};
+  run(b, panel);
+  ui::active = {};
+  frame.finish();
+  assert(frame.visible.size() == 1);
+  draw();
+  lua_close(a);
+  lua_close(b);
+  ImGui::DestroyContext();
+  std::puts("UI ownership, IDs, controls and protected scopes passed");
+}

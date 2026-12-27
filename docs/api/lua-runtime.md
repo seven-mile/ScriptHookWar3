@@ -28,6 +28,18 @@
 | `signature` | `jass.signature(name: string) -> string?` | 查询某个 native 在当前客户端的签名字符串，不存在时返回 nil。 | `Raw<jass::Signature>` |
 | `code` | `jass.code(action: string\|function) -> code` | 把具名 action 或匿名函数包装成可传给 native 的 code 句柄；匿名版本只在当前 Session 有效。 | `RawCode` |
 
+## ui — 本地即时界面
+
+只在 Session 的 on_ui 回调中使用。窗口、控件作用域与单机输入示例见[即时界面](../modding/ui.md)。
+
+| 名称 | 签名 | 说明 | C++ 实现 |
+| --- | --- | --- | --- |
+| `window` | `ui.window(title: string, draw: fun())` | 显示当前包的窗口。展开时立即执行 draw，不可嵌套窗口。 | `ui::window` |
+| `id` | `ui.id(key: string\|integer, draw: fun())` | 在窗口内为同名控件划分 ID 作用域，立即执行 draw。整数 ID 按十进制字符串处理。 | `ui::id` |
+| `text` | `ui.text(text: string)` | 在窗口中显示纯文本，不解释格式码。 | `ui::text` |
+| `button` | `ui.button(label: string) -> boolean` | 按钮在本次界面更新中被点击时返回 true。 | `ui::button` |
+| `checkbox` | `ui.checkbox(label: string, value: boolean) -> boolean, boolean` | 依次返回值是否改变、操作后的布尔值。调用者保存新值。 | `ui::checkbox` |
+
 ## selection — 本地玩家选择
 
 只读查询本地 UI 的选集与 Tab 高亮子组，不创建 JASS group，也不能预测命令接收者。详见[本地选择与 Tab 焦点](../modding/selection.md)。
