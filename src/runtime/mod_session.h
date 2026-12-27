@@ -3,6 +3,7 @@
 #include <string_view>
 
 namespace mods {
+  bool HasSavedModule(std::string_view id);
   void ObserveSlot(std::string_view name);
   std::function<void()> ResolveAction(std::string_view name);
   std::function<void()> RestoredAction(std::string_view name);

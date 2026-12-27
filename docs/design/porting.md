@@ -152,3 +152,9 @@
 - 原生 GetHero 系列的布尔参数区分基础和合计。1.24e 以 0x2782d0 为线索，排除加成时会枚举能力并扣除贡献。力量、敏捷和智力的内部存储形式有差异，直接读成员不能得到这两种语义。
 - 在 1.24e 跟随 SetHeroStr 经 0x278470 到 0x20ac70，和 CAbilityAttributeBonus 虚槽 41 的撤销路径交叉核对。0x209b10 把布尔值映射到比例和差额两种容量策略。英雄属性写入通过已有的 native 表调用三种 setter，不用绑定内部增量函数，也不手动补算生命、魔法、伤害、攻速和护甲。
 - SetHeroLevel 不能替代 UnitStripHeroLevel。降级传减少的级数。SetHeroXP 在 1.24e 与 1.31 x64 对照中连同级内从 555 降到 520 都被忽略，因此 Lua 明确拒绝降低经验。升级事件可能同步执行脚本，操作后不可继续解引用此前借用的组件指针。
+
+## 地图 JASS 输入
+
+[构建表](../../src/engine/classic/builds.inc)的 scriptReader 记录入口 RVA、读取方式、全局表、当前路径和下一项游标相对编译上下文的偏移，以及入口前四个字节。前缀只用于检测明显的地址不匹配。移植时确认 [Reader](../../src/engine/classic/jass/compiler.cpp) 在最后一段源码没有换行、以注释结尾时也能接续，并且仍能从原生全局表读到最后一个函数。NextSource 接收上下文，NextBuffer 接收扫描器，其首个指针指向上下文。
+
+用 common.j 的 Player、unit，Blizzard.j 的 DoNothing 和地图自己的全局量验证声明类别。用函数局部同名和全局同名做相反的对照。原生表内的节点链接以指针宽度为单位，声明标签在两个架构上都是 32 位。最后按[多包测试](../../tests/README.md#包内-jass-源文件)核对真实 VM、初始化次数和恢复顺序。仅观察到 Reader 被调用不足以确认兼容。

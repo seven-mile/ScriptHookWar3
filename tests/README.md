@@ -267,3 +267,12 @@ visibility complete
 复制 [dragonblood](../examples/dragonblood)，用 [upgrade-save.lua](clients/upgrade-save.lua) 替换副本中的 main.lua。仅启用此包，使用普通单机对战地图和未使用的存档名。重复启动会直接加载该存档。六端每次新跑使用独立名字。
 
 确认日志先后出现 `dragon runes 4`、`dragon new 11 11`、`dragon update 11 14 Elder Dragon`、`dragon early` 和 `dragon complete`。检查已有单位与新单位的武器骰数，确认修改效果后先前研究的玩家和新研究玩家保留不同收益。早期读档回调检查名字、作用列表、玩家等级，之后第三位玩家首次研究应获得存档时的加成。冷读以 `dragon cold` 开始，随后执行相同的恢复断言。
+
+## 包内 JASS 源文件
+
+在上一节的单机测试地图上安装 [jass-library](clients/jass-library) 和 [jass-source](clients/jass-source) 两个包。库 ID 排在驱动包之后，但 requires 要求库先执行。库没有 main.lua，由 compile.lua 按返回顺序提供状态和动作文件，读取原地图变量并调用原地图函数。驱动包的 JASS 初始化读取库的启动计数，其 Lua on_create 再检查该结果。
+
+- 在地图最后一个函数开头加局部声明 `local integer FixtureStart = 0`。库仍应成功，驱动应能查询到库的函数和全局变量。再去掉局部变量，在地图声明同名的空函数 FixtureStart。库应在提交源码前跳过，驱动因依赖缺失跳过。独立包应能读到地图函数，但看不到 FixtureStarts 和 FixtureTick。
+- 恢复正常地图和两个测试包。新局进入 Session 后只应出现一次 `JASS init pass`，然后出现 `JASS timer pass`。
+- 另测读档时保持地图、包和版本不变。等计时器运行后存档，再原地读档。预期出现 `JASS restore pass` 和新的 `JASS timer pass`。库的启动计数仍为 1，计时器在恢复的事件计数基础上继续增加。读档未必重新调用编译器。
+- 单独测试存读档也可使用常规地图。移除库 compile.lua 里对 VMResearchSum 的前置要求，将库的 FixtureInitial 改为常量 19088743，计时动作改用加法。驱动的 start.j 开头声明整数全局 FixtureResult，入口将其赋值为 FixtureStarts + 71，并在 Lua 校验 FixtureResult 代替 udg_VMResult。这样不依赖自建地图中的额外符号。

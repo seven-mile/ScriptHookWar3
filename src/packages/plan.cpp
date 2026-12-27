@@ -1,5 +1,7 @@
 #include "packages/plan.h"
 #include <toml++/toml.hpp>
+#define NOMINMAX
+#include <windows.h>
 #include <charconv>
 #include <fstream>
 #include <stdexcept>
@@ -136,6 +138,10 @@ namespace packages {
       for (size_t i = 0; i < stages.size(); ++i)
         if (regular(dir / stages[i]))
           p.scripts[i] = read(dir / stages[i]);
+      if (regular(dir / "compile.lua")) {
+        p.compile = read(dir / "compile.lua");
+        if (p.compile.empty()) throw Error("empty compile.lua");
+      }
       if (regular(dir / "main.lua"))
         p.main = read(dir / "main.lua");
       if (regular(dir / "objects.lua"))

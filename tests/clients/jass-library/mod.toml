@@ -1,0 +1,5 @@
+id = "z-lib"
+version = "1.0.0"
+[assets]
+state = "state.j"
+actions = "actions.j"

@@ -1,0 +1,6 @@
+id = "a-driver"
+version = "1.0.0"
+[requires]
+z-lib = "*"
+[assets]
+start = "start.j"
