@@ -5,6 +5,7 @@
 #include "engine/classic/jass/callback.h"
 #include "engine/classic/jass/vm.h"
 #include "engine/classic/jass/callback_session.h"
+#include "engine/classic/jass/symbols.h"
 #include "runtime/mod_session.h"
 
 #include <detours/detours.h>
@@ -28,9 +29,6 @@ namespace {
   Resolve resolve;
   size_t loadReturn;
   size_t selectedVM{};
-  size_t CallbackVM() {
-    return selectedVM;
-  }
 
   bool registrationClosed = false;
   constexpr auto prefix = "@shw3/1/";
@@ -141,7 +139,7 @@ namespace {
 
   HCode Create(std::string name, const std::function<void()>& callback) {
     if (!intern) return nullptr;
-    const auto vm = CallbackVM();
+    const auto vm = SelectedScriptVM();
     if (!vm || !callback) return nullptr;
     auto* action = Make(vm, callback);
     if (!action) return nullptr;
@@ -196,7 +194,7 @@ namespace {
 bool mods::ObjectsReady() { return !invalid && incoming.empty() && classic::restoreVariants(); }
 
 bool mods::ReserveObjects(size_t bytes) {
-  auto vm = CallbackVM();
+  auto vm = SelectedScriptVM();
   if (!vm || !intern || bytes > chunk * maxSlots) return false;
   while (objectSlots.size() * chunk < bytes) {
     actions.push_back({{}, {0x27000000, 0, 0x04000000, 0}});
@@ -223,7 +221,7 @@ void mods::SaveObjects(std::string_view bytes) {
 bool mods::AddMarker(std::string name) {
   actions.push_back({{}, {0x27000000, 0, 0x04000000, 0}});
   auto code = actions.back().code;
-  const auto vm = CallbackVM();
+  const auto vm = SelectedScriptVM();
   if (!vm || !intern) return false;
   Remember(vm, code, std::move(name));
   return intern(vm, code) != 0;
@@ -245,9 +243,11 @@ bool AttachCallbackHooks(size_t base, const GameBuild& build) {
          DetourAttach(reinterpret_cast<PVOID*>(&resolve), reinterpret_cast<PVOID>(LoadCode)) == NO_ERROR;
 }
 
+size_t SelectedScriptVM() { return selectedVM; }
 void SelectCallbackVM(size_t vm) { selectedVM = vm; }
 
 void ResetCallbacks() {
+  classic::resetScriptSymbols();
   selectedVM = 0;
   names.clear();
   objectSlots.clear();

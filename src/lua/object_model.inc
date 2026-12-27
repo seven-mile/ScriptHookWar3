@@ -1,8 +1,8 @@
 R"LUA(
 -- Descriptors are private to this VM. Public catalog queries return copies.
-local refs = {units=0, abilities=1, items=2}
+local refs = {units=0, abilities=1, items=2, upgrades=3}
 local families = {units=refs.units, abilities=refs.abilities, items=refs.items, buffs="AbilityBuff",
-                  upgrades="Upgrade", destructables="Destructable", doodads="Doodad"}
+                  upgrades=refs.upgrades, upgrade_effects="UpgradeEffect", destructables="Destructable", doodads="Doodad"}
 local schema = {}
 
 local function copy(t)
@@ -48,6 +48,7 @@ end
 
 -- Domain names deliberately kept separate from the WE storage vocabulary.
 local unitAliases={
+    upgrades="upgr", researches="ures",
     life={max="uhpm"}, abilities="uabi", hero_abilities="uhab", sells="usei",
     strength={base="ustr",growth="ustp"}, agility={base="uagi",growth="uagp"},
     intelligence={base="uint",growth="uinp"}, model="umdl",
@@ -58,7 +59,8 @@ local spellAliases={cast_range="aran",cooldown="acdn",mana_cost="amcs",level_cou
     capacity="inv1",drop_on_death="inv2",can_use="inv3",can_pick_up="inv4",can_drop="inv5"}
 local itemAliases={abilities="iabi", gold_cost="igol", lumber_cost="ilum", model="ifil",
                    stock={max="isto",start="isst",regen="istr"}}
-local aliases={[refs.units]=unitAliases,[refs.abilities]=spellAliases,[refs.items]=itemAliases}
+local upgradeAliases={level_count="glvl",gold_cost="gglb",lumber_cost="glmb",time="gtib"}
+local aliases={[refs.upgrades]=upgradeAliases,[refs.units]=unitAliases,[refs.abilities]=spellAliases,[refs.items]=itemAliases}
 local cache={}
 for _,kind in pairs(refs) do cache[kind]={} end
 local state=instance and setmetatable({}, {__mode="k"}) or {}
@@ -179,6 +181,87 @@ function privateOps:reset()
     assert(state[self] and self==state[self].root,"expected this definition")
     return call("reset")
 end
+-- Four stable positions. Only the meaning of each parameter depends on
+-- the selected effect. Its W3Q representation still comes from UpgradeMetaData.
+local effectFields={kind="gef",base="gba",increment="gmo",code="gco"}
+local parameters={base="Base",increment="Mod",code="Code"}
+local function effects(s)
+    if s.effects then return s.effects end
+    local rows=load(refs.upgrades).rows
+    local meta=load("UpgradeEffect")
+    if not meta.parameters then
+        local types={}
+        for _,m in pairs(meta.rows) do
+            if m.effectid and m.datatype then
+                types[m.effectid]=types[m.effectid] or {}
+                types[m.effectid][m.datatype]=m
+            end
+        end
+        meta.parameters=types
+    end
+    local function slot(i)
+        local function kind()
+            local id=read(s,rows["gef"..i])
+            if id and #id==4 then return id end
+        end
+        local function parameter(id,k)
+            local t=meta.parameters[id]
+            return t and t[parameters[k]]
+        end
+        local function convert(id,k,v)
+            local m=assert(parameter(id,k),"inapplicable effect parameter "..tostring(k))
+            if m.target then return encode(refs[m.target],v) end
+            assert(type(v)=="number" and (m.type=="unreal" or m.type=="real" or math.tointeger(v)),
+                   "invalid effect parameter")
+            return v
+        end
+        local function replace(t)
+            assert(type(t)=="table","expected effect table")
+            local id=t.kind
+            assert(id==nil or (type(id)=="string" and id:match("^%w%w%w%w$")),"invalid effect kind")
+            local values={kind=id or "_",base=0,increment=0,code="_"}
+            for k,v in pairs(t) do
+                if k~="kind" then values[k]=convert(id,k,v) end
+            end
+            for k,v in pairs(values) do write(s,rows[effectFields[k]..i],v) end
+        end
+        return setmetatable({},{
+            __index=function(_,k)
+                if k=="kind" then return kind() end
+                assert(parameters[k],"unknown effect parameter")
+                local m=parameter(kind(),k)
+                if not m then return nil end
+                local v=read(s,rows[effectFields[k]..i])
+                if m.target then
+                    if v and #v==4 then return object(refs[m.target],v) end
+                    return nil
+                end
+                if v and m.type=="int" then return math.tointeger(v) or v end
+                return v
+            end,
+            __newindex=function(_,k,v)
+                local id=kind()
+                if k=="kind" then
+                    if id~=v then replace({kind=v}) end
+                else
+                    local value=convert(id,k,v)
+                    write(s,rows[effectFields[k]..i],value)
+                end
+            end
+        }),replace
+    end
+    local slots,replace={},{}
+    for i=1,4 do slots[i],replace[i]=slot(i) end
+    s.effects=setmetatable({},{
+        __len=function() return 4 end,
+        __index=slots,
+        __newindex=function(_,i,t)
+            if t==nil then t={} end
+            assert(replace[i],"invalid effect index")(t)
+        end
+    })
+    return s.effects
+end
 local mt={}
 local function view(s,alias,level)
     local o=setmetatable({},mt)
@@ -192,11 +275,12 @@ function mt:__index(key)
         if instance then
             if privateOps[key] then return privateOps[key] end
         elseif ops[key] then return ops[key] end
-        if key=="levels" and s.kind==refs.abilities then
+        if key=="effects" and s.kind==refs.upgrades then return effects(s) end
+        if key=="levels" and (s.kind==refs.abilities or s.kind==refs.upgrades) then
             return setmetatable({},{
                 __index=function(_,n)
                     assert(math.type(n)=="integer" and n>0 and n<=255,"invalid level")
-                    return view(s,spellAliases,n)
+                    return view(s,aliases[s.kind],n)
                 end,
                 __newindex=function() error("assign a level field") end
             })
@@ -249,7 +333,7 @@ local function collection(kind)
         __index=function(_,id)
             if type(id)=="userdata" then
                 local expected=instanceKind[kind]
-                assert(id:is_a(expected),"expected "..expected.." instance")
+                assert(expected and id:is_a(expected),"unexpected instance for collection")
                 id=id.type_id
             end
             return object(kind,id)

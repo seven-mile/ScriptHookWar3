@@ -17,6 +17,39 @@ end
 
 `jass.signature("Player")` 返回 `(I)Hplayer;`。缺失时返回 nil。调用时按签名检查参数数量与类型。整数为有符号 32 位，实数转成单精度，布尔量使用 true 或 false，字符串不能有内嵌零。句柄保留类型，空对象使用 nil。不能用裸整数伪造单位。
 
+## 只读地图脚本
+
+在 JASS 地图的 Session 中，用原始名称查找全局变量，包括地图与库中的声明。下例适合放在 `on_create` 或 `on_restore` 中。Data Stage 和 `on_end` 没有可读的脚本环境。
+
+```lua
+local globals = jass.vm.globals
+local score = globals.udg_Score
+if score and score.type == "integer" and score.is_array then
+    game.log(tostring(score.value[0]))
+end
+for name, var in pairs(globals) do
+    if name:sub(1, 4) == "udg_" then
+        game.log(name .. " " .. var.type)
+    end
+end
+```
+
+- 按名称精确查找，缺失返回 nil。描述符提供 `name`、`type`、`is_array` 和 `value`。保存描述符或数组视图后再次读取，看到的是当前值。保存标量只会得到当时的值。
+- `type` 是标量或数组元素的粗类型。支持 integer、real、boolean、string。handle、code 或未知类型只能查元数据，不能拿到原始地址或整数句柄。
+- 数组视图按 JASS 下标访问，从 0 开始。只接受 Lua 整数。负数、超出当前存储范围或未分配元素返回 nil。读取不会扩容，也不会模拟 JASS 的默认值。数组视图不提供长度或遍历。
+- 目录和视图只读，不能写回地图。每次读档重新按名称获取，不保存跨 Session 引用。这里没有原生 Lua 地图的符号保证。
+
+用 `jass.vm.functions` 查询已编译的 JASS 函数。目录同样支持 `pairs` 和名称索引，覆盖地图函数和脚本库。查询不分配 code 槽位。
+
+```lua
+local f = jass.vm.functions.main
+if f and f.parameters then
+    game.log(f.name .. "(" .. table.concat(f.parameters, ", ") .. ") -> " .. f.returns)
+end
+```
+
+`parameters` 每次返回按声明顺序排列的 Lua 数组快照，从 1 开始。没有参数时得到空表。无返回值的 `returns` 是 `"nothing"`。参数或返回值中的 unit、player 等只能识别为 `"handle"`。若无法识别声明，保留名称，两个签名字段都为 nil。这里没有调用接口。查询游戏 native 的完整签名仍用 `jass.signature`。
+
 ## 句柄和表键
 
 同一 Mod 的一次 Session 中，同一个 JASS Agent 只要还被 Lua 引用，通过不同入口取得它都能查到同一个表键。例如 `ctx.game.player(0)` 和 `jass.call("Player", 0)` 共享玩家对象及其方法。

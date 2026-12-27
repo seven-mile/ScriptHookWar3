@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "engine/classic/build.h"
 #include "engine/classic/objects/objects.h"
 #include "engine/classic/objects/publication_native.h"
 #include "objects/rawcode.h"
@@ -11,7 +12,7 @@ namespace classic {
     auto keys = changes.modified;
     keys.insert(changes.added.begin(), changes.added.end());
     keys.insert(changes.consumers.begin(), changes.consumers.end());
-    constexpr std::array passes{Kind::Ability, Kind::Item, Kind::Unit};
+    constexpr std::array passes{Kind::Upgrade, Kind::Ability, Kind::Item, Kind::Unit};
     static_assert(std::ranges::is_permutation(passes, objects::families, {}, {}, &objects::Family::kind));
     if (!install())
       return Publication::Rejected;
@@ -24,6 +25,12 @@ namespace classic {
       for (auto& key : keys)
         if (key.kind == k) {
           int id = objects::rawcode::toEngine(key.id);
+          // GetObjectName caches even a miss in the Unit Profile pool.
+          if ((k == Kind::Ability || k == Kind::Upgrade) && peekProfile(Kind::Unit, id))
+            profiles.emplace(Kind::Unit, id);
+          // The new Reader supplies future research. Do not create or
+          // migrate player upgrade records when publishing the template.
+          if (!hasGlobalDefinition(k)) continue;
           auto body = find(k, id);
           const bool added = changes.added.contains(key);
           // A prior name miss may have allocated a Profile, but a live
@@ -48,9 +55,6 @@ namespace classic {
           }
           if (ui || added)
             profiles.emplace(profileKind(k), id);
-          // GetObjectName can cache the name of a skill in a unit Profile.
-          if (k == Kind::Ability && peekProfile(Kind::Unit, id))
-            profiles.emplace(Kind::Unit, id);
           if (body || added)
             batch.push_back({k, id, body, ui});
         }

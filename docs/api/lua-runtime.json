@@ -24,7 +24,7 @@
       }
     },
     "jass": {
-      "title": "jass — 原始 JASS native 调用",
+      "title": "jass — native 调用与地图脚本",
       "summary": "按签名动态转发任意 JASS native，可用 native 取决于客户端版本。只读 `h.kind` 提供类型标签，widget 可识别具体类型。同一 Agent 可跨接口用作表键。详见[JASS 与实例 API](../modding/native.md)。",
       "entries": {
         "call": {
@@ -34,6 +34,10 @@
         "signature": {
           "signature": "jass.signature(name: string) -> string?",
           "summary": "查询某个 native 在当前客户端的签名字符串，不存在时返回 nil。"
+        },
+        "vm": {
+          "signature": "jass.vm -> ScriptVM",
+          "summary": "当前 Session 的只读 JASS 目录。globals 与 functions 支持名称和 pairs 查询。全局变量 value 读取当前值，函数提供粗类型签名。详见[地图脚本](../modding/native.md#只读地图脚本)。"
         },
         "code": {
           "signature": "jass.code(action: string|function) -> code",
@@ -843,7 +847,7 @@
     }
   },
   "objects": {
-    "summary": "[物编指南](../modding/objects.md) · [装备示例](../../examples/equipment/data.lua)\n\nData Stage 直接使用 `data`。Session 在 `ctx.objects.read` 或 `ctx.objects.edit` 的闭包内使用参数 `data`，后者只允许写入运行期支持的家族。集合用四字符 ID 查询。Session 也接受同家族实例，按当前 type_id 查询公开定义。找不到返回 nil，`pairs` 按 ID 遍历。对象以 `.id` 取 ID。下表的 schema 指 `data.schema.<目录>`，list 指引用列表。低层 `objects` 和其返回的 ref 仅在 Data Stage 可用。",
+    "summary": "[物编指南](../modding/objects.md) · [装备示例](../../examples/equipment/data.lua)\n\nData Stage 直接使用 `data`。Session 在 `ctx.objects.read` 或 `ctx.objects.edit` 的闭包内使用参数 `data`，后者只允许写入运行期支持的家族。集合用四字符 ID 查询。Session 的单位、技能和物品集合也接受同家族实例，按当前 type_id 查询公开定义。找不到返回 nil，`pairs` 按 ID 遍历。对象以 `.id` 取 ID。下表的 schema 指 `data.schema.<目录>`，list 指引用列表。低层 `objects` 和其返回的 ref 仅在 Data Stage 可用。",
     "entries": {
       "data.units": {
         "signature": "data.units[id | unit] -> UnitDefinition?",
@@ -852,6 +856,10 @@
       "data.abilities": {
         "signature": "data.abilities[id | ability] -> AbilityDefinition?",
         "summary": "技能定义。支持载图和对局编辑。levels 从 1 开始。"
+      },
+      "data.upgrades": {
+        "signature": "data.upgrades[id] -> UpgradeDefinition?",
+        "summary": "科技定义。等级从 1 开始，effects 为四个固定槽，修改定义不回算研究历史。"
       },
       "data.items": {
         "signature": "data.items[id | item] -> ItemDefinition?",
@@ -913,6 +921,14 @@
         "signature": "objects.item_ids() -> string[]",
         "summary": "列出当前物品 ID。"
       },
+      "objects.upgrade": {
+        "signature": "objects.upgrade(id: string) -> ref",
+        "summary": "构造科技的低层引用，不检查是否存在。"
+      },
+      "objects.upgrade_ids": {
+        "signature": "objects.upgrade_ids() -> string[]",
+        "summary": "列出当前科技 ID。"
+      },
       "ref:derive": {
         "signature": "ref:derive(id: string) -> ref",
         "summary": "派生同家族类型并返回低层引用。"
@@ -926,7 +942,7 @@
         "summary": "写入原始值。kind 取 int、real、unreal 或 string。"
       }
     },
-    "aliases": "下列映射取自内嵌 Lua。unitAliases、spellAliases、itemAliases 分别用于单位、技能和物品。右侧是字段 ID。等级字段通过 `ability.levels[n]` 读写。实际可用字段以当前客户端的 schema 为准。"
+    "aliases": "下列映射取自内嵌 Lua。unitAliases、spellAliases、itemAliases、upgradeAliases 分别用于单位、技能、物品和科技。右侧是字段 ID。等级字段通过 `ability.levels[n]` 或 `upgrade.levels[n]` 读写。实际可用字段以当前客户端的 schema 为准。"
   },
   "types": {
     "bases": {
@@ -939,9 +955,13 @@
       "player": "agent",
       "UnitDefinition": "object",
       "AbilityDefinition": "object",
+      "UpgradeDefinition": "object",
       "ItemDefinition": "object"
     },
     "aliases": {
+      "ScriptType": "'integer'|'real'|'string'|'boolean'|'handle'|'code'|'unknown'",
+      "ScriptReturn": "'nothing'|ScriptType",
+      "ScriptScalar": "integer|number|boolean|string",
       "VitalPolicy": "'current'|'ratio'|'delta'",
       "AttributePolicy": "'ratio'|'delta'",
       "ResourcePolicy": "'ratio'|'absolute'|'deficit'|'keep'",
@@ -953,6 +973,24 @@
       "Wire": "'int'|'real'|'unreal'|'string'"
     },
     "fields": {
+      "ScriptVM": {
+        "globals": "table<string, ScriptGlobal>",
+        "functions": "table<string, ScriptFunction>"
+      },
+      "ScriptFunction": {
+        "name": "string",
+        "returns": "ScriptReturn?",
+        "parameters": "ScriptType[]?"
+      },
+      "ScriptGlobal": {
+        "name": "string",
+        "type": "ScriptType",
+        "is_array": "boolean",
+        "value": "ScriptScalar|ScriptArray|nil"
+      },
+      "ScriptArray": {
+        "[integer]": "ScriptScalar?"
+      },
       "SelectionSnapshot": {
         "focus": "unit|item|nil",
         "units": "unit[]",
@@ -1018,6 +1056,8 @@
         "model": "string?",
         "abilities": "list",
         "hero_abilities": "list",
+        "upgrades": "list",
+        "researches": "list",
         "sells": "list"
       },
       "LifeFields": {
@@ -1044,6 +1084,26 @@
         "max": "integer?",
         "start": "integer?",
         "regen": "integer?"
+      },
+      "UpgradeDefinition": {
+        "levels": "UpgradeLevel[]",
+        "effects": "UpgradeEffect[]",
+        "level_count": "integer?",
+        "gold_cost": "integer?",
+        "lumber_cost": "integer?",
+        "time": "integer?"
+      },
+      "UpgradeLevel": {
+        "name": "string?",
+        "tip": "string?",
+        "ubertip": "string?",
+        "art": "string?"
+      },
+      "UpgradeEffect": {
+        "kind": "string?",
+        "base": "number?",
+        "increment": "number?",
+        "code": "AbilityDefinition|UnitDefinition|nil"
       },
       "AbilityDefinition": {
         "levels": "AbilityLevel[]",

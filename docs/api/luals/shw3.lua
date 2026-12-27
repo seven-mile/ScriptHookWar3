@@ -4,6 +4,9 @@
 ---@type table<string, integer>
 state = {}
 
+---@alias shw3.ScriptType 'integer'|'real'|'string'|'boolean'|'handle'|'code'|'unknown'
+---@alias shw3.ScriptReturn 'nothing'|shw3.ScriptType
+---@alias shw3.ScriptScalar integer|number|boolean|string
 ---@alias shw3.VitalPolicy 'current'|'ratio'|'delta'
 ---@alias shw3.AttributePolicy 'ratio'|'delta'
 ---@alias shw3.ResourcePolicy 'ratio'|'absolute'|'deficit'|'keep'
@@ -99,6 +102,28 @@ local Position = {}
 ---@field roll number
 local Rotation = {}
 
+---@class shw3.ScriptArray
+---@field [integer] shw3.ScriptScalar?
+local ScriptArray = {}
+
+---@class shw3.ScriptFunction
+---@field name string
+---@field returns shw3.ScriptReturn?
+---@field parameters shw3.ScriptType[]?
+local ScriptFunction = {}
+
+---@class shw3.ScriptGlobal
+---@field name string
+---@field type shw3.ScriptType
+---@field is_array boolean
+---@field value shw3.ScriptScalar|shw3.ScriptArray|nil
+local ScriptGlobal = {}
+
+---@class shw3.ScriptVM
+---@field globals table<string, shw3.ScriptGlobal>
+---@field functions table<string, shw3.ScriptFunction>
+local ScriptVM = {}
+
 ---@class shw3.SelectionSnapshot
 ---@field focus shw3.unit|shw3.item|nil
 ---@field units shw3.unit[]
@@ -127,6 +152,8 @@ local StockFields = {}
 ---@field model string?
 ---@field abilities shw3.list
 ---@field hero_abilities shw3.list
+---@field upgrades shw3.list
+---@field researches shw3.list
 ---@field sells shw3.list
 local UnitDefinition = {}
 
@@ -139,6 +166,39 @@ function UnitDefinition:derive(id) end
 ---@param id? string
 ---@return shw3.UnitDefinition
 function UnitDefinition:clone(id) end
+
+---@class shw3.UpgradeDefinition: shw3.object
+---@field levels shw3.UpgradeLevel[]
+---@field effects shw3.UpgradeEffect[]
+---@field level_count integer?
+---@field gold_cost integer?
+---@field lumber_cost integer?
+---@field time integer?
+local UpgradeDefinition = {}
+
+---从游戏基础原型派生。载图时必须提供 ID。
+---@param id? string
+---@return shw3.UpgradeDefinition
+function UpgradeDefinition:derive(id) end
+
+---复制当前有效覆盖。载图时必须提供 ID。
+---@param id? string
+---@return shw3.UpgradeDefinition
+function UpgradeDefinition:clone(id) end
+
+---@class shw3.UpgradeEffect
+---@field kind string?
+---@field base number?
+---@field increment number?
+---@field code shw3.AbilityDefinition|shw3.UnitDefinition|nil
+local UpgradeEffect = {}
+
+---@class shw3.UpgradeLevel
+---@field name string?
+---@field tip string?
+---@field ubertip string?
+---@field art string?
+local UpgradeLevel = {}
 
 ---@class shw3.WindowRect
 ---@field x number
@@ -327,6 +387,7 @@ function attribute:add_base(delta, policy) end
 ---@field items shw3.schema
 ---@field buffs shw3.schema
 ---@field upgrades shw3.schema
+---@field upgrade_effects shw3.schema
 ---@field destructables shw3.schema
 ---@field doodads shw3.schema
 local catalog = {}
@@ -378,6 +439,7 @@ function ctx_session.time() end
 ---@class shw3.data
 ---@field units shw3.units
 ---@field abilities shw3.abilities
+---@field upgrades shw3.upgrades
 ---@field items shw3.items
 ---@field schema shw3.catalog
 data = {}
@@ -561,6 +623,7 @@ local items = {}
 
 ---按签名动态转发任意 JASS native，可用 native 取决于客户端版本。只读 `h.kind` 提供类型标签，widget 可识别具体类型。同一 Agent 可跨接口用作表键。详见[JASS 与实例 API](../modding/native.md)。
 ---@class shw3.jass
+---@field vm shw3.ScriptVM # 当前 Session 的只读 JASS 目录。globals 与 functions 支持名称和 pairs 查询。全局变量 value 读取当前值，函数提供粗类型签名。详见[地图脚本](../modding/native.md#只读地图脚本)。
 jass = {}
 
 ---按 native 当前签名检查参数并转发调用，返回值类型随签名而定。
@@ -649,6 +712,15 @@ function objects.item(id) end
 ---列出当前物品 ID。
 ---@return string[]
 function objects.item_ids() end
+
+---构造科技的低层引用，不检查是否存在。
+---@param id string
+---@return shw3.ref
+function objects.upgrade(id) end
+
+---列出当前科技 ID。
+---@return string[]
+function objects.upgrade_ids() end
 
 ---由 `ctx.game.player(id)` 或 JASS 返回的 player 共享这些方法。
 ---@class shw3.player: shw3.agent
@@ -799,6 +871,11 @@ function unit:abilities_of_class(class) end
 ---@field [string] shw3.UnitDefinition?
 ---@field [shw3.unit] shw3.UnitDefinition?
 local units = {}
+
+---科技定义。等级从 1 开始，effects 为四个固定槽，修改定义不回算研究历史。
+---@class shw3.upgrades
+---@field [string] shw3.UpgradeDefinition?
+local upgrades = {}
 
 ---所有单位共享相同的接口。死亡期间只读。数字上限为 2^24 点，详见[生命与魔法](../modding/vitals.md)。
 ---@class shw3.vital

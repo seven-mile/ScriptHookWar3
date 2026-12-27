@@ -5,5 +5,6 @@ namespace classic {
   void bindArchive(size_t open, size_t close);
   bool mountAssets(const packages::Plan& plan);
   void unmountAssets();
+  const packages::Plan* loadingPlan();
   const packages::Plan& sessionPlan();
 } // namespace classic

@@ -1,4 +1,6 @@
+#include "lua/compile.h"
 #include "lua/object_data.h"
+#include <algorithm>
 #include <cassert>
 #include <chrono>
 #include <fstream>
@@ -61,6 +63,59 @@ int main() {
     return 1;
   }
   assert(std::get<int>(d.begin()->second.fields.begin()->second.data) == 34);
+  {
+    put("z/assets/source.j", "\xef\xbb\xbfglobals\ninteger array MyArray\nendglobals\n");
+    put("z/mod.toml", manifest("source", "[assets]\ncode='source.j'\n[modules]\nhelper='helper.lua'"));
+    put("z/compile.lua", R"(
+      local d = compiler.lookup("Existing")
+      assert(d.name == "Existing" and d.kind == "native" and not compiler.lookup("existing"))
+      d.kind = "type"
+      assert(compiler.lookup("Existing").kind == "native")
+      assert(mod.stage=="compile.lua" and not data and not io and not game)
+      assert(require("helper").value==10)
+      return {sources={assets.read("code"), "function Demo takes nothing returns nothing\nendfunction"},init="Demo"}
+    )");
+    put("a/compile.lua", R"(
+      assert(compiler.lookup("Demo").kind == "function" and compiler.lookup("MyArray").kind == "global")
+      assert(assets.read("code","source"):find("globals"))
+      return {sources={"globals\ninteger Count = "..(5+6).."\nendglobals"}}
+    )");
+    auto test = packages::discover(root);
+    using packages::Declaration;
+    packages::Declarations symbols{{"Existing", Declaration::Native}};
+    packages::Compilation ok;
+    auto library = ok.next(test, symbols);
+    assert(library.size() == 2 && library.front().bytes.starts_with("globals") && ok.included.empty());
+    symbols.emplace("Demo", Declaration::Function);
+    symbols.emplace("MyArray", Declaration::Global);
+    auto client = ok.next(test, symbols);
+    assert(ok.included.at("source") == "Demo" && client.size() == 1);
+    assert(client.front().bytes.find("11") != std::string::npos);
+    assert(ok.next(test, symbols).empty() && ok.included.at("client").empty() && ok.diagnostics.empty());
+    for (auto collision : {Declaration::Function, Declaration::Global, Declaration::Type}) {
+      symbols["Demo"] = collision;
+      packages::Compilation skipped;
+      assert(skipped.next(test, symbols).empty() && skipped.included.empty());
+      assert(skipped.diagnostics.at(1).find("dependency") != std::string::npos);
+    }
+    symbols.erase("Demo");
+    packages::Compilation missing;
+    assert(missing.next(test, symbols).size() == 2);
+    assert(missing.next(test, symbols).empty() && missing.included.empty());
+    assert(missing.diagnostics.front().find("missing initializer") != std::string::npos);
+    test.resize(1);
+    for (auto invalid : {"return nil", "return {sources={}}", "return {sources={'x',oops=3}}",
+                         "return {sources={'x'},init='Existing'}", "return {sources={'x'}, typo='foo'}",
+                         "return {sources={'x'},init='main'}", "return {sources={'x'},init='config'}",
+                         "return {sources={assets.read('missing')}}", "return {sources={'\\255'}}"}) {
+      test[0].compile = invalid;
+      packages::Compilation result;
+      assert(result.next(test, symbols).empty() && result.included.empty() && !result.diagnostics.empty());
+    }
+    put("z/mod.toml", manifest("source", "[assets]\nicon='x.blp'\n[modules]\nhelper='helper.lua'"));
+    fs::remove(root / "z/compile.lua");
+    fs::remove(root / "a/compile.lua");
+  }
   auto before = d;
   auto reject = [&](const char* reason) {
     if (objects::evaluate(root, d, err) || d != before || err.find(reason) == err.npos) {

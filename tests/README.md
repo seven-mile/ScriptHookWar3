@@ -116,7 +116,7 @@ msbuild ScriptHookWar3.sln /p:Configuration=Release /p:Platform=$arch "/p:ForceI
 
 ## 物品与商店
 
-使用普通 Release 插件，把 [equipment](../examples/equipment) 复制到 mods/equipment，并把 [equipment.lua](clients/equipment.lua) 复制为该包的 main.lua。在上述六端的普通地图开新局，每端只安装此包。日志依次出现 war3map.w3a、war3map.w3u、war3map.w3t。检查购买 Dragon Fang 扣除 317 金，力量 22 → 39 → 22 → 39，最后出现 equipment complete。无买家时脚本会拾取商店掉落的物品。检查攻击加成的定义值 37 和技能随装备增减，未测实际攻击结算。此例仅检查载图路径。
+使用普通 Release 插件，把 [equipment](../examples/equipment) 复制到 mods/equipment，并把 [equipment.lua](clients/equipment.lua) 复制为该包的 main.lua。在上述六端的普通地图开新局，每端只安装此包。日志依次出现 war3map.w3q、war3map.w3a、war3map.w3u、war3map.w3t。检查购买 Dragon Fang 扣除 317 金，力量 22 → 39 → 22 → 39，最后出现 equipment complete。无买家时脚本会拾取商店掉落的物品。检查攻击加成的定义值 37 和技能随装备增减，未测实际攻击结算。此例仅检查载图路径。
 
 ### 运行期装备与存档
 
@@ -270,3 +270,28 @@ x86 验证 D3D8 和 D3D9，x64 验证 D3D9。对同一设备执行三次 Reset�
 ### 动态宝石
 
 沿用 affixes 包，用 [sockets.lua](clients/sockets.lua) 替换 main.lua。使用空闲的 `Save\SHW3Sockets.w3z`，先原地读档，再重启游戏冷读档。首局检查 `gem permissions`、`gem forge`，两局均须出现 `gem restore`、`gem complete`。断言覆盖禁用背包显式授予、重复 ID 单独强化、末项补位、主动技能冷却、地面和穿戴两种恢复、换人及十二轮增删。
+
+## JASS 脚本目录
+
+在本地单机 JASS 测试地图中合并 [fixture.j](clients/jass-vm/fixture.j) 的全局声明和三个函数，并按文件头的四行说明在 main 中初始化数组。安装 [jass-vm](clients/jass-vm) 测试包，开新局检查日志。无需键盘或鼠标操作。
+
+- `JASS globals pass` 后是全局变量数。脚本校验缺失名称、负数、数组越界和四种标量，借助地图自身的 VMResearchObserve 更新变量及扩容数组，再用原视图读回。
+- `JASS functions pass` 后是函数和参数总数。脚本遍历目录，逐项比较按名查询，检查无参函数、带参函数、返回类型以及 unit 和 player 的类型归并。修改参数快照后再查，结果应保持不变。
+- 计数包括游戏自带的脚本库，不同客户端和地图的结果可以不同。测试不需要写入物编或存档。
+
+独立负例包 [jass-vm-invalid](clients/jass-vm-invalid) 每次只测试一种错误。修改 main.lua 中的 case，在同一张地图上重新开局。write、element、signature 尝试写只读视图，应产生 Lua 索引错误。index 用小数作数组下标，应提示需要整数。teardown 要正常退出对局，在 on_end 读取先前保存的视图时应提示 Session 已失效。各项应记录 `JASS invalid` 和对应错误，不应到达 `unexpected success`。
+
+## 科技发布与读档
+
+复制 [dragonblood](../examples/dragonblood)，用 [upgrade-save.lua](clients/upgrade-save.lua) 替换副本中的 main.lua。仅启用此包，使用普通单机对战地图和未使用的存档名。重复启动会直接加载该存档。六端每次新跑使用独立名字。
+
+确认日志先后出现 `dragon runes 4`、`dragon new 11 11`、`dragon update 11 14 Elder Dragon`、`dragon early` 和 `dragon complete`。检查已有单位与新单位的武器骰数，确认修改效果后先前研究的玩家和新研究玩家保留不同收益。早期读档回调检查名字、作用列表、玩家等级，之后第三位玩家首次研究应获得存档时的加成。冷读以 `dragon cold` 开始，随后执行相同的恢复断言。
+
+## 包内 JASS 源文件
+
+在上一节的单机测试地图上安装 [jass-library](clients/jass-library) 和 [jass-source](clients/jass-source) 两个包。库 ID 排在驱动包之后，但 requires 要求库先执行。库没有 main.lua，由 compile.lua 按返回顺序提供状态和动作文件，读取原地图变量并调用原地图函数。驱动包的 JASS 初始化读取库的启动计数，其 Lua on_create 再检查该结果。
+
+- 在地图最后一个函数开头加局部声明 `local integer FixtureStart = 0`。库仍应成功，驱动应能查询到库的函数和全局变量。再去掉局部变量，在地图声明同名的空函数 FixtureStart。库应在提交源码前跳过，驱动因依赖缺失跳过。独立包应能读到地图函数，但看不到 FixtureStarts 和 FixtureTick。
+- 恢复正常地图和两个测试包。新局进入 Session 后只应出现一次 `JASS init pass`，然后出现 `JASS timer pass`。
+- 另测读档时保持地图、包和版本不变。等计时器运行后存档，再原地读档。预期出现 `JASS restore pass` 和新的 `JASS timer pass`。库的启动计数仍为 1，计时器在恢复的事件计数基础上继续增加。读档未必重新调用编译器。
+- 单独测试存读档也可使用常规地图。移除库 compile.lua 里对 VMResearchSum 的前置要求，将库的 FixtureInitial 改为常量 19088743，计时动作改用加法。驱动的 start.j 开头声明整数全局 FixtureResult，入口将其赋值为 FixtureStarts + 71，并在 Lua 校验 FixtureResult 代替 udg_VMResult。这样不依赖自建地图中的额外符号。

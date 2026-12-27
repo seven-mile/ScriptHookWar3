@@ -5,3 +5,4 @@
 bool AttachCallbackHooks(size_t base, const GameBuild& build);
 void ResetCallbacks();
 void SelectCallbackVM(size_t vm);
+size_t SelectedScriptVM();

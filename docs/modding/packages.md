@@ -57,6 +57,65 @@ local providerIcon = assets.path("crest", "frontier")
 
 资源声明相对于本包 assets 目录，支持子目录。文件名使用 ASCII 字母、数字、点、短横线、下划线，子目录用正斜杠分隔。文件必须存在且非空，不能用绝对路径或向上跳转。每份资源最多 16 MiB，总量最多 64 MiB，最多挂载 4096 项。资源路径形如 `SHW3\armory\crest.tga`，取决于包 ID、别名和扩展名。模型内部的贴图路径需要作者自己匹配。
 
+## 把 JASS 源文件编进单机地图
+
+在自己的离线 JASS 地图中使用。清单只声明普通资产。将两个文件放入包内的 `assets/`，按下例命名。
+
+```toml
+id = "clock"
+version = "1.0.0"
+
+[assets]
+state = "state.j"
+actions = "init.j"
+```
+
+在包根目录写 `compile.lua`。它在游戏编译地图脚本时执行，能使用 `require`、`mod` 和 `mods`。此时物编和游戏世界可能还没加载，不能访问 `data`、`ctx` 或 `jass.vm`。
+
+```lua
+if compiler.lookup("ClockTick") or compiler.lookup("ClockSeconds") then return nil end
+
+return {
+    sources = {assets.read("state"), assets.read("actions")},
+    init = "ClockStart",
+}
+```
+
+`assets.read(alias[, owner])` 读取本包或声明过依赖的包的资产字节。返回的 sources 也可以包含 Lua 生成的 JASS 文本。文件按返回顺序加入同一次原生编译。每次编译都在独立 Lua VM 中求值，可能发生多轮，使用相同输入时应返回相同结果。没有运行期 Lua 逻辑的包可省略 main.lua。
+
+`state.j` 先声明包使用的变量。
+
+```jass
+globals
+    integer ClockSeconds = 0
+endglobals
+```
+
+`init.j` 再定义触发动作和初始化入口。
+
+```jass
+function ClockTick takes nothing returns nothing
+    set ClockSeconds = ClockSeconds + 1
+endfunction
+
+function ClockStart takes nothing returns nothing
+    local trigger t = CreateTrigger()
+    call TriggerRegisterTimerEvent(t, 1.0, true)
+    call TriggerAddAction(t, function ClockTick)
+    set t = null
+endfunction
+```
+
+地图程序会先编译 common.j、Blizzard.j 和地图脚本，再按包顺序、每包 sources 的顺序编译这些文件。源文件共享同一套符号，后面的文件可以使用前面的声明。给包的全局变量和函数加独有前缀，避免与地图、游戏库或其它包重名。保留地图自己的 main 和 config。Lua 可以用 `jass.vm.globals.ClockSeconds.value` 读回当前值。
+
+- `compiler.lookup(name)` 区分大小写，返回本轮原生全局声明的快照 `{name, kind}` 或 nil。kind 为 function、native、type、global 或 constant。数组也属于 global。查询能看到游戏库、地图和前面已编入的包。函数内部的同名局部变量和单纯引用不算声明。这里不检查签名。
+- 返回 nil 会跳过本包的 JASS 和配套 Session。依赖该包的脚本也会跳过，独立包继续。物编与资产仍按原规则加载。before 和 after 只提示顺序。若要依赖其他包的声明，请写 requires。
+- sources 是连续数组，包含 1 至 128 段 UTF-8 文本，每段最多 256 KiB，可带 BOM。所有包本轮合编文本合计最多 64 MiB。日志中的 `SHW3\clock\2.j` 对应第二段。旧版试验清单的 `[jass]` 请迁移到 `[assets]` 和 compile.lua。
+- 框架自动检查 init 名称是否已占用，拒绝 main 和 config。其它潜在冲突由包自己查询。不会自动解析源码、检查同包重名或试编。交给原生编译器的声明无法撤回，即使稍后发现入口缺失或签名错误、跳过该包的 Session。
+- init 可省略。指定时填写本包声明的无参数、无返回值的函数名。新局的 Session 首次创建包时，先调用这个入口，再运行同包 Lua 的 on_create。Lua 工厂在此之前构建，不能依赖入口的副作用。不要在入口等待或挂起。
+- 读档时用现有包状态标记识别已初始化的包，恢复游戏保存的 JASS 状态和触发器，不重复调用 init。请使用同一份地图、包和加载顺序读档。没有运行中替换脚本或旧档迁移机制。
+- 原生编译发生在 Lua Session 之前，可能执行多轮。先在地图工具中检查语法并备份存档。符号冲突和语法错误可能导致整张地图加载失败，原生编译器也可能因损坏输入崩溃。Lua 包失败不会撤销已经编译的 JASS。仅使用可信脚本，不适用于原生 Lua 地图或联机对局。
+
 ## 修改与诊断
 
 宿主启动时决定是否安装物编加载入口。首次添加包后重启游戏。已经启用包的客户端会在下一次地图初始化时重新读取清单、模块和数据。开发时优先开新局，避免旧存档引用已删除的动作或类型。

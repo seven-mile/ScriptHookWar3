@@ -19,14 +19,18 @@ namespace objects {
 
 namespace objects::snapshot {
   // Section order belongs to the save format, independent of native build order.
-  inline constexpr std::array sections{Kind::Unit, Kind::Ability, Kind::Item};
+  inline constexpr std::array sections{Kind::Unit, Kind::Ability, Kind::Item, Kind::Upgrade};
   static_assert(std::ranges::is_permutation(sections, families, {}, {}, &Family::kind));
-  inline constexpr std::array legacySections{Kind::Unit, Kind::Ability};
+  enum class Format { Original = 1, Items, Instances, Upgrades };
+  inline auto order(Format format) {
+    return std::span<const Kind>(sections).first(format == Format::Original ? 2 :
+                                                format == Format::Upgrades ? sections.size() : 3);
+  }
 
   // Ordered package identity is part of the format. No migration across
   // package changes. The game save already selects the map and ruleset.
-  inline std::string header(const packages::Plan& plan, bool legacy = false, bool instances = false) {
-    std::string out = legacy ? "SHW3/1/" : instances ? "SHW3/3/" : "SHW3/2/";
+  inline std::string header(const packages::Plan& plan, Format format = Format::Items) {
+    std::string out = "SHW3/" + std::to_string(int(format)) + "/";
     for (auto& pkg : plan) out += pkg.id + "@" + pkg.version + "/";
     return out + ":";
   }
@@ -43,8 +47,10 @@ namespace objects::snapshot {
     // No map rows here. They will be merged exactly once by the destination
     // World. Keep the stock parent even for a new clone with no overrides.
     const auto instances = overrides.size() + tints.size() + grants.size() + lists.size();
-    auto out = header(plan, false, instances != 0);
-    for (auto kind : sections) {
+    const bool upgrades = std::ranges::any_of(delta, [](auto& row) { return row.first.kind == Kind::Upgrade; });
+    auto format = upgrades ? Format::Upgrades : instances ? Format::Instances : Format::Items;
+    auto out = header(plan, format);
+    for (auto kind : order(format)) {
       std::string file;
       for (auto word : {2, 0, 0}) wire::Word(file, word);
       if (!wire::Merge(file, wire::encode(Source{}, delta, kind), kind) ||
@@ -52,7 +58,7 @@ namespace objects::snapshot {
       wire::Word(out, static_cast<uint32_t>(file.size()));
       out += file;
     }
-    if (instances) {
+    if (instances || upgrades) {
       // Store sparse edits as single-row family files. The surrounding
       // snapshot compressor shares repeated payloads across instances.
       wire::Word(out, uint32_t(instances));
@@ -105,15 +111,13 @@ namespace objects::snapshot {
   inline std::optional<Database> decode(const packages::Plan& plan, std::string_view bytes,
                                         AbilityBindings* overrides = nullptr, ItemTints* tints = nullptr,
                                         GrantOverrides* grants = nullptr, GrantLists* lists = nullptr) {
-    const bool instances = bytes.starts_with("SHW3/3/");
-    const bool legacy = bytes.starts_with("SHW3/1/");
-    auto prefix = header(plan, legacy, instances);
+    if (bytes.size() < 7 || bytes[5] < '1' || bytes[5] > '4') return {};
+    auto format = Format(bytes[5] - '0');
+    auto prefix = header(plan, format);
     if (!bytes.starts_with(prefix)) return {};
     bytes.remove_prefix(prefix.size());
     Database rows;
-    std::span<const Kind> order = sections;
-    if (legacy) order = legacySections;
-    for (auto kind : order) {
+    for (auto kind : order(format)) {
       uint32_t size;
       if (bytes.size() < sizeof(size)) return {};
       memcpy(&size, bytes.data(), sizeof(size));
@@ -126,12 +130,12 @@ namespace objects::snapshot {
     ItemTints colors;
     GrantOverrides rules;
     GrantLists declarations;
-    if (instances) {
-      if (!overrides || bytes.size() < 4) return {};
+    if (format >= Format::Instances) {
+      if (bytes.size() < 4) return {};
       uint32_t count;
       memcpy(&count, bytes.data(), 4);
       bytes.remove_prefix(4);
-      if (!count) return {};
+      if ((!count && format == Format::Instances) || (count && !overrides)) return {};
       AbilityBindings result;
       while (!bytes.empty()) {
         if (bytes.starts_with("tint")) {
@@ -189,7 +193,7 @@ namespace objects::snapshot {
       if (result.size() + colors.size() + rules.size() + declarations.size() != count) return {};
       for (auto& [tag, _] : declarations) if (result.contains(tag)) return {};
       for (auto& [slot, _] : rules) if (result.contains(slot.item)) return {};
-      *overrides = std::move(result);
+      if (overrides) *overrides = std::move(result);
     }
     if (!bytes.empty()) return {};
     if (lists) *lists = std::move(declarations);

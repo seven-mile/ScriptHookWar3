@@ -130,6 +130,7 @@
     <ClInclude Include="src\engine\classic\jass\agent.h" />
     <ClInclude Include="src\engine\classic\jass\call.h" />
     <ClCompile Include="src\engine\classic\jass\callback.cpp" />
+    <ClCompile Include="src\engine\classic\jass\compiler.cpp" />
     <ClInclude Include="src\engine\classic\jass\callback.h" />
     <ClInclude Include="src\engine\classic\jass\callback_session.h" />
     <ClInclude Include="src\engine\classic\jass\enum.h" />
@@ -137,6 +138,8 @@
     <ClCompile Include="src\engine\classic\jass\native_table.cpp" />
     <ClInclude Include="src\engine\classic\jass\native_table.h" />
     <ClInclude Include="src\engine\classic\jass\string.h" />
+    <ClCompile Include="src\engine\classic\jass\symbols.cpp" />
+    <ClInclude Include="src\engine\classic\jass\symbols.h" />
     <ClCompile Include="src\engine\classic\jass\vm.cpp" />
     <ClInclude Include="src\engine\classic\jass\vm.h" />
     <ClInclude Include="src\engine\classic\memory.h" />
@@ -178,6 +181,7 @@
     <ClInclude Include="src\lua\components.h" />
     <ClInclude Include="src\lua\inventory.h" />
     <ClInclude Include="src\lua\jass.h" />
+    <ClInclude Include="src\lua\script.h" />
     <ClCompile Include="src\lua\lua_mods.cpp" />
     <ClInclude Include="src\lua\lua_mods.h" />
     <ClCompile Include="src\lua\object_data.cpp" />
@@ -193,6 +197,8 @@
     <ClInclude Include="src\objects\schema.h" />
     <ClCompile Include="src\objects\source.cpp" />
     <ClInclude Include="src\objects\source.h" />
+    <ClCompile Include="src\lua\compile.cpp" />
+    <ClInclude Include="src\lua\compile.h" />
     <ClCompile Include="src\packages\plan.cpp" />
     <ClInclude Include="src\packages\plan.h" />
     <ClInclude Include="src\pch.h" />

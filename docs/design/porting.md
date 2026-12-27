@@ -83,12 +83,16 @@
 
 ## 扩展可编辑对象种类
 
-[对象种类表](../../src/objects/database.h)只列出可以实际读写的种类。科技和可破坏物目前能发现元数据，尚未接入读写。添加一种对象时依次检查以下边界。
+[对象种类表](../../src/objects/database.h)只列出可以实际读写的种类。可破坏物目前能发现元数据，尚未接入读写。添加一种对象时依次检查以下边界。
 
 1. 在 Kind 末尾、Count 前追加枚举，再按相同顺序填写 families。已有编号用于 Lua 桥接，保留原顺序。声明文件后缀、主表、元数据、Profile 来源、字段编码和动态 ID 前缀。[地图文件](../../src/objects/map_wire.h)按编码决定是否读写等级与列，不能从“是不是技能”推断。不同文件格式需要独立验证。
 2. 在 [Source](../../src/objects/source.cpp) 接入实际表、默认值和引用语义，检查专属字段规则和 [Lua 模型](../../src/lua/object_model.inc)。能解析元数据不代表可以沿用技能的等级或单位的 Profile 查询。
-3. 核对 `GameBuild::Assembly::category`。原生工厂读取 Owner 第二个指针字的低 32 位选择物编文件。单位 0、技能 4、物品 1 是六端共用的游戏编号，与框架 Kind 序号和加载顺序无关。私有装配用该编号请求文件，真实装配用它识别交付目标。在每个构建填入 objects.files 和已启用 view 的各列。列按 families 排列，缺少非零入口会在编译时失败。开局等待所有文件交付。用 inspect-port.py 的 CCustomItemData 和 .w3t 扩展名候选核对物品 File，再对照实际装配。六端核对中，1.20e 只命中扩展名，1.24e 至 1.29.2 两者都命中，1.31.1 双架构只命中 RTTI。核对每个家族的 Reader、Owner 和 Metadata 换源入口。若某客户端没有这种原生加载过程，先处理该客户端的支持范围，不能填假地址或沿用其他种类的入口。
+3. 核对 `GameBuild::Assembly::category`。原生工厂读取 Owner 第二个指针字的低 32 位选择物编文件。单位 0、技能 4、物品 1、科技 6 是六端共用的游戏编号，与框架 Kind 序号和加载顺序无关。私有装配用该编号请求文件，真实装配用它识别交付目标。在每个构建填入 objects.files 和已启用 view 的各列。列按 families 排列，缺少非零入口会在编译时失败。开局等待所有文件交付。用 inspect-port.py 的 CCustomItemData 和 .w3t 扩展名候选核对物品 File，再对照实际装配。六端核对中，1.20e 只命中扩展名，1.24e 至 1.29.2 两者都命中，1.31.1 双架构只命中 RTTI。核对每个家族的 Reader、Owner 和 Metadata 换源入口。若某客户端没有这种原生加载过程，先处理该客户端的支持范围，不能填假地址或沿用其他种类的入口。
 4. 先用同 rawcode 跨文件往返测试检查隔离，再在普通地图验证首次加载。同步验证换源、还原和读档。[发布阶段](../../src/engine/classic/objects/publication.cpp)和当前快照格式都在编译期核对家族集合。扩充快照时保留旧版段序和解码入口。
+
+### 科技定位
+
+从原生文件工厂的类别 6 核对 W3Q。Reader 构造关联 UpgradeData 和 upgradeid，Metadata 构造关联 UpgradeMetaData 和 ID。六个客户端都有独立的 Owner、Reader 和 Metadata。保持 Definition 表项为零，见 `hasGlobalDefinition`。验证时在注册前预查未知 ID，发布后读取名称、改名并分别让不同玩家研究。只检查 Lua 读回会漏掉缓存及玩家历史的差异。
 
 ### 物品重建的定位证据
 
@@ -148,3 +152,9 @@
 - 原生 GetHero 系列的布尔参数区分基础和合计。1.24e 以 0x2782d0 为线索，排除加成时会枚举能力并扣除贡献。力量、敏捷和智力的内部存储形式有差异，直接读成员不能得到这两种语义。
 - 在 1.24e 跟随 SetHeroStr 经 0x278470 到 0x20ac70，和 CAbilityAttributeBonus 虚槽 41 的撤销路径交叉核对。0x209b10 把布尔值映射到比例和差额两种容量策略。英雄属性写入通过已有的 native 表调用三种 setter，不用绑定内部增量函数，也不手动补算生命、魔法、伤害、攻速和护甲。
 - SetHeroLevel 不能替代 UnitStripHeroLevel。降级传减少的级数。SetHeroXP 在 1.24e 与 1.31 x64 对照中连同级内从 555 降到 520 都被忽略，因此 Lua 明确拒绝降低经验。升级事件可能同步执行脚本，操作后不可继续解引用此前借用的组件指针。
+
+## 地图 JASS 输入
+
+[构建表](../../src/engine/classic/builds.inc)的 scriptReader 记录入口 RVA、读取方式、全局表、当前路径和下一项游标相对编译上下文的偏移，以及入口前四个字节。前缀只用于检测明显的地址不匹配。移植时确认 [Reader](../../src/engine/classic/jass/compiler.cpp) 在最后一段源码没有换行、以注释结尾时也能接续，并且仍能从原生全局表读到最后一个函数。NextSource 接收上下文，NextBuffer 接收扫描器，其首个指针指向上下文。
+
+用 common.j 的 Player、unit，Blizzard.j 的 DoNothing 和地图自己的全局量验证声明类别。用函数局部同名和全局同名做相反的对照。原生表内的节点链接以指针宽度为单位，声明标签在两个架构上都是 32 位。最后按[多包测试](../../tests/README.md#包内-jass-源文件)核对真实 VM、初始化次数和恢复顺序。仅观察到 Reader 被调用不足以确认兼容。

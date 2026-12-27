@@ -47,7 +47,7 @@ namespace {
     // files at World end, never from a static destructor during DLL unload.
     objects::ByKind<void*> pending;
     objects::ByKind<bool> loaded;
-    bool evaluated = false, failed = false;
+    bool discovered = false, evaluated = false, failed = false;
     bool ready() const {
       if (failed) return false;
       for (const auto& spec : objects::families)
@@ -67,18 +67,11 @@ namespace {
   }
   bool evaluate() {
     std::string error;
-    try {
-      auto plan = packages::discover(directory);
-      if (!objects::evaluate(plan, world.data, error, &world.source)) {
-        log("rejected " + error);
-        return false;
-      }
-      world.packages = std::move(plan);
-      return true;
-    } catch (const std::exception& e) {
-      log(std::string("rejected ") + e.what());
-      return false;
-    }
+    auto plan = classic::loadingPlan();
+    if (!plan) return false;
+    if (objects::evaluate(*plan, world.data, error, &world.source)) return true;
+    log("rejected " + error);
+    return false;
   }
   // The engine owns the file stream. Feed its parser a synchronous borrowed
   // view, never change or release the original buffer.
@@ -273,6 +266,8 @@ namespace {
   }
 } // namespace
 
+bool AttachScriptCompiler(size_t base, const GameBuild& build);
+
 bool AttachObjectLoader(size_t base, const GameBuild& build) {
   const auto& layout = build.objects;
   HMODULE module;
@@ -307,7 +302,7 @@ bool AttachObjectLoader(size_t base, const GameBuild& build) {
   layer = reinterpret_cast<Layer>(base + abi.layer);
   if (!calls(base + abi.entry + abi.firstCall, base + abi.layer) ||
       !calls(base + abi.entry + abi.secondCall, base + abi.layer)) return false;
-  if (!AttachMapLayers(base, build))
+  if (!AttachScriptCompiler(base, build) || !AttachMapLayers(base, build))
     return false;
   original = reinterpret_cast<Load>(entry);
   if (layout.stackReader()) {
@@ -326,6 +321,21 @@ bool AttachObjectLoader(size_t base, const GameBuild& build) {
     return false;
   return DetourAttach(reinterpret_cast<PVOID*>(&original), reinterpret_cast<PVOID>(OnLoad)) ==
          NO_ERROR;
+}
+
+// Script compilation can precede object assembly. Both stages must see
+// the same package order and immutable source bytes for this world.
+const packages::Plan* classic::loadingPlan() {
+  if (!world.discovered) {
+    world.discovered = true;
+    try {
+      world.packages = packages::discover(directory);
+    } catch (const std::exception& e) {
+      log(std::string("rejected ") + e.what());
+      world.failed = true;
+    }
+  }
+  return world.failed ? nullptr : &world.packages;
 }
 
 const packages::Plan& classic::sessionPlan() {

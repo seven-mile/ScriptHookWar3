@@ -8,6 +8,9 @@
 #include "engine/classic/objects/assets.h"
 #include "engine/classic/jass/call.h"
 #include "lua/jass.h"
+#include "lua/script.h"
+#include "engine/classic/jass/vm.h"
+#include "runtime/mod_session.h"
 #include "engine/classic/selection.h"
 #include "lua/components.h"
 #include "lua/unit.h"
@@ -539,6 +542,8 @@ namespace {
       lua_setfield(L, -2, "signature");
       lua_pushcfunction(L, RawCode);
       lua_setfield(L, -2, "code");
+      script::PushVM(L);
+      lua_setfield(L, -2, "vm");
       lua_setglobal(L, "jass");
       lua_newtable(L);
       lua_pushcfunction(L, Raw<Focus>); lua_setfield(L, -2, "focus");
@@ -641,9 +646,10 @@ void jass::RequireWorld(lua_State* L) {
   Vm::State(L);
 }
 
-std::vector<ModSpec> DiscoverLuaMods() {
+std::vector<ModSpec> DiscoverSessionMods() {
   std::vector<ModSpec> mods;
   std::set<std::string> failed;
+  auto included = classic::takeCompiledScripts();
   for (auto& package : classic::sessionPlan()) {
     if (std::any_of(package.imports.begin(), package.imports.end(),
                     [&](auto& name) { return failed.contains(name); })) {
@@ -651,14 +657,39 @@ std::vector<ModSpec> DiscoverLuaMods() {
       OutputDebugStringA(("SHW3 skipped dependent " + package.id + "\n").c_str());
       continue;
     }
-    if (package.main.empty())
-      continue;
-    auto vm = std::make_shared<Vm>(package.id);
-    ModSpec spec{};
-    if (!vm->Load(package) || !Describe(vm, spec)) {
+    if (package.main.empty() && package.compile.empty()) continue;
+    auto script = included.find(package.id);
+    // Restores can bypass compilation. A same-named map function alone
+    // must never arm an initializer or its companion Lua session.
+    if (!package.compile.empty() && script == included.end() && !mods::HasSavedModule(package.id)) {
       failed.insert(package.id);
-      vm->Log("package Session rejected");
       continue;
+    }
+    if (script != included.end() && !script->second.empty()) {
+      auto functions = classic::scriptFunctions();
+      auto signature = functions ? functions->signature(script->second) : std::nullopt;
+      if (!signature || signature->count || std::string_view(signature->returns) != "nothing") {
+        failed.insert(package.id);
+        SessionTrace(("invalid JASS initializer " + package.id + ": " + script->second).c_str());
+        continue;
+      }
+    }
+    ModSpec spec{package.id, 1};
+    if (!package.main.empty()) {
+      auto vm = std::make_shared<Vm>(package.id);
+      if (!vm->Load(package) || !Describe(vm, spec)) {
+        failed.insert(package.id);
+        vm->Log("package Session rejected");
+        continue;
+      }
+    }
+    if (script != included.end() && !script->second.empty()) {
+      // Share the package's existing saved marker. Restored Sessions never
+      // repeat trigger installation, even for a package with no Lua entry.
+      spec.onCreate = [init = script->second, create = std::move(spec.onCreate)](ModState& state) {
+        CallFn<int>("ExecuteFunc", init);
+        if (create) create(state);
+      };
     }
     mods.push_back(std::move(spec));
   }

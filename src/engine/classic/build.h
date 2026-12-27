@@ -18,6 +18,7 @@ struct JassLayout {
   size_t nativeName = 0x18; // pointer-sized slots for name, function, uint32 argc and prototype
   size_t pool = 0x2874;
   size_t poolCount = 4;
+  size_t arrayCount = sizeof(size_t);
   bool byteBoolean{};
   size_t scriptInstance{}, scriptVtable{}, reverseKey{};
   std::variant<ReverseSymbols, IndexedSymbols> symbols{};
@@ -103,6 +104,11 @@ struct ItemLayout {
   static constexpr size_t storage = 0x238; // largest ItemData database, Win64
   static constexpr size_t rowWords = 3;
 };
+// Upgrades have a Source like every other family. Their gameplay
+// records materialize per player, outside the global Definition pools.
+constexpr bool hasGlobalDefinition(objects::Kind kind) {
+  return kind != objects::Kind::Upgrade;
+}
 struct DefinitionLayout {
   objects::ByKind<size_t> tables;
   size_t hash, init, bind, build, ability;
@@ -176,6 +182,7 @@ struct AgentLayout {
   size_t manager{}, game{};
 };
 
+enum class ScriptReaderAbi { NextSource, NextBuffer };
 struct GameBuild {
   EngineImage image;
   DWORD timestamp, imageSize;
@@ -193,6 +200,12 @@ struct GameBuild {
   size_t internCall, writeCodeCall, readCodeCall;
   size_t vmCode, vmSymbols;
   size_t internString, stringSite; // VM member and its call or tail jump
+  struct {
+    size_t entry;
+    ScriptReaderAbi abi;
+    size_t globals, path, cursor;
+    uint32_t prefix;
+  } scriptReader;
   bool hasTables;
   CombatLayout combat;
   MovementLayout movement;
@@ -249,7 +262,7 @@ struct GameBuild {
     // The native File factory dispatches on the low 32 bits of Owner word 1.
     // Values are shared by all Classic builds, independent of Kind ordinals.
     static constexpr ::objects::ByKind<unsigned> category{
-        /* Unit */ 0, /* Ability */ 4, /* Item */ 1};
+        /* Unit */ 0, /* Ability */ 4, /* Item */ 1, /* Upgrade */ 6};
   } assembly;
   ObjectLayout objects;
   std::string_view framePrefix;

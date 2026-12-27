@@ -98,6 +98,8 @@ def extract(source_text: str) -> dict[str, list[tuple[str, str]]]:
             stack.append(Frame(kind="table"))
         elif m := RE_NEWMETATABLE.match(stmt):
             stack.append(Frame(kind="meta", label=m.group(1)))
+        elif stmt == "script::PushVM(L)":
+            pending_push = "script::PushVM"
         elif m := RE_PUSHFUNC.match(stmt):
             pending_push = m.group(1)
         elif m := RE_PUSHCLOSURE.match(stmt):
@@ -286,11 +288,13 @@ def luals(metadata: dict) -> str:
     for key, entry in metadata["objects"]["entries"].items():
         owner, name = re.split(r"[.:]", key)
         if owner == "data":
-            match = re.fullmatch(r"data\.(\w+)\[id \| (\w+)\] -> (\w+\?)", entry["signature"])
+            match = re.fullmatch(r"data\.(\w+)\[id(?: \| (\w+))?\] -> (\w+\?)", entry["signature"])
             if not match or match[1] != name:
                 raise ValueError(f"invalid collection signature for {key}")
             fields.setdefault("data", {})[name] = name
-            fields[name] = {"[string]": match[3], f"[{match[2]}]": match[3]}
+            fields[name] = {"[string]": match[3]}
+            if match[2]:
+                fields[name][f"[{match[2]}]"] = match[3]
             summaries[name] = entry["summary"]
         else:
             add(owner, name, entry)

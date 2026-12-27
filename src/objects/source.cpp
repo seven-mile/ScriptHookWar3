@@ -165,7 +165,7 @@ namespace objects {
     for (auto name : {"UnitUI", "UnitBalance", "UnitWeapons", "UnitAbilities"})
       if (!required(name, false)) return false;
     // Additional catalogs are discoverable even without an editing adapter.
-    for (auto family : {"AbilityBuff", "Upgrade", "Destructable", "Doodad"}) {
+    for (auto family : {"AbilityBuff", "UpgradeEffect", "Destructable", "Doodad"}) {
       std::string name = std::string(family) + "MetaData";
       auto file = std::string(name == "DoodadMetaData" ? "Doodads\\" : "Units\\") + name;
       Sheet extra;
@@ -255,13 +255,9 @@ namespace objects {
       }
       if (data > 0 && data <= 26)
         field += char('a' + data - 1);
-      if (repeat) {
-        if (prof)
-          index = f.level - 1;
-        else
-          field += std::to_string(f.level);
-      }
+      if (repeat && !prof) field += std::to_string(f.level);
     }
+    if (prof && repeat) index = f.level - 1;
     std::optional<std::string> value;
     if (prof && !profileValues.empty()) {
       auto section = profileValues.find(k.id);
@@ -319,6 +315,31 @@ namespace objects {
 
   std::set<Key> ReferenceIndex::targets(const Source& source, const Database& db, const Key& key) const {
     std::set<Key> result;
+    // Upgrade Code is a string on disk. The effect in the same slot decides
+    // whether it names an ability or a unit. A kind change can redirect an
+    // edge even when the raw Code itself is unchanged.
+    if (key.kind == Kind::Upgrade) {
+      auto types = source.tables.find("UpgradeEffectMetaData");
+      if (types != source.tables.end()) {
+        for (int slot = 1; slot <= 4; ++slot) {
+          auto value = [&](const char* prefix) -> std::string {
+            auto v = source.get(db, key, {prefix + std::to_string(slot)});
+            return v && v->type == Value::String ? std::get<std::string>(v->data) : std::string{};
+          };
+          auto code = value("gco");
+          if (code.size() != 4) continue;
+          auto effect = value("gef");
+          for (auto& [_, row] : types->second) {
+            if (col(row, "effectid") != effect || col(row, "datatype") != "Code") continue;
+            auto type = describe(col(row, "type"));
+            if (type.target)
+              for (const auto& spec : families)
+                if (Text(type.target) == spec.name) result.insert({spec.kind, code});
+            break;
+          }
+        }
+      }
+    }
     int levels = 0;
     for (const auto& column : columns[key.kind]) {
       if (column.repeated && !levels) {
