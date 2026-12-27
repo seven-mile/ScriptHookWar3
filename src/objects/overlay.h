@@ -26,5 +26,13 @@ namespace objects {
     Overlay overlay;
     bool operator==(const SavedOverlay&) const = default;
   };
+  // A declaration outlives individual equip cycles. The overlay key
+  // identifies the expected ability, even for repeated IDs on one item.
+  struct GrantSlot {
+    uint64_t item;
+    unsigned index;
+    auto operator<=>(const GrantSlot&) const = default;
+  };
+  using GrantOverrides = std::map<GrantSlot, Overlay>;
   using Overrides = std::map<uint64_t, SavedOverlay>;
 }

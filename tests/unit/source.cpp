@@ -224,6 +224,20 @@ C;K0
     assert(!snapshot::decode(packagesInOrder, mixed, &loaded));
     for (size_t n = 0; n < mixed.size(); ++n)
       assert(!snapshot::decode(packagesInOrder, std::string_view(mixed).substr(0, n), &loaded, &restored));
+    GrantOverrides grants{{{colors.begin()->first, 0}, overlay}, {{colors.begin()->first, 1}, overlay}};
+    GrantOverrides decoded;
+    auto affixes = snapshot::encode(packagesInOrder, initial, liveEdits, overrides, colors, grants);
+    assert(!affixes.empty() && !snapshot::decode(packagesInOrder, affixes, &loaded, &restored));
+    assert(snapshot::decode(packagesInOrder, affixes, &loaded, &restored, &decoded) == edits);
+    assert(decoded == grants && loaded == overrides && restored == colors);
+    auto duplicate = affixes;
+    auto pos = duplicate.rfind("grnt");
+    assert(pos != std::string::npos);
+    duplicate[pos + 12] = 0;
+    assert(!snapshot::decode(packagesInOrder, duplicate, &loaded, &restored, &decoded));
+    for (size_t n = 0; n < affixes.size(); ++n)
+      assert(!snapshot::decode(packagesInOrder, std::string_view(affixes).substr(0, n), &loaded, &restored, &decoded));
+    assert(decoded == grants);
     colors.begin()->second.mask = 0;
     assert(snapshot::encode(packagesInOrder, initial, liveEdits, overrides, colors).empty());
     auto familyAt = saved.size() + sizeof(uint32_t); // public sections + instance count
