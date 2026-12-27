@@ -177,7 +177,7 @@ struct AgentLayout {
   size_t manager{}, game{};
 };
 
-enum class ScriptABI { Fast3, Fast4, Cdecl, Engine };
+enum class ScriptReaderAbi { NextSource, NextBuffer };
 struct GameBuild {
   EngineImage image;
   DWORD timestamp, imageSize;
@@ -188,9 +188,11 @@ struct GameBuild {
   size_t vmCode, vmSymbols;
   size_t internString, stringSite; // VM member and its call or tail jump
   struct {
-    size_t entry, call;
-    ScriptABI abi;
-  } compiler;
+    size_t entry;
+    ScriptReaderAbi abi;
+    size_t globals, path, cursor;
+    uint32_t prefix;
+  } scriptReader;
   bool hasTables;
   CombatLayout combat;
   MovementLayout movement;

@@ -73,7 +73,7 @@ actions = "init.j"
 在包根目录写 `compile.lua`。它在游戏编译地图脚本时执行，能使用 `require`、`mod` 和 `mods`。此时物编和游戏世界可能还没加载，不能访问 `data`、`ctx` 或 `jass.vm`。
 
 ```lua
-if compiler.has("ClockStart") then return nil end
+if compiler.lookup("ClockTick") or compiler.lookup("ClockSeconds") then return nil end
 
 return {
     sources = {assets.read("state"), assets.read("actions")},
@@ -108,9 +108,10 @@ endfunction
 
 地图程序会先编译 common.j、Blizzard.j 和地图脚本，再按包顺序、每包 sources 的顺序编译这些文件。源文件共享同一套符号，后面的文件可以使用前面的声明。给包的全局变量和函数加独有前缀，避免与地图、游戏库或其它包重名。保留地图自己的 main 和 config。Lua 可以用 `jass.vm.globals.ClockSeconds.value` 读回当前值。
 
-- `compiler.has(name)` 按大小写匹配本轮游戏库、地图或前序已接纳包的顶层声明。它不验证类型或签名。返回 nil 可以主动放弃本包脚本。预检还会自动检查重复声明，包括同包的多个文件。遇到冲突会记录名字和来源，跳过整个包的 JASS、配套 Session 和依赖它的脚本。不撤销物编阶段或资产。顺序提示 before、after 不构成符号依赖。
+- `compiler.lookup(name)` 区分大小写，返回本轮原生全局声明的快照 `{name, kind}` 或 nil。kind 为 function、native、type、global 或 constant。数组也属于 global。查询能看到游戏库、地图和前面已编入的包。函数内部的同名局部变量和单纯引用不算声明。这里不检查签名。
+- 返回 nil 会跳过本包的 JASS 和配套 Session。依赖该包的脚本也会跳过，独立包继续。物编与资产仍按原规则加载。before 和 after 只提示顺序。若要依赖其他包的声明，请写 requires。
 - sources 是连续数组，包含 1 至 128 段 UTF-8 文本，每段最多 256 KiB，可带 BOM。所有包本轮合编文本合计最多 64 MiB。日志中的 `SHW3\clock\2.j` 对应第二段。旧版试验清单的 `[jass]` 请迁移到 `[assets]` 和 compile.lua。
-- 扫描器识别普通 JASS 的 function、native、type 和 globals 声明，跳过注释、字符串和局部变量。它不解析宏、检查未定义的引用或验证语法。一个同名的地图函数也不能作为本包的初始化函数。
+- 框架自动检查 init 名称是否已占用，拒绝 main 和 config。其它潜在冲突由包自己查询。不会自动解析源码、检查同包重名或试编。交给原生编译器的声明无法撤回，即使稍后发现入口缺失或签名错误、跳过该包的 Session。
 - init 可省略。指定时填写本包声明的无参数、无返回值的函数名。新局的 Session 首次创建包时，先调用这个入口，再运行同包 Lua 的 on_create。Lua 工厂在此之前构建，不能依赖入口的副作用。不要在入口等待或挂起。
 - 读档时用现有包状态标记识别已初始化的包，恢复游戏保存的 JASS 状态和触发器，不重复调用 init。请使用同一份地图、包和加载顺序读档。没有运行中替换脚本或旧档迁移机制。
 - 原生编译发生在 Lua Session 之前，可能执行多轮。先在地图工具中检查语法并备份存档。符号冲突和语法错误可能导致整张地图加载失败，原生编译器也可能因损坏输入崩溃。Lua 包失败不会撤销已经编译的 JASS。仅使用可信脚本，不适用于原生 Lua 地图或联机对局。

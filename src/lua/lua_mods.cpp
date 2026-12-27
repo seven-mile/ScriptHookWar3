@@ -630,6 +630,7 @@ void jass::RequireWorld(lua_State* L) {
 std::vector<ModSpec> DiscoverSessionMods() {
   std::vector<ModSpec> mods;
   std::set<std::string> failed;
+  auto included = classic::takeCompiledScripts();
   for (auto& package : classic::sessionPlan()) {
     if (std::any_of(package.imports.begin(), package.imports.end(),
                     [&](auto& name) { return failed.contains(name); })) {
@@ -638,13 +639,21 @@ std::vector<ModSpec> DiscoverSessionMods() {
       continue;
     }
     if (package.main.empty() && package.compile.empty()) continue;
-    auto& included = classic::compiledScripts();
     auto script = included.find(package.id);
     // Restores can bypass compilation. A same-named map function alone
     // must never arm an initializer or its companion Lua session.
     if (!package.compile.empty() && script == included.end() && !mods::HasSavedModule(package.id)) {
       failed.insert(package.id);
       continue;
+    }
+    if (script != included.end() && !script->second.empty()) {
+      auto functions = classic::scriptFunctions();
+      auto signature = functions ? functions->signature(script->second) : std::nullopt;
+      if (!signature || signature->count || std::string_view(signature->returns) != "nothing") {
+        failed.insert(package.id);
+        SessionTrace(("invalid JASS initializer " + package.id + ": " + script->second).c_str());
+        continue;
+      }
     }
     ModSpec spec{package.id, 1};
     if (!package.main.empty()) {
@@ -656,13 +665,6 @@ std::vector<ModSpec> DiscoverSessionMods() {
       }
     }
     if (script != included.end() && !script->second.empty()) {
-      auto functions = classic::scriptFunctions();
-      auto signature = functions ? functions->signature(script->second) : std::nullopt;
-      if (!signature || signature->count || std::string_view(signature->returns) != "nothing") {
-        failed.insert(package.id);
-        SessionTrace(("invalid JASS initializer " + package.id + ": " + script->second).c_str());
-        continue;
-      }
       // Share the package's existing saved marker. Restored Sessions never
       // repeat trigger installation, even for a package with no Lua entry.
       spec.onCreate = [init = script->second, create = std::move(spec.onCreate)](ModState& state) {

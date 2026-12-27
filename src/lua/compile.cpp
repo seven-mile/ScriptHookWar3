@@ -7,59 +7,25 @@
 
 namespace packages {
   namespace {
-    using Text = std::string_view;
-    using Symbols = std::map<std::string, std::string, std::less<>>;
     using Error = std::runtime_error;
+    constexpr size_t maxSourceBytes = 256 * 1024;
+    constexpr size_t maxSources = 128;
 
-    // Declaration preflight, not a parser or a substitute for the game's
-    // type checker. Ignore function references, locals, comments and literals.
-    template<class Declare>
-    void declarations(Text text, Declare declare) {
-      if (text.starts_with("\xef\xbb\xbf")) text.remove_prefix(3);
-      bool globals = false;
-      while (!text.empty()) {
-        Text words[7]{};
-        int count = 0;
-        while (!text.empty()) {
-          char c = text.front();
-          text.remove_prefix(1);
-          if (c == '\n' || c == '\r') break;
-          if (c == '/' && text.starts_with('/')) {
-            auto end = text.find_first_of("\r\n");
-            text = end == Text::npos ? Text{} : text.substr(end);
-            break;
-          }
-          if (c == '"' || c == '\'') {
-            while (!text.empty()) {
-              auto ch = text.front();
-              text.remove_prefix(1);
-              if (ch == c) break;
-              if (ch == '\\' && !text.empty()) text.remove_prefix(1);
-            }
-          } else if (c != ' ' && c != '\t') {
-            auto word = text.data() - 1;
-            while (!text.empty() && Text(" \t\r\n/=()\"'").find(text.front()) == Text::npos)
-              text.remove_prefix(1);
-            if (count < 7) words[count++] = Text(word, text.data() - word);
-          }
-        }
-        auto w = words + (words[0] == "constant" ? 1 : 0);
-        if (w[0] == "globals") globals = true;
-        else if (w[0] == "endglobals") globals = false;
-        else if (globals) {
-          auto name = w[w[1] == "array" ? 2 : 1];
-          if (!name.empty()) declare(name, false);
-        } else if ((w[0] == "function" || w[0] == "native" || w[0] == "type") && !w[1].empty()) {
-          declare(w[1], w[0] == "function" && w[2] == "takes" && w[3] == "nothing" &&
-                        w[4] == "returns" && w[5] == "nothing");
-        }
+    const char* kind(Declaration decl) {
+      switch (decl) {
+      case Declaration::Function: return "function";
+      case Declaration::Native: return "native";
+      case Declaration::Type: return "type";
+      case Declaration::Global: return "global";
+      case Declaration::Constant: return "constant";
       }
+      return nullptr;
     }
 
     struct Context {
       const Plan& plan;
       const Package& self;
-      Symbols& symbols;
+      const Declarations& symbols;
     };
 
     int readAsset(lua_State* L) {
@@ -80,15 +46,14 @@ namespace packages {
       if (lua_type(L, i) != LUA_TSTRING) throw Error("expected string");
       size_t n;
       auto ptr = lua_tolstring(L, i, &n);
-      if (!n || n > 256 * 1024 || memchr(ptr, 0, n) ||
+      if (!n || n > maxSourceBytes || memchr(ptr, 0, n) ||
           !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, ptr, int(n), nullptr, 0))
         throw Error("expected nonempty UTF-8 text up to 256 KiB");
       return {ptr, n};
     }
 
-    void addPackage(Context& ctx, Compilation& out, size_t& budget) {
+    std::vector<Asset> evaluate(Context& ctx, std::string& init, size_t& budget) {
       auto& p = ctx.self;
-      auto& symbols = ctx.symbols;
       std::unique_ptr<lua_State, decltype(&lua_close)> vm(luaL_newstate(), lua_close);
       auto L = vm.get();
       if (!L) throw Error("cannot create compile VM");
@@ -103,10 +68,21 @@ namespace packages {
       lua_pushlightuserdata(L, &ctx);
       lua_pushcclosure(L, [](lua_State* l) -> int {
         auto& c = *static_cast<Context*>(lua_touserdata(l, lua_upvalueindex(1)));
-        lua_pushboolean(l, c.symbols.contains(luaL_checkstring(l, 1)));
+        size_t n;
+        auto name = luaL_checklstring(l, 1, &n);
+        auto found = c.symbols.find(std::string_view(name, n));
+        if (found == c.symbols.end()) {
+          lua_pushnil(l);
+          return 1;
+        }
+        lua_createtable(l, 0, 2);
+        lua_pushvalue(l, 1);
+        lua_setfield(l, -2, "name");
+        lua_pushstring(l, kind(found->second));
+        lua_setfield(l, -2, "kind");
         return 1;
       }, 1);
-      lua_setfield(L, -2, "has");
+      lua_setfield(L, -2, "lookup");
       lua_setglobal(L, "compiler");
       if (luaL_loadbufferx(L, p.compile.data(), p.compile.size(), "@compile.lua", "t") ||
           lua_pcall(L, 0, 1, 0)) {
@@ -123,21 +99,21 @@ namespace packages {
       }
       lua_pushliteral(L, "init");
       lua_rawget(L, 1);
-      auto init = lua_isnil(L, -1) ? std::string{} : stringAt(L, -1);
+      init = lua_isnil(L, -1) ? std::string{} : stringAt(L, -1);
       lua_pop(L, 1);
+      if (!init.empty() && (init == "main" || init == "config" || ctx.symbols.contains(init)))
+        throw Error("initializer already reserved or declared: " + init);
       lua_pushliteral(L, "sources");
       lua_rawget(L, 1);
       if (!lua_istable(L, -1)) throw Error("expected ordered sources");
       auto n = lua_rawlen(L, 2);
-      if (!n || n > 128) throw Error("expected 1-128 sources");
+      if (!n || n > maxSources) throw Error("expected 1-128 sources");
       lua_pushnil(L);
       while (lua_next(L, 2)) {
         if (!lua_isinteger(L, -2) || lua_tointeger(L, -2) < 1 || lua_tointeger(L, -2) > lua_Integer(n))
           throw Error("invalid source index");
         lua_pop(L, 1);
       }
-      bool found = init.empty();
-      Symbols own;
       std::vector<Asset> files;
       auto remaining = budget;
       for (size_t i = 1; i <= n; ++i) {
@@ -148,42 +124,45 @@ namespace packages {
         if (bytes.empty() || bytes.size() > remaining) throw Error("invalid JASS source size");
         remaining -= bytes.size();
         auto path = "SHW3\\" + p.id + "\\" + std::to_string(i) + ".j";
-        declarations(bytes, [&](Text name, bool entry) {
-          if (name == "main" || name == "config") throw Error("reserved map entry " + std::string(name));
-          if (auto hit = symbols.find(name); hit != symbols.end())
-            throw Error("duplicate " + std::string(name) + " from " + hit->second);
-          if (!own.emplace(name, path).second) throw Error("duplicate " + std::string(name));
-          if (entry && name == init) found = true;
-        });
         files.push_back({std::move(path), std::move(bytes)});
       }
-      if (!found) throw Error("initializer must be declared here and take/return nothing");
-      out.included.emplace(p.id, std::move(init));
-      for (auto& file : files) out.files.push_back(std::move(file));
-      symbols.merge(own);
       budget = remaining;
+      return files;
     }
   }
 
-  Compilation composeJass(const Plan& plan, std::array<Text, 3> inputs) {
-    Compilation out;
-    Symbols symbols;
-    for (auto input : inputs)
-      declarations(input, [&](Text name, bool) { symbols.emplace(name, "map or game library"); });
-    size_t budget = 64 * 1024 * 1024;
-    std::set<std::string> skipped;
-    for (auto& p : plan) {
+  void Compilation::skip(const std::string& id, std::string reason) {
+    skipped.insert(id);
+    diagnostics.push_back("JASS skipped " + id + ": " + reason);
+  }
+
+  std::vector<Asset> Compilation::next(const Plan& plan, const Declarations& symbols) {
+    // An initializer must first appear as a function in this package's input.
+    if (!pending.empty()) {
+      auto entry = symbols.find(init);
+      if (init.empty() || (entry != symbols.end() && entry->second == Declaration::Function))
+        included.emplace(pending, init);
+      else
+        skip(pending, "missing initializer: " + init);
+      pending.clear();
+    }
+    while (index < plan.size()) {
+      const auto& p = plan[index++];
+      auto missing = std::ranges::find_if(p.imports, [&](auto& id) { return skipped.contains(id); });
+      if (missing != p.imports.end()) {
+        skip(p.id, "unavailable dependency " + *missing);
+        continue;
+      }
+      if (p.compile.empty()) continue;
       try {
-        for (auto& dep : p.imports)
-          if (skipped.contains(dep)) throw Error("unavailable dependency " + dep);
-        if (p.compile.empty()) continue;
         Context ctx{plan, p, symbols};
-        addPackage(ctx, out, budget);
+        auto files = evaluate(ctx, init, remaining);
+        pending = p.id;
+        return files;
       } catch (const Error& e) {
-        skipped.insert(p.id);
-        out.diagnostics.push_back("JASS skipped " + p.id + ": " + e.what());
+        skip(p.id, e.what());
       }
     }
-    return out;
+    return {};
   }
 }

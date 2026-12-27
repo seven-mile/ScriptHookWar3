@@ -3,101 +3,148 @@
 #include "engine/classic/build.h"
 #include "engine/classic/memory.h"
 #include "engine/classic/objects/assets.h"
-#include <detours/detours.h>
+#include "engine/classic/jass/symbols.h"
 #include "engine/classic/jass/vm.h"
 #include "lua/compile.h"
 #include <algorithm>
-#include <intrin.h>
+#include <detours/detours.h>
+#include <deque>
+#include <list>
 
 namespace {
+  using packages::Declaration;
+  using packages::Declarations;
+  enum class Token : uint32_t { Function = 6, Native = 9, Type = 10, Global = 42, Constant = 43 };
+
+  // Only the global declaration table. Interned identifiers, local variables
+  // and references in the parser are not evidence of a declaration.
+  bool declarations(size_t table, Declarations& out) {
+    constexpr size_t word = sizeof(size_t);
+    if (MemRead<uint32_t>(table + word) != 3 * word) return false;
+    for (auto node = MemRead<size_t>(table + 3 * word); node && !(node & 1);
+         node = MemRead<size_t>(node + 4 * word)) {
+      auto name = MemRead<const char*>(node + 5 * word);
+      auto binding = MemRead<size_t>(node + 6 * word);
+      if (!name) continue;
+      if (!binding) {
+        if (std::string_view(name) == "handle") out.emplace(name, Declaration::Type);
+        continue;
+      }
+      switch (MemRead<Token>(binding + word)) {
+      case Token::Function: out.emplace(name, Declaration::Function); break;
+      case Token::Native: out.emplace(name, Declaration::Native); break;
+      case Token::Type: out.emplace(name, Declaration::Type); break;
+      case Token::Global: out.emplace(name, Declaration::Global); break;
+      case Token::Constant: out.emplace(name, Declaration::Constant); break;
+      }
+    }
+    return true;
+  }
+
   struct File { const char* path; const char* source; };
-  struct EngineFile { const char* path; const char* source; size_t flags{}, extra{}; };
+  struct Batch {
+    std::vector<packages::Asset> assets;
+    std::vector<File> files;
 
-  // The verified call site selects a map batch. Its shape alone cannot
-  // identify the caller or distinguish repeated compilation of one map.
-  size_t mapReturn;
-  // The VM owns admission. 1.29 can clear object layers between compilation
-  // and Session start without discarding the compiled program.
-  std::map<std::string, std::string> included;
-  template<class T, class Compile>
-  size_t compose(void* caller, const T* input, Compile compile) {
-    if (size_t(caller) != mapReturn) return compile(input);
-    if (!input || !input[0].path || !input[1].path || !input[2].path || input[3].path ||
-        !input[0].source || !input[1].source || !input[2].source ||
-        _stricmp(input[0].path, "common.j") || _stricmp(input[1].path, "Blizzard.j") ||
-        _stricmp(input[2].path, "war3map.j"))
-      return compile(input);
+    explicit Batch(std::vector<packages::Asset> sources) : assets(std::move(sources)) {
+      for (auto& a : assets) files.push_back({a.path.c_str(), a.bytes.c_str()});
+      files.push_back({});
+    }
+  };
 
-    // Other batches can use this caller after the map. Only a map batch
-    // may replace the current VM's admission result.
-    included.clear();
+  // The game owns its original list. Each compiler invocation borrows
+  // separate, stable continuations until Session discovery or reset.
+  struct Pass {
+    size_t context;
+    packages::Compilation compilation;
+    std::deque<Batch> batches;
+    std::string receipt;
+  };
+  std::list<Pass> passes;
+  uint64_t serial{};
+
+  bool extend(size_t context) {
+    const auto& layout = g_build->scriptReader;
+    auto& cursor = *reinterpret_cast<const File**>(context + layout.cursor);
+    if (!cursor || cursor->source) return false;
+    auto pass = std::ranges::find_if(passes, [&](const Pass& p) {
+      return p.context == context && !p.batches.empty() && cursor == &p.batches.back().files.back();
+    });
+    if (pass == passes.end()) {
+      auto path = MemRead<const char*>(context + layout.path);
+      if (!path || (_stricmp(path, "war3map.j") && _stricmp(path, "scripts\\war3map.j"))) return false;
+    } else if (!pass->receipt.empty()) return false;
+
     auto plan = classic::loadingPlan();
-    if (!plan || std::ranges::none_of(*plan, [](auto& p) { return !p.compile.empty(); }))
-      return compile(input);
-    auto batch = packages::composeJass(*plan, {input[0].source, input[1].source, input[2].source});
-    for (auto& msg : batch.diagnostics) SessionTrace(msg.c_str());
-    if (batch.files.empty()) return compile(input);
-    std::vector<T> files(input, input + 3);
-    for (auto& file : batch.files) files.push_back({file.path.c_str(), file.bytes.c_str()});
-    files.push_back({});
-    // Keep the original engine context and submit exactly once.
-    auto program = compile(files.data());
-    if (program) included = std::move(batch.included);
-    SessionTrace(program ? "JASS sources compiled" : "JASS source compilation failed");
-    return program;
+    if (!plan || std::ranges::none_of(*plan, [](auto& p) { return !p.compile.empty(); })) return false;
+    Declarations symbols;
+    if (!declarations(context + layout.globals, symbols)) return false;
+    if (pass == passes.end()) {
+      auto defined = [&](const char* key) {
+        auto it = symbols.find(key);
+        return it != symbols.end() && it->second == Declaration::Function;
+      };
+      if (!defined("config") || !defined("main")) return false;
+      pass = passes.emplace(passes.end(), context);
+    }
+    auto& compilation = pass->compilation;
+    auto files = compilation.next(*plan, symbols);
+    for (auto& msg : compilation.diagnostics) SessionTrace(msg.c_str());
+    compilation.diagnostics.clear();
+    if (files.empty()) {
+      if (compilation.included.empty()) return false;
+      // Multiple passes may finish. Only the one installed in the active VM
+      // admits its packages, including libraries without an initializer.
+      do {
+        pass->receipt = "SHW3Compiled" + std::to_string(++serial);
+      } while (symbols.contains(pass->receipt));
+      files.push_back({"SHW3\\receipt.j", "function " + pass->receipt +
+                       " takes nothing returns nothing\nendfunction\n"});
+    }
+    cursor = pass->batches.emplace_back(std::move(files)).files.data();
+    return true;
   }
 
-#ifdef _M_X64
-  using Engine = size_t(*)(void*, const EngineFile*, size_t, size_t, size_t);
-  Engine engine;
-  size_t OnEngine(void* self, const EngineFile* files, size_t error, size_t context, size_t options) {
-#else
-  using Fast3 = size_t(__fastcall*)(const File*, size_t, size_t);
-  using Fast4 = size_t(__fastcall*)(const File*, size_t, size_t, size_t);
-  using Cdecl = size_t(__cdecl*)(const File*, size_t, size_t, size_t);
-  using Engine = size_t(__thiscall*)(void*, const EngineFile*, size_t, size_t, size_t);
-  Fast3 fast3;
-  Fast4 fast4;
-  Cdecl stack;
-  Engine engine;
-  size_t __fastcall OnFast3(const File* files, size_t error, size_t context) {
-    return compose(_ReturnAddress(), files, [&](auto f) { return fast3(f, error, context); });
+#ifndef _M_X64
+  int (__thiscall* nextSource)(size_t);
+  int __fastcall OnNextSource(size_t context, void*) {
+    auto end = nextSource(context);
+    return end && extend(context) ? nextSource(context) : end;
   }
-  size_t __fastcall OnFast4(const File* files, size_t error, size_t context, size_t options) {
-    return compose(_ReturnAddress(), files, [&](auto f) { return fast4(f, error, context, options); });
-  }
-  size_t __cdecl OnStack(const File* files, size_t error, size_t context, size_t options) {
-    return compose(_ReturnAddress(), files, [&](auto f) { return stack(f, error, context, options); });
-  }
-  size_t __fastcall OnEngine(void* self, void*, const EngineFile* files, size_t error, size_t context, size_t options) {
 #endif
-    return compose(_ReturnAddress(), files, [&](auto f) { return engine(self, f, error, context, options); });
+  int (__cdecl* nextBuffer)(size_t);
+  int __cdecl OnNextBuffer(size_t scanner) {
+    constexpr int endOfInput = 1;
+    auto result = nextBuffer(scanner);
+    if (result == endOfInput) extend(MemRead<size_t>(scanner));
+    return result;
   }
 }
 
 bool AttachScriptCompiler(size_t base, const GameBuild& build) {
-  auto [entry, call, abi] = build.compiler;
-  // _ReturnAddress() at hook entry points just past the five-byte E8 rel32.
-  mapReturn = base + call + 5;
-  if (MemRead<BYTE>(base + call) != 0xe8 || MemReadOffsetPtr<size_t>(base + call + 1) != base + entry) {
-    SessionTrace("JASS compiler mismatch");
-    return false;
-  }
-  auto attach = [=](auto& original, auto hook) {
-    using Fn = std::remove_reference_t<decltype(original)>;
-    original = reinterpret_cast<Fn>(base + entry);
+  auto address = base + build.scriptReader.entry;
+  if (MemRead<uint32_t>(address) != build.scriptReader.prefix) return false;
+  auto attach = [address](auto& original, auto hook) {
+    original = reinterpret_cast<std::remove_reference_t<decltype(original)>>(address);
     return DetourAttach(reinterpret_cast<void**>(&original), reinterpret_cast<void*>(hook)) == NO_ERROR;
   };
-  switch (abi) {
 #ifndef _M_X64
-  case ScriptABI::Fast3: return attach(fast3, OnFast3);
-  case ScriptABI::Fast4: return attach(fast4, OnFast4);
-  case ScriptABI::Cdecl: return attach(stack, OnStack);
+  if (build.scriptReader.abi == ScriptReaderAbi::NextSource) return attach(nextSource, OnNextSource);
 #endif
-  case ScriptABI::Engine: return attach(engine, OnEngine);
-  default: return false;
-  }
+  return build.scriptReader.abi == ScriptReaderAbi::NextBuffer && attach(nextBuffer, OnNextBuffer);
 }
 
-const std::map<std::string, std::string>& classic::compiledScripts() { return included; }
-void classic::resetCompiledScripts() { included.clear(); }
+std::map<std::string, std::string> classic::takeCompiledScripts() {
+  decltype(passes) completed;
+  completed.swap(passes);
+  if (completed.empty()) return {};
+  auto vm = scriptFunctions();
+  if (!vm) return {};
+  for (auto& pass : completed) {
+    if (!pass.receipt.empty() && vm->contains(pass.receipt))
+      return std::move(pass.compilation.included);
+  }
+  return {};
+}
+
+void classic::resetCompiledScripts() { passes.clear(); }

@@ -67,41 +67,50 @@ int main() {
     put("z/assets/source.j", "\xef\xbb\xbfglobals\ninteger array MyArray\nendglobals\n");
     put("z/mod.toml", manifest("source", "[assets]\ncode='source.j'\n[modules]\nhelper='helper.lua'"));
     put("z/compile.lua", R"(
-      assert(compiler.has("Existing") and not compiler.has("NotDeclared"))
+      local d = compiler.lookup("Existing")
+      assert(d.name == "Existing" and d.kind == "native" and not compiler.lookup("existing"))
+      d.kind = "type"
+      assert(compiler.lookup("Existing").kind == "native")
       assert(mod.stage=="compile.lua" and not data and not io and not game)
       assert(require("helper").value==10)
       return {sources={assets.read("code"), "function Demo takes nothing returns nothing\nendfunction"},init="Demo"}
     )");
     put("a/compile.lua", R"(
-      assert(compiler.has("Demo") and compiler.has("MyArray"))
+      assert(compiler.lookup("Demo").kind == "function" and compiler.lookup("MyArray").kind == "global")
       assert(assets.read("code","source"):find("globals"))
       return {sources={"globals\ninteger Count = "..(5+6).."\nendglobals"}}
     )");
     auto test = packages::discover(root);
-    auto run = [&](std::string_view input) {
-      return packages::composeJass(test, {"native Existing takes nothing returns nothing", "", input});
-    };
-    auto ok = run("// function Demo\nfunction Other takes nothing returns nothing\n"
-                  "local string s = \"first\nfunction Demo \\\"\"\ncall Run(function Demo)\nendfunction");
-    assert(ok.diagnostics.empty() && ok.included.at("source") == "Demo" && ok.files.size() == 3);
-    assert(ok.files.front().bytes.starts_with("globals") && ok.files.back().bytes.find("11") != std::string::npos);
-    for (auto collision : {"function Demo takes nothing returns nothing",
-                           "globals\rconstant integer MyArray=1\rendglobals",
-                           "globals\ninteger array MyArray\nendglobals", "type Demo extends handle"}) {
-      auto skipped = run(collision);
-      assert(skipped.included.empty() && skipped.files.empty());
-      assert(skipped.diagnostics.front().find("duplicate") != std::string::npos);
-      assert(skipped.diagnostics[1].find("dependency") != std::string::npos);
+    using packages::Declaration;
+    packages::Declarations symbols{{"Existing", Declaration::Native}};
+    packages::Compilation ok;
+    auto library = ok.next(test, symbols);
+    assert(library.size() == 2 && library.front().bytes.starts_with("globals") && ok.included.empty());
+    symbols.emplace("Demo", Declaration::Function);
+    symbols.emplace("MyArray", Declaration::Global);
+    auto client = ok.next(test, symbols);
+    assert(ok.included.at("source") == "Demo" && client.size() == 1);
+    assert(client.front().bytes.find("11") != std::string::npos);
+    assert(ok.next(test, symbols).empty() && ok.included.at("client").empty() && ok.diagnostics.empty());
+    for (auto collision : {Declaration::Function, Declaration::Global, Declaration::Type}) {
+      symbols["Demo"] = collision;
+      packages::Compilation skipped;
+      assert(skipped.next(test, symbols).empty() && skipped.included.empty());
+      assert(skipped.diagnostics.at(1).find("dependency") != std::string::npos);
     }
+    symbols.erase("Demo");
+    packages::Compilation missing;
+    assert(missing.next(test, symbols).size() == 2);
+    assert(missing.next(test, symbols).empty() && missing.included.empty());
+    assert(missing.diagnostics.front().find("missing initializer") != std::string::npos);
     test.resize(1);
     for (auto invalid : {"return nil", "return {sources={}}", "return {sources={'x',oops=3}}",
                          "return {sources={'x'},init='Existing'}", "return {sources={'x'}, typo='foo'}",
-                         "return {sources={'function main takes nothing returns nothing'}}",
-                         "return {sources={'function F takes nothing returns nothing','function F'}}",
+                         "return {sources={'x'},init='main'}", "return {sources={'x'},init='config'}",
                          "return {sources={assets.read('missing')}}", "return {sources={'\\255'}}"}) {
       test[0].compile = invalid;
-      auto result = run("");
-      assert(result.included.empty() && result.files.empty() && !result.diagnostics.empty());
+      packages::Compilation result;
+      assert(result.next(test, symbols).empty() && result.included.empty() && !result.diagnostics.empty());
     }
     put("z/mod.toml", manifest("source", "[assets]\nicon='x.blp'\n[modules]\nhelper='helper.lua'"));
     fs::remove(root / "z/compile.lua");
