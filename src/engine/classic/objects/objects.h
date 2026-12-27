@@ -17,6 +17,7 @@ namespace classic {
   // A failing writer must leave the draft unchanged.
   bool accessObjects(bool write, const std::function<bool(const objects::Source&, objects::Database&)>& fn,
                      Receipt& receipt);
+  std::string itemAbilities(uint32_t id);
   bool ordinaryAbility(const std::string& id);
   bool publishedUnit(const std::string& id);
   void flushObjects();

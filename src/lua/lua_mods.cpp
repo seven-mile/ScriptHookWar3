@@ -178,6 +178,13 @@ namespace {
         {"player", "gold", PlayerGold, true},
         {"player", "unit_count", PlayerUnits, true},
         {"widget", "current_life", Life, false},
+        {"unit", "inventory", components::Get<components::View::Inventory>, false},
+        {"item", "grants", equipment::Grants, false},
+        {"item", "carrier", equipment::Carrier<false>, false},
+        {"item", "slot", equipment::Carrier<true>, false},
+        {"item", "charges", equipment::Charges, false},
+        {"ability", "grant", equipment::Source<true>, false},
+        {"ability", "item", equipment::Source<false>, false},
         {"item", "type_id", ItemTypeId, false},
         {"unit", "type_id", units::TypeId, false},
         {"unit", "change_type", units::ChangeType, true},
@@ -488,6 +495,10 @@ namespace {
         lua_setfield(L, -2, timer ? "every" : "on_loaded");
       }
       lua_setglobal(L, "game");
+      luaL_newmetatable(L, equipment::meta);
+      lua_pushcfunction(L, equipment::ReadGrant);
+      lua_setfield(L, -2, "__index");
+      lua_pop(L, 1);
       luaL_newmetatable(L, components::meta);
       lua_pushcfunction(L, components::Write);
       lua_setfield(L, -2, "__newindex");

@@ -72,6 +72,10 @@ unit、item 和 destructable 继承此只读属性。请在 Session 处理函数
 | --- | --- | --- | --- |
 | `appearance` | `item.appearance -> appearance \| nil` | 当前实例的表现视图。没有 Sprite 时返回 nil。 | `components::Get<components::View::Appearance>` |
 | `type_id` | `item.type_id -> string` | 当前四字节物品类型 ID，只读。与 data.items 的键相同。 | `ItemTypeId` |
+| `carrier` | `item.carrier -> unit \| nil` | 携带者，地面物品为 nil。 | `equipment::Carrier<false>` |
+| `slot` | `item.slot -> integer \| nil` | 在携带者背包中的一基槽号。 | `equipment::Carrier<true>` |
+| `charges` | `item.charges -> integer` | 原生剩余使用次数。 | `equipment::Charges` |
+| `grants` | `item.grants -> grant[]` | 按授予顺序返回数组快照。各项为实时视图。 | `equipment::Grants` |
 
 ## unit — 单位
 
@@ -93,6 +97,7 @@ unit、item 和 destructable 继承此只读属性。请在 Session 处理函数
 | `ability` | `unit:ability(id) -> ability \| nil` | 按四字节物编 ID 精确匹配，返回当前能力链上的第一个实例。 | `abilities::List<abilities::Query::First>` |
 | `abilities` | `unit:abilities([id]) -> ability[]` | 当前能力实例的数组快照，可按四字节 ID 过滤。允许重复 ID，顺序不保证稳定。 | `abilities::List<abilities::Query::All>` |
 | `abilities_of_class` | `unit:abilities_of_class(class) -> ability[]` | 按四字节原生类 ID 精确匹配全部实例。 | `abilities::List<abilities::Query::Class>` |
+| `inventory` | `unit.inventory -> inventory \| nil` | 当前背包组件。存在时仍可能受科技限制。 | `components::Get<components::View::Inventory>` |
 
 ## appearance — 实例表现
 
@@ -301,6 +306,32 @@ main.lua 返回的 factory 函数在 Session 建立时收到的唯一参数，�
 | `enable` | `ability:enable([with_hide]) -> boolean` | 用相同参数撤销一层。失效、已卸载或待减计数不足时返回 false。调用者负责配对。 | `abilities::Change<false>` |
 | `hide` | `ability:hide() -> boolean` | 只增加一层隐藏计数。隐藏可能阻止命令。失效、已卸载或计数越界时返回 false。 | `abilities::Visibility<true>` |
 | `show` | `ability:show() -> boolean` | 只减少一层隐藏计数。失效、已卸载或无隐藏层时返回 false。成功不保证按钮可见。 | `abilities::Visibility<false>` |
+| `item` | `ability.item -> item \| nil` | 授予此能力的物品。 | `equipment::Source<false>` |
+| `grant` | `ability.grant -> grant \| nil` | 通过实际能力链接定位来源，无法核对时为 nil。 | `equipment::Source<true>` |
+
+## inventory — 物品栏
+
+只读组件。用 inv[1] 到 inv[inv.capacity] 访问真实槽位，空位返回 nil。详见[装备检查](../modding/inventory.md)。
+
+| 名称 | 签名 | 说明 | C++ 实现 |
+| --- | --- | --- | --- |
+| `unit` | `inventory.unit -> unit` | 背包所属单位。 | `components::ReadInventory` |
+| `ability` | `inventory.ability -> ability` | 原生背包能力。 | `components::ReadInventory` |
+| `capacity` | `inventory.capacity -> integer` | 游戏报告的物品栏容量。 | `components::ReadInventory` |
+| `count` | `inventory.count -> integer` | 当前占用的槽位数。 | `components::ReadInventory` |
+| `items` | `inventory:items() -> iterator, inventory, integer` | 按槽号升序遍历非空槽，返回槽号和物品。 | `components::ReadInventory` |
+
+## grant — 物品授予项
+
+按物品、位置和技能类型区分，同一声明可以跨多次穿脱。
+
+| 名称 | 签名 | 说明 | C++ 实现 |
+| --- | --- | --- | --- |
+| `is_valid` | `grant:is_valid() -> boolean` | 物品和对应声明是否仍可访问。 | `equipment::ReadGrant` |
+| `item` | `grant.item -> item` | 声明所属物品。 | `equipment::ReadGrant` |
+| `index` | `grant.index -> integer` | 从 1 开始的授予序号，与背包槽号无关。 | `equipment::ReadGrant` |
+| `type_id` | `grant.type_id -> string` | 声明的技能类型 ID。 | `equipment::ReadGrant` |
+| `ability` | `grant.ability -> ability \| nil` | 当前挂载的能力。地面物品、空洞或不匹配时为 nil。 | `equipment::ReadGrant` |
 
 ## 物编 API
 

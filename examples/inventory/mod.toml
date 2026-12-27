@@ -1,0 +1,5 @@
+id = "selection-equipment"
+version = "1.0.0"
+
+[modules]
+inspect = "inspect.lua"

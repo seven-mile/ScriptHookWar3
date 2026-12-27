@@ -1,31 +1,66 @@
-// Exact client descriptors and additional per-image validation.
+#pragma once
+#include "engine/classic/build.h"
+#include "engine/classic/memory.h"
+#include <cstring>
+
+namespace classic::catalog {
+  using namespace std::string_view_literals;
+
+  struct Probe {
+    size_t base;
+    const GameBuild& b;
+    bool readableCode(size_t offset, size_t bytes) const {
+      if (offset >= b.imageSize || bytes > b.imageSize - offset) return false;
+      const auto address = base + offset;
+      MEMORY_BASIC_INFORMATION page{};
+      if (!VirtualQuery(reinterpret_cast<void*>(address), &page, sizeof(page)) ||
+          page.AllocationBase != reinterpret_cast<void*>(base) || page.State != MEM_COMMIT ||
+          (page.Protect & PAGE_GUARD) ||
+          !(page.Protect & (PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)))
+        return false;
+      return bytes <= page.RegionSize && address - reinterpret_cast<size_t>(page.BaseAddress) <= page.RegionSize - bytes;
+    }
+    bool matches(size_t offset, std::string_view bytes) const {
+      return readableCode(offset, bytes.size()) &&
+        !memcmp(reinterpret_cast<const void*>(base + offset), bytes.data(), bytes.size());
+    }
+    bool calls(size_t site, size_t target) const {
+      if (!readableCode(site, 5) || !readableCode(target, 1) || MemRead<BYTE>(base + site) != 0xe8)
+        return false;
+      int32_t displacement;
+      memcpy(&displacement, reinterpret_cast<const void*>(base + site + 1), sizeof(displacement));
+      return site + 5 + displacement == target;
+    }
+  };
+
+  // Exact client descriptors and additional per-image validation.
 #ifndef _M_X64
-  constexpr SourceBindings source120{
+  inline constexpr SourceBindings source120{
       SourceApi::Fastcall, SheetAbi::Fastcall, 0x416c0, 0x42d00, 0x707a54, 0x44fb0, 0xaf0a, 0x45210,
       0x46500, 0x465c0, 0x46460, 0x46170, 0x70d4f8,
       {0x1ab045, 0x5480, 0x114323, 0x1144fa, 0x11437b, 0x114494, 0x1144f3, 0x114401, 0x46412, 0x10e812}, 0x10e832, 46};
-  constexpr SourceBindings source124{
+  inline constexpr SourceBindings source124{
       SourceApi::Fastcall, SheetAbi::Fastcall, 0x4cc290, 0x4ca830, 0x966b60, 0x4d23d0, 0x4c4ba0, 0x4d31c0,
       0x4d2c50, 0x4d1070, 0x4d2be0, 0x4d2bc0, 0x949838,
       {0x2a8775, 0x5d50, 0x30c1f3, 0x30c3c1, 0x30c219, 0x30c354, 0x30c3ba, 0x30c2ab, 0x30cc5a, 0x310bf2}, 0x310c12, 46};
-  constexpr SourceBindings source127{
+  inline constexpr SourceBindings source127{
       SourceApi::Fastcall, SheetAbi::Fastcall, 0x17c020, 0x17bc30, 0x964548, 0x18ae80, 0x4f1a0, 0x18b1d0,
       0x18af20, 0x18af60, 0x18afa0, 0x1897b0, 0x9884b0,
       {0x66b8ca, 0x25ca0, 0x329ca3, 0x335dd9, 0x31f0bb, 0x335d74, 0x335dd2, 0x335cd5, 0x18afc0, 0x3336d2}, 0x3336f1, 46};
-  constexpr SourceBindings source129{
+  inline constexpr SourceBindings source129{
       SourceApi::Cdecl, SheetAbi::Cdecl, 0x55d890, 0x55d410, 0xad5370,
       0x56a470, 0x68150, 0x56a9f0, 0x56a530,
       0x56a590, 0x56a5d0, 0x56a960, 0xa90170,
       {0x294f1a, 0x1cd00c, 0x1cfeb0, 0x1d000b, 0x1cfefb, 0x308046, 0x1d0005, 0x1c38cd, 0x14b464, 0x1cfee2}, 0x1cff08, 46};
 #endif
 #ifdef _M_X64
-  constexpr SourceBindings source131{
+  inline constexpr SourceBindings source131{
       SourceApi::SharedDb, SheetAbi::CdeclPathOnly, 0x10da820, 0x10d9fb0, 0x1c71870,
       0x10e8460, 0x2d3b00, 0x10e95f0, 0x10e8930,
       0x10e8cf0, 0x10e8e60, 0x10e94a0, 0x20bc680,
       {0xd2a915, 0x2c196c, 0xcba14c, 0xcba159, 0xcb9016, 0xcba4c9, 0xcba5f7, 0xcb9b3b, 0xcb9d5c, 0xc0b5d5}, 0xc0b5da, 46, 0, 0xcb8ff6};
 #else
-  constexpr SourceBindings source131{
+  inline constexpr SourceBindings source131{
       SourceApi::SharedDb, SheetAbi::CdeclPathOnly, 0xefdbb0, 0xefd580, 0x18611f8,
       0xf09d60, 0x288bd0, 0xf0af30, 0xf0a0c0,
       0xf0a330, 0xf0a470, 0xf0ad20, 0x1ab17c0,
@@ -33,7 +68,7 @@
 #endif
   // Supplemental evidence belongs to the exact image, independent of startup.
 #ifdef _M_X64
-  bool verify131(size_t base, const GameBuild& b) {
+  inline bool verify131(size_t base, const GameBuild& b) {
     const Probe p{base, b};
     return p.calls(0x1379446, 0x315090) && p.calls(0x1028060, b.reset) &&
            p.calls(0x10289f7, b.reset) && p.calls(0x13791b4, b.getInstance) &&
@@ -42,11 +77,11 @@
            MemRead(base + 0x1c03a08 + 12 * sizeof(size_t)) == base + b.update;
   }
 #else
-  bool verify129(size_t base, const GameBuild& b) {
+  inline bool verify129(size_t base, const GameBuild& b) {
     const Probe p{base, b};
     return p.calls(0x4d2cc4, b.reverseInsert) && p.calls(0x4d2ccf, b.assignName);
   }
-  bool verify131(size_t base, const GameBuild& b) {
+  inline bool verify131(size_t base, const GameBuild& b) {
     const Probe p{base, b};
     return p.calls(0x11576fc, b.reverseInsert) && p.calls(0x115770a, b.assignName) &&
         p.matches(0x1157707, "\x89\x70\x14"sv) &&
@@ -61,11 +96,11 @@
   }
 #endif
   // Two weapon slots. Integer arrays have a 4-byte stride, FloatMini two pointers.
-  constexpr WeaponLayout legacyWeapons{0x88, 0x94, 0xa0, 0xac, 0x158, 0x258, 0x1b0};
-  constexpr WeaponLayout modernWeapons{0x8c, 0x98, 0xa4, 0xb0, 0x15c, 0x25c, 0x1b4};
-  constexpr WeaponLayout wideWeapons{0xcc, 0xd8, 0xe4, 0xf0, 0x1e0, 0x398, 0x270};
+  inline constexpr WeaponLayout legacyWeapons{0x88, 0x94, 0xa0, 0xac, 0x158, 0x258, 0x1b0};
+  inline constexpr WeaponLayout modernWeapons{0x8c, 0x98, 0xa4, 0xb0, 0x15c, 0x25c, 0x1b4};
+  inline constexpr WeaponLayout wideWeapons{0xcc, 0xd8, 0xe4, 0xf0, 0x1e0, 0x398, 0x270};
 
-  constexpr GameBuild builds[] = {
+  inline constexpr GameBuild builds[] = {
 #ifdef _M_X64
     {
       .image = EngineImage::Main,
@@ -80,6 +115,7 @@
                   0x43b4c0, 0x43b580, 0x43b480, 0x43b1c0, 0x23, 0x43cdf0, 0xd6efb0 },
       .movement = { 0x560, 0x1a36ea8, 0xb8, 0xc8, 0xd11b20, 0x42d2c0 },
       .vitals = { 0x200, 0x248, 0xd3bde0, 0xd70520, 0xf11670, 0x3547b0, false },
+      .inventory = { 0x550, 0x8ac, 0x258, 50, 8, 32, 24 },
       .hero = { 0x558, 0x168, 0x188, 0x178 },
       .ability = { 0x510, 0xf14a10, 0xf123c0, 0x350800, 0x3510b0, 0x350790, ActivationAbi::ExtraFlag },
       .spell = { 0x40ea10, 184, 275 },
@@ -131,6 +167,7 @@
                   0x553220, 0x553270, 0x5532c0, 0x553590, 0x15, 0x553820, 0x1a03c0 },
       .movement = { 0x1e8, 0x78e9e8, 0x70, 0x78, 0x488f60, 0x55b7e0 },
       .vitals = { 0x98, 0xb8, 0x1dea30, 0x1b8850, 0x92ad0, 0x87010, true },
+      .inventory = { 0x1f4, 0x8c, 0x98, 4, 4, 12, 0 },
       .hero = { 0x1ec, 0xd4, 0xe4, 0xdc },
       .ability = { 0x1d8, 0x935a0, 0x886f0, 0x439030, 0x439090, 0x439390 },
       .spell = { 0x46fc70, 183, 233 },
@@ -178,6 +215,7 @@
                   0xc77c0, 0xc7800, 0xc7840, 0xc9cc0, 0x13, 0xc7ae0, 0x2774e0 },
       .movement = { 0x1ec, 0x93c1b4, 0x70, 0x78, 0x781c0, 0x203b00 },
       .vitals = { 0x98, 0xb8, 0x2acf70, 0x279a70, 0x477ff0, 0x40770, true },
+      .inventory = { 0x1f8, 0x8c, 0x98, 4, 4, 12, 0 },
       .hero = { 0x1f0, 0xd4, 0xe4, 0xdc },
       .ability = { 0x1dc, 0x4791c0, 0x4733a0, 0x538a0, 0x53900, 0x21fb0 },
       .spell = { 0x38bb0, 183, 233 },
@@ -224,6 +262,7 @@
                   0x478a70, 0x478b10, 0x478a30, 0x4787c0, 0x14, 0x47af40, 0x652c40 },
       .movement = { 0x1ec, 0xa34fd8, 0x70, 0x78, 0x471cd0, 0x5de0a0 },
       .vitals = { 0x98, 0xb8, 0x633000, 0x652fa0, 0x3af40, 0x37350, true },
+      .inventory = { 0x1f8, 0x8c, 0x98, 4, 4, 12, 0 },
       .hero = { 0x1f0, 0xd4, 0xe4, 0xdc },
       .ability = { 0x1dc, 0x44150, 0x38ae0, 0x3e9fa0, 0x3ee3c0, 0x3e4860 },
       .spell = { 0x3f72b0, 183, 233 },
@@ -270,6 +309,7 @@
                   0x71e770, 0x71e810, 0x71e730, 0x71e490, 0x14, 0x720690, 0x280070 },
       .movement = { 0x3f8, 0xb24fc8, 0x74, 0x7c, 0x2d91f0, 0x767720 },
       .vitals = { 0x1a0, 0x1c0, 0x2be8c0, 0x280350, 0x400f40, 0x707f0, false },
+      .inventory = { 0x404, 0x194, 0x1a0, 4, 4, 12, 0 },
       .hero = { 0x3fc, 0xd8, 0xe8, 0xe0 },
       .ability = { 0x3e8, 0x3fc7e0, 0x3f2610, 0x6e0c0, 0x6e630, 0x6e070 },
       .spell = { 0x74a230, 183, 235 },
@@ -321,6 +361,7 @@
                   0x3c9990, 0x3c9a30, 0x3c9950, 0x3c96b0, 0x14, 0x3cb220, 0xc02260 },
       .movement = { 0x454, 0x175ade0, 0x74, 0x7c, 0xbb2360, 0x3bc970 },
       .vitals = { 0x1a4, 0x1cc, 0xbd5330, 0xc03500, 0xd68630, 0x2fb0d0, false },
+      .inventory = { 0x44c, 0x5d8, 0x1e4, 50, 4, 20, 16 },
       .hero = { 0x450, 0xd8, 0xe8, 0xe0 },
       .ability = { 0x408, 0xd6b5a0, 0xd69150, 0x2f7c30, 0x2f82f0, 0x2f7be0, ActivationAbi::ExtraFlag },
       .spell = { 0x3a1d80, 184, 275 },
@@ -360,6 +401,13 @@
     },
 #endif
   };
+  inline constexpr unsigned maxGrantCount = [] {
+    unsigned result = 0;
+    for (const auto& build : builds)
+      if (build.inventory.capacity > result) result = build.inventory.capacity;
+    return result;
+  }();
+
   // A new editable family must not silently inherit null native routes.
   static_assert([] {
     for (const auto& build : builds) {
@@ -383,3 +431,4 @@
     }
     return true;
   }());
+}

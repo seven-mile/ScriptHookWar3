@@ -38,7 +38,7 @@ OUTPUT = ROOT / "docs" / "api" / "lua-runtime.md"
 # luaL_newmetatable tables that back Lua metamethods only (no public,
 # named entry point a mod author calls) -- extracted so the frame stack
 # stays balanced, then dropped before rendering.
-INTERNAL_LABELS = {"jass::handleMeta", "jass::codeMeta", "components::meta"}
+INTERNAL_LABELS = {"jass::handleMeta", "jass::codeMeta", "components::meta", "equipment::meta"}
 
 # Vm::Load() builds every registration between these two statements.
 # Restricting extraction to this window keeps unrelated lua_newtable/
@@ -147,10 +147,13 @@ def extract(source_text: str) -> dict[str, list[tuple[str, str]]]:
         results.setdefault(owner, []).append((key, cpp))
     source = SOURCE.with_name("components.h").read_text(encoding="utf-8")
     for owner, reader in (("appearance", "ReadAppearance"), ("animation", "ReadAnimation"), ("vital", "ReadVital"),
-                          ("hero", "ReadHero"), ("attribute", "ReadAttribute")):
+                          ("inventory", "ReadInventory"), ("hero", "ReadHero"), ("attribute", "ReadAttribute")):
         body = source.split(f"inline int {reader}(", 1)[1].split("\n  }", 1)[0]
         results[owner] = [(key, f"components::{reader}")
                           for key in dict.fromkeys(re.findall(r'key == "(\w+)"', body))]
+    grant = SOURCE.with_name("inventory.h").read_text(encoding="utf-8")
+    body = grant.split("inline int ReadGrant(", 1)[1].split("\n  }", 1)[0]
+    results["grant"] = [(key, "equipment::ReadGrant") for key in re.findall(r'key == "(\w+)"', body)]
     index = source.split("inline int Index(", 1)[1].split("inline int Write(", 1)[0]
     # The two weapon views inherit the masked operations from the shared branch.
     _, fields = index.split("if (r.view == View::Movement)", 1)

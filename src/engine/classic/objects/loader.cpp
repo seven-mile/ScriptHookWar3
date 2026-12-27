@@ -402,6 +402,13 @@ namespace classic {
     return !item || (item->type == objects::Value::Integer && !std::get<int32_t>(item->data));
   }
 
+  std::string itemAbilities(uint32_t id) {
+    if (!world.ready() || world.fault || world.switching) return {};
+    auto field = world.source.get(world.data, {objects::Kind::Item, objects::rawcode::fromEngine(id).data()}, {"iabi"});
+    if (!field || field->type != objects::Value::String) return {};
+    return std::get<std::string>(field->data);
+  }
+
   bool ordinaryAbility(const std::string& id) { return definedAbility(id, false); }
 
   bool definitionAvailable(size_t a) {
