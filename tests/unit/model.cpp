@@ -4,10 +4,68 @@
 #include <chrono>
 #include <fstream>
 #include <iostream>
+#include <string_view>
 #include <lua.hpp>
 using namespace objects;
 namespace fs = std::filesystem;
+// A cold Session edit must fit even when hundreds of fields share DataA..E.
+static void inventoryColumns() {
+  Source s;
+  Database d;
+  for (auto id : {"AInv", "Aalt", "Abad"}) {
+    s.ids[Kind::Ability].insert(id);
+    s.tables["AbilityData"][id]["code"] = "AInv";
+  }
+  auto& rows = s.tables["AbilityMetaData"];
+  rows["alev"] = {{"id", "alev"}, {"field", "levels"}, {"type", "int"}};
+  auto column = [&](std::string id, int index, const char* bases) {
+    rows[id] = {{"id", id}, {"field", "Data"}, {"data", std::to_string(index)}, {"repeat", "4"},
+                {"type", index == 1 ? "int" : "bool"}, {"usespecific", bases}};
+  };
+  for (int i = 1; i <= 5; ++i) column("inv" + std::to_string(i), i, "AInv");
+  for (int i = 100; i < 720; ++i) column("f" + std::to_string(i), i % 5 + 1, "Azzz");
+  column("bad1", 1, "Abad"); // Same code, but DataA is ambiguous only on this base.
+
+  auto L = luaL_newstate();
+  luaL_openlibs(L);
+  auto edit = [&](const char* chunk) {
+    lua_settop(L, 0);
+    assert(luaL_dostring(L, chunk) == LUA_OK);
+    lua_sethook(L, [](lua_State* vm, lua_Debug*) { luaL_error(vm, "instruction limit"); },
+                LUA_MASKCOUNT, 200000);
+    bool ok = access(L, s, d, true);
+    lua_sethook(L, nullptr, 0, 0);
+    return ok;
+  };
+  assert(edit(R"(return function(data)
+    local a=data.abilities.AInv:clone()
+    a.level_count=6
+    for j=1,6 do
+      local f=a.levels[j]
+      f.DataA=j; f.DataB=true; f.DataC=true; f.DataD=true; f.DataE=true
+    end
+    for j=1,6 do
+      local f=a.levels[j]
+      assert(f.inv1==j and f.dataa==j and f.DataB and f.DataC and f.DataD and f.DataE)
+    end
+    cloneId=a.id
+  end)"));
+  assert(edit(R"(return function(data)
+    local alt=data.abilities.Aalt.levels[1]
+    alt.DataA=42
+    assert(alt.inv1==42 and data.abilities[cloneId].levels[1].DataA==1)
+  end)"));
+  assert(!edit("return function(data) data.abilities.AInv.DataA=1 end"));
+  assert(std::string_view(lua_tostring(L, -1)).find("wrong level for inv1") != std::string_view::npos);
+  for (int i = 0; i < 2; ++i) {
+    assert(!edit("return function(data) data.abilities.Abad.levels[1].DataA=1 end"));
+    assert(std::string_view(lua_tostring(L, -1)).find("ambiguous column DataA") != std::string_view::npos);
+  }
+  lua_close(L);
+}
+
 int main() {
+  inventoryColumns();
   Source s;
   s.ids[Kind::Unit] = {"hkni", "hM01"};
   s.ids[Kind::Ability] = {"AHhb"};
