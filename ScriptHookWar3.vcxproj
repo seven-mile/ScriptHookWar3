@@ -120,6 +120,7 @@
     <ClInclude Include="src\engine\classic\jass\agent.h" />
     <ClInclude Include="src\engine\classic\jass\call.h" />
     <ClCompile Include="src\engine\classic\jass\callback.cpp" />
+    <ClCompile Include="src\engine\classic\jass\compiler.cpp" />
     <ClInclude Include="src\engine\classic\jass\callback.h" />
     <ClInclude Include="src\engine\classic\jass\callback_session.h" />
     <ClInclude Include="src\engine\classic\jass\enum.h" />

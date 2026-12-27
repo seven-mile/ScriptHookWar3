@@ -184,7 +184,7 @@ static void Prepare() {
   }
   for (auto& [_, mod] : Modules())
     ordered.push_back(&mod);
-  for (auto& spec : DiscoverLuaMods()) {
+  for (auto& spec : DiscoverSessionMods()) {
     auto id = spec.id;
     if (!AddSpec(std::move(spec), true))
       OutputDebugStringA("ScriptHookWar3: rejected invalid or conflicting Lua descriptor\n");

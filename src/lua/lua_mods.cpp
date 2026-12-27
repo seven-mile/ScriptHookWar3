@@ -625,7 +625,7 @@ void jass::RequireWorld(lua_State* L) {
   Vm::State(L);
 }
 
-std::vector<ModSpec> DiscoverLuaMods() {
+std::vector<ModSpec> DiscoverSessionMods() {
   std::vector<ModSpec> mods;
   std::set<std::string> failed;
   for (auto& package : classic::sessionPlan()) {
@@ -635,14 +635,30 @@ std::vector<ModSpec> DiscoverLuaMods() {
       OutputDebugStringA(("SHW3 skipped dependent " + package.id + "\n").c_str());
       continue;
     }
-    if (package.main.empty())
-      continue;
-    auto vm = std::make_shared<Vm>(package.id);
-    ModSpec spec{};
-    if (!vm->Load(package) || !Describe(vm, spec)) {
-      failed.insert(package.id);
-      vm->Log("package Session rejected");
-      continue;
+    if (package.main.empty() && package.jassInit.empty()) continue;
+    ModSpec spec{package.id, 1};
+    if (!package.main.empty()) {
+      auto vm = std::make_shared<Vm>(package.id);
+      if (!vm->Load(package) || !Describe(vm, spec)) {
+        failed.insert(package.id);
+        vm->Log("package Session rejected");
+        continue;
+      }
+    }
+    if (!package.jassInit.empty()) {
+      auto functions = classic::scriptFunctions();
+      auto signature = functions ? functions->signature(package.jassInit) : std::nullopt;
+      if (!signature || signature->count || std::string_view(signature->returns) != "nothing") {
+        failed.insert(package.id);
+        SessionTrace(("invalid JASS initializer " + package.id + ": " + package.jassInit).c_str());
+        continue;
+      }
+      // Share the package's existing saved marker. Restored Sessions never
+      // repeat trigger installation, even for a package with no Lua entry.
+      spec.onCreate = [init = package.jassInit, create = std::move(spec.onCreate)](ModState& state) {
+        CallFn<int>("ExecuteFunc", init);
+        if (create) create(state);
+      };
     }
     mods.push_back(std::move(spec));
   }
