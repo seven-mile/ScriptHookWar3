@@ -47,6 +47,8 @@
 
 集中维护 [GameBuild::VariantLayout](../../src/engine/classic/build.h) 与 [builds.inc](../../src/engine/classic/builds.inc)。从已知 Definition lookup 的 miss 路径找 `build`。六个样本中，其首个直接调用指向已知对象 hash，第二个指向 `insert`。核对调用的确使用技能表，分配时调用表虚槽 1，释放时用虚槽 0。检查 [私有构造](../../src/engine/classic/objects/variant_native.cpp) 的单次重定向和原表命中，不能仅凭调用顺序准入。
 
+**单项授予。** 从穿戴循环调用能力工厂的前后找到 `grantOps.begin/end`，最后一个工厂参数是从 0 开始的背包格号。沿卸装循环确认 `detach` 接收单位和具体 Ability。沿自动授予前的权限分支确认 `canUse` 接收 Inventory、实数输出和从 0 开始的技能等级。重授予显式传入声明下标，避免按 ID 猜测空洞。1.31 验证记录数组及其尾部计数的存读档，独立测试 Blz 文本未命中时数组已经缩短的情况。
+
 **物品授予列表。** `InventoryLayout` 中有两种路径。对没有独立声明的客户端，从 CItem 初始化函数和反序列化虚槽 15 确认 `createItem`、`loadItem`，沿穿戴循环回溯到读取能力文本的调用点 `wearText`。核对 ECX 是字符串对象、EDI 是该物品，并验证返回文本的借用期覆盖原生解析循环。不要把特殊物品换型的调用点当成普通穿戴。对持有声明的客户端，从 BlzItemRemoveAbility 跟到 `removeGrant`，确认按 ID 删除首个匹配项、末项整体搬移和计数递减。验证地面与穿戴两种状态，尤其要在没有中间查询时删除再添加同类型。
 
 **物品授予工厂。** 从物品穿戴循环沿写回每个能力链接的返回值追溯到公共工厂。用物品身份、技能 ID、返回的能力身份和声明序号交叉校验。普通技能和未定制装备应仍能走原路径。`AbilityFactoryLayout.create` 记录工厂入口，`definitionReturn` 记录工厂内首次目标 Definition 查询的返回地址，两者均为 RVA。后者不等于物品穿戴循环调用工厂的返回地址。查表入口复用 `definitions->ability`，调用约定复用 `stackGlobals`。首个匹配查询可见私有行，初始化期间还要提供对应的 Reader。嵌套构造从公开根重新开始。

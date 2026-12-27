@@ -565,12 +565,89 @@ namespace classic {
     return true;
   }
 
-  size_t constructGrant(size_t item, uint32_t id, const std::function<size_t(size_t)>& factory) {
+  bool readGrantBase(uint32_t id, const std::function<void(const objects::Source&, objects::Database&)>& read) {
+    if (abilityKind(id) != AbilityKind::Item) return false;
+    read(world.source, world.data);
+    return true;
+  }
+
+  // Reserve the new snapshot before detaching a live effect. The native
+  // factory runs after this scope so it can retain its own private binding.
+  static bool commitList(size_t item, const Grants& list, unsigned index, bool adding,
+                         objects::Fields fields, const std::function<bool()>& apply) {
+    ObjectScope scope;
+    auto tag = AgentIdentity(item);
+    auto grants = world.grants;
+    auto lists = world.lists;
+    if (!adding) objects::eraseGrant(grants, tag, index, list.count);
+    else if (!fields.empty()) {
+      auto id = objects::rawcode::fromEngine(list.ids[index]);
+      objects::Overlay overlay{{objects::Kind::Ability, id.data()}, std::move(fields)};
+      if (!objects::validAbilityOverlay(overlay, world.source, world.data)) return false;
+      grants[{tag, index}] = std::move(overlay);
+    }
+    if (!g_build->inventory.declaredId) {
+      auto& row = lists[tag];
+      row = {itemType(item), {}};
+      for (unsigned i = 0; i < list.count; ++i) {
+        if (i) row.text += ',';
+        row.text += objects::rawcode::fromEngine(list.ids[i]).data();
+      }
+      if (!row.valid()) return false;
+    }
+    auto bytes = objects::snapshot::pack(objects::snapshot::encode(
+        world.packages, world.initial, world.data, world.variants.bindings(), world.tints, grants, lists));
+    if (bytes.empty() || !mods::ReserveObjects(bytes.size()) || !apply()) return false;
+    world.grants.swap(grants);
+    world.lists.swap(lists);
+    if (!adding) world.orders.try_emplace(tag, g_build->inventory.capacity).first->second.erase(index, list.count);
+    mods::SaveObjects(bytes);
+    return true;
+  }
+
+  std::optional<unsigned> addGrant(size_t item, uint32_t id, objects::Fields fields) {
+    if (!item || abilityKind(id) != AbilityKind::Item) return {};
+    auto list = Grants::declarations(item);
+    if (list.count >= g_build->inventory.capacity || !Grants::slots(item)) return {};
+    auto index = list.count++;
+    list.ids[index] = id;
+    if (!commitList(item, list, index, true, std::move(fields), [&] {
+          return appendGrantLink(item, index, id);
+        })) return {};
+    // The declaration survives even when it cannot materialize now.
+    equipGrant(item, index, id, false);
+    return index;
+  }
+
+  bool changeGrant(size_t item, unsigned index, bool regrant) {
+    if (!item || !world.ready() || world.switching || world.fault) return false;
+    auto list = Grants::declarations(item);
+    if (index >= list.count) return false;
+    auto id = list.ids[index];
+    if (regrant) {
+      if (!carrier(item).unit || abilityKind(id) != AbilityKind::Item) return false;
+      {
+        ObjectScope scope;
+        if (!detachGrant(item, index, id)) return false;
+      }
+      return equipGrant(item, index, id, true);
+    }
+    auto tail = --list.count;
+    list.ids[index] = list.ids[tail];
+    return commitList(item, list, index, false, {}, [&] {
+      if (!detachGrant(item, index, id)) return false;
+      eraseGrantLink(item, index, tail);
+      return true;
+    });
+  }
+
+  size_t constructGrant(size_t item, uint32_t id, const std::function<size_t(size_t)>& factory,
+                        std::optional<unsigned> index) {
     if (world.grants.empty() || world.switching || world.fault) return 0;
     auto tag = AgentIdentity(item);
     auto first = world.grants.lower_bound({tag, 0});
     if (first == world.grants.end() || first->first.item != tag) return 0;
-    auto index = Grants::next(item, id);
+    if (!index) index = Grants::next(item, id);
     if (!index) return 0;
     auto it = world.grants.find({tag, *index});
     if (it == world.grants.end() || objects::rawcode::toEngine(it->second.key.id) != id) return 0;

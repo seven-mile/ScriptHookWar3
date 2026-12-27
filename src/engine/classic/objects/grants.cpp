@@ -74,6 +74,72 @@ namespace classic {
   }
 #endif
 
+  namespace {
+    void* record(size_t item, unsigned index) {
+      return reinterpret_cast<void*>(Grants::slots(item) + index * g_build->inventory.stride);
+    }
+
+    void clearRecord(size_t item, unsigned index) {
+      auto p = record(item, index);
+      std::memset(p, 0, g_build->inventory.stride);
+      std::memset(p, 0xff, sizeof(uint64_t));
+    }
+
+    void setCount(size_t item, unsigned count) {
+      const auto& layout = g_build->inventory;
+      if (layout.declaredId)
+        MemWrite<unsigned>(Grants::slots(item) + layout.capacity * layout.stride, count);
+    }
+  }
+
+  // 1.31 wears and serializes the counted records. Its separate Blz
+  // text index cannot distinguish duplicate declarations.
+  bool appendGrantLink(size_t item, unsigned index, uint32_t id) {
+    auto tag = Grants::link(Grants::slots(item), index);
+    if (tag != UINT64_MAX && resolveIdentity(tag)) return false;
+    clearRecord(item, index);
+    if (auto offset = g_build->inventory.declaredId)
+      MemWrite<unsigned>(size_t(record(item, index)) + offset, id);
+    setCount(item, index + 1);
+    return true;
+  }
+
+  void eraseGrantLink(size_t item, unsigned index, unsigned tail) {
+    if (index != tail) std::memcpy(record(item, index), record(item, tail), g_build->inventory.stride);
+    clearRecord(item, tail);
+    setCount(item, tail);
+  }
+
+  bool detachGrant(size_t item, unsigned index, uint32_t id) {
+    auto tag = Grants::link(Grants::slots(item), index);
+    if (tag != UINT64_MAX && resolveIdentity(tag)) {
+      auto a = Grants::attached(item, index, id);
+      if (!a) return false;
+      using Detach = void(__thiscall*)(size_t, size_t);
+      auto owner = carrier(item);
+      Detach(g_engineBase + g_build->grantOps.detach)(BorrowAgent(owner.unit), a);
+      if (Grants::attached(item, index, id)) return false;
+    }
+    std::memset(record(item, index), 0xff, sizeof tag);
+    return true;
+  }
+
+  bool equipGrant(size_t item, unsigned index, uint32_t id, bool explicitGrant) {
+    auto owner = carrier(item);
+    if (!owner.unit) return false;
+    auto unit = BorrowAgent(owner.unit);
+    auto inv = InventorySlot(unit);
+    if (!inv) return false;
+    if (!explicitGrant) {
+      using CanUse = float*(__thiscall*)(size_t, float*, int);
+      float value{};
+      auto read = CanUse(g_engineBase + g_build->grantOps.canUse);
+      if (!*read(inv, &value, AbilityLevel(inv) - 1)) return false;
+    }
+    auto a = createGrant(unit, id, item, owner.slot - 1, index);
+    return a && Grants::attached(item, index, id) == a;
+  }
+
   bool attachGrants(size_t base, const GameBuild& build) {
     const auto& abi = build.inventory;
     if (abi.declaredId) {
