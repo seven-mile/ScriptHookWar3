@@ -243,3 +243,7 @@ visibility complete
 
 - 在创建旧物品后、首次穿戴前，将 Ieq1 从三条 AIt6 改成一条 AIt9。旧装备仍提供 19 + 6 + 6，新装备提供 9。存读档后改回三条，重穿两件装备的加成均保持不变。
 - 有 BlzItemRemoveAbility 的客户端另测末项填洞。旧 Lua 表键、字段视图、技能反查和 +51 词缀都跟随末项。删除另一项后立即添加同类型，不查询中间状态，旧视图必须失效。重穿、读档后总贡献均为 51 + 6。
+
+### 动态宝石
+
+沿用 affixes 包，用 [sockets.lua](clients/sockets.lua) 替换 main.lua。使用空闲的 `Save\SHW3Sockets.w3z`，先原地读档，再重启游戏冷读档。首局检查 `gem permissions`、`gem forge`，两局均须出现 `gem restore`、`gem complete`。断言覆盖禁用背包显式授予、重复 ID 单独强化、末项补位、主动技能冷却、地面和穿戴两种恢复、换人及十二轮增删。

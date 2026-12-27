@@ -46,6 +46,28 @@ end
 
 修改公开物品的 `abilities` 列表只影响新建物品。已有物品保留原来的授予列表，包括尚未穿戴的地面物品。原技能没有覆盖的参数仍继承公开定义，下一次穿戴按当时的参数授予。数组赋值不能修改背包或授予项。实例操作和物编修改分别见[原生 API](native.md) 和[物编指南](objects.md)。
 
+## 宝石镶嵌
+
+在[词缀示例](../../examples/affixes)里用 `-roll` 创建攻击之爪，放在第一格或选中地上的爪子。连续输入两次 `-socket`，再用 `-polish` 强化最后一颗，`-unsocket` 摘掉它。示例约定第一项是原装技能，后面的同类技能才是宝石。
+
+```lua
+local gem = item:add_grant("AIt6", function(def)
+    def.levels[1].Iatt = 9
+end)
+if not gem then return end
+local other = item:add_grant("AIt6")
+gem.definition.levels[1].Iatt = 12
+if gem.ability then assert(gem:regrant()) end
+assert(gem:remove())
+if other then assert(item.grants[other.index] == other) end
+```
+
+- **声明**属于物品。传入已发布、标记为物品技能的 ID。初始化函数同步运行，草稿仅在函数内有效，返回后才追加声明，首次授予就能读到 +9。抛错会中止本次追加。经典四端最多 4 项，1.31 最多 50 项，包括原装技能。
+- **挂载**属于穿戴。地面只保存声明，已穿戴时自动授予遵循背包的 `can_use`。写入 +12 只更新下次授予的参数。想让当前携带者立即得到新实例，调用 `gem:regrant()`。即使当前没有技能、背包禁止使用也可以显式授予。地面返回 false。失败后检查 `gem.ability`，已经卸下的技能不会回滚。
+- **使用**仍由原生游戏判定。重授予不迁移旧实例的冷却或其他临时状态。只对目标项操作，其他项不重新穿戴。移除时末项补位，重新读取数组，用 Grant 身份跟踪宝石。
+
+1.31 的 Blz 增删接口另有一份文本索引，无法按声明身份操作。框架修改原生授予数组，不同步该文本。避免混用两套增删接口，尤其不能依据 Blz 返回值判断实际删除结果。
+
 ## 随机词缀和装备强化
 
 把[词缀示例](../../examples/affixes)复制到 mods，在单机地图里选中有背包的英雄，输入 `-roll` 创建一把攻击之爪，随机获得 8 至 16 点攻击力。将它放到第一格，输入 `-forge` 强化 3 点。丢下再拾起，检查攻击面板。也可以选中地上的爪子直接强化。原版名字和说明不会跟着改。

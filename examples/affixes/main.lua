@@ -13,6 +13,24 @@ local function command(target, text)
     local item = target.kind == "item" and target or
         (target.kind == "unit" and target.inventory and target.inventory[1])
     if not item or item.type_id ~= "rat6" then return "Select claws or put them in slot 1." end
+    -- Stock claws have one native grant. Treat subsequent AIt6 entries as gems.
+    if text == "-socket" then
+        local n = J("GetRandomInt", 3, 9)
+        local gem = item:add_grant("AIt6", function(d)
+            d.levels[1].Iatt = n
+        end)
+        if not gem then return "Cannot add another gem." end
+        return ("Gem #%d: +%d (%s)"):format(gem.index, n, gem.ability and "active" or "stored")
+    end
+    if text == "-unsocket" or text == "-polish" then
+        local grants = item.grants
+        local gem = grants[#grants]
+        if #grants < 2 or gem.type_id ~= "AIt6" then return "Socket a gem first." end
+        if text == "-unsocket" then return gem:remove() and "Removed gem." or "Removal failed." end
+        local value = forge.upgrade(gem)
+        local active = gem.ability and gem:regrant()
+        return ("Gem +%d (%s)"):format(value, active and "active" or "next equip")
+    end
     local value = forge.upgrade(item.grants[1])
     return ("Next equip: +%d. Drop and pick up to apply."):format(value)
 end
@@ -23,7 +41,7 @@ return function()
         schema = 1,
         on_create = function()
             local t = J("CreateTrigger")
-            for _, text in ipairs({"-roll", "-forge"}) do
+            for _, text in ipairs({"-roll", "-forge", "-socket", "-polish", "-unsocket"}) do
                 J("TriggerRegisterPlayerChatEvent", t, player, text, true)
             end
             J("TriggerAddAction", t, jass.code("forge"))
