@@ -1,16 +1,27 @@
 // Optional desktop test. Does not require a Warcraft install or alter display settings.
 #include "ui/graphics.h"
 #include "ui/host.h"
-#include <d3d9.h>
 #include <imgui.h>
 #include <cstdio>
-#ifndef _M_X64
+#ifdef TEST_D3D8
 #include "ui/d3d8.h"
+using Viewport = D3DVIEWPORT8;
+using Device = IDirect3DDevice8;
+using Surface = IDirect3DSurface8;
+const auto& backend = ui::direct3D8;
+#else
+#include <d3d9.h>
+using Viewport = D3DVIEWPORT9;
+using Device = IDirect3DDevice9;
+using Surface = IDirect3DSurface9;
+const auto& backend = ui::direct3D9;
 #endif
 
 void render(const ui::Graphics& backend, void* device, IUnknown* atlas, int width) {
   auto& io = ImGui::GetIO();
   io.DisplaySize = ImVec2(float(width), 240);
+  io.AddMousePosEvent(145, 110);
+  io.MouseDrawCursor = true;
   ImGui::NewFrame();
   auto* list = ImGui::GetForegroundDrawList();
   list->PushClipRect({20,20}, {80,80});
@@ -25,10 +36,17 @@ void check(const D3DLOCKED_RECT& bits) {
     return reinterpret_cast<const DWORD*>(static_cast<char*>(bits.pBits)+40*bits.Pitch)[x] & 0xffffff;
   };
   assert(pixel(40) == 0xff0000 && pixel(19) == 0 && pixel(80) == 0);
+  // Cursor appears in the foreground list outside the clipped red rectangle.
+  bool cursor = false;
+  for (int y = 110; y < 142; ++y) {
+    auto* row = reinterpret_cast<const DWORD*>(static_cast<char*>(bits.pBits) + y * bits.Pitch);
+    for (int x = 145; x < 177; ++x) cursor |= (row[x] & 0xffffff) == 0xffffff;
+  }
+  assert(cursor);
 }
 
-template<class Device> void verify(Device* d, const ui::Graphics& backend, IUnknown* atlas, UINT width) {
-  D3DVIEWPORT9 original{11, 6, width - 55, 207, .25f, .75f};
+void verify(Device* d, const ui::Graphics& backend, IUnknown* atlas, UINT width) {
+  Viewport original{11, 6, width - 55, 207, .25f, .75f};
   assert(SUCCEEDED(d->SetViewport(&original)));
   D3DMATRIX matrix{};
   matrix._11 = 1.f;
@@ -40,7 +58,7 @@ template<class Device> void verify(Device* d, const ui::Graphics& backend, IUnkn
     assert(SUCCEEDED(d->SetTransform(state, &matrix)));
   }
   render(backend, d, atlas, width);
-  D3DVIEWPORT9 view{};
+  Viewport view{};
   assert(SUCCEEDED(d->GetViewport(&view)) && !memcmp(&view, &original, sizeof(view)));
   for (auto state : {D3DTS_WORLD, D3DTS_VIEW, D3DTS_PROJECTION}) {
     D3DMATRIX restored{};
@@ -49,8 +67,16 @@ template<class Device> void verify(Device* d, const ui::Graphics& backend, IUnkn
   }
 }
 
-void test9(HWND window) {
+void test(HWND window) {
+#ifdef TEST_D3D8
+  HMODULE dll = LoadLibraryExW(L"d3d8.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+  assert(dll);
+  auto create = reinterpret_cast<decltype(&Direct3DCreate8)>(GetProcAddress(dll, "Direct3DCreate8"));
+  assert(create);
+  auto* api = create(D3D_SDK_VERSION);
+#else
   auto* api = Direct3DCreate9(D3D_SDK_VERSION);
+#endif
   assert(api);
   D3DPRESENT_PARAMETERS params{};
   params.Windowed = TRUE;
@@ -60,9 +86,8 @@ void test9(HWND window) {
   params.BackBufferHeight = 240;
   params.Flags = D3DPRESENTFLAG_LOCKABLE_BACKBUFFER;
   params.hDeviceWindow = window;
-  IDirect3DDevice9* d{};
+  Device* d{};
   assert(SUCCEEDED(api->CreateDevice(0, D3DDEVTYPE_HAL, window, D3DCREATE_SOFTWARE_VERTEXPROCESSING, &params, &d)));
-  const auto& backend = ui::direct3D9;
   auto* atlas = backend.upload(d);
   assert(atlas);
   for (UINT w : {320, 400, 320}) {
@@ -72,8 +97,12 @@ void test9(HWND window) {
     assert(SUCCEEDED(d->BeginScene()));
     verify(d, backend, atlas, w);
     assert(SUCCEEDED(d->EndScene()));
-    IDirect3DSurface9* back{};
+    Surface* back{};
+#ifdef TEST_D3D8
+    assert(SUCCEEDED(d->GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back)));
+#else
     assert(SUCCEEDED(d->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back)));
+#endif
     D3DLOCKED_RECT bits{};
     assert(SUCCEEDED(back->LockRect(&bits, nullptr, D3DLOCK_READONLY)));
     check(bits);
@@ -93,68 +122,18 @@ void test9(HWND window) {
   ImGui::GetIO().IniFilename = nullptr;
   assert(d->Release() == 0);
   api->Release();
-  std::puts("D3D9 reset, viewport and matrix restore, clipped pixels and release passed");
-}
-
-#ifndef _M_X64
-void test8(HWND window) {
-  using namespace ui::d3d8;
-  HMODULE dll = LoadLibraryExW(L"d3d8.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
-  assert(dll);
-  auto create = reinterpret_cast<Interface* (WINAPI*)(UINT)>(GetProcAddress(dll, "Direct3DCreate8"));
-  assert(create);
-  auto* api = create(220);
-  assert(api);
-  // D3DPRESENT_PARAMETERS8 has no MultiSampleQuality.
-  struct Params {
-    UINT width, height;
-    D3DFORMAT format;
-    UINT buffers;
-    D3DMULTISAMPLE_TYPE samples;
-    D3DSWAPEFFECT swap;
-    HWND window;
-    BOOL windowed, depth;
-    D3DFORMAT depthFormat;
-    DWORD flags, refresh, interval;
-  } params{320, 240, D3DFMT_X8R8G8B8, 1, D3DMULTISAMPLE_NONE, D3DSWAPEFFECT_DISCARD,
-           window, TRUE, FALSE, D3DFMT_UNKNOWN, D3DPRESENTFLAG_LOCKABLE_BACKBUFFER};
-  Device* d{};
-  assert(SUCCEEDED(api->call<15>(0, D3DDEVTYPE_HAL, window, D3DCREATE_SOFTWARE_VERTEXPROCESSING, &params, &d)));
-  const auto& backend = ui::direct3D8;
-  auto* atlas = backend.upload(d);
-  assert(atlas);
-  for (UINT w : {320, 400, 320}) {
-    params.width = w;
-    assert(SUCCEEDED(d->call<14>(&params)) && backend.window(d) == window);
-    assert(SUCCEEDED(d->call<36>(0, nullptr, D3DCLEAR_TARGET, 0, 1.f, 0)));
-    assert(SUCCEEDED(d->call<34>()));
-    verify(d, backend, atlas, w);
-    assert(SUCCEEDED(d->call<35>()));
-    Interface* back{};
-    assert(SUCCEEDED(d->call<16>(0, D3DBACKBUFFER_TYPE_MONO, &back)));
-    D3DLOCKED_RECT bits{};
-    assert(SUCCEEDED(back->call<9>(&bits, nullptr, D3DLOCK_READONLY)));
-    check(bits);
-    back->call<10>();
-    back->Release();
-  }
-  atlas->Release();
-  assert(d->Release() == 0);
-  api->Release();
+#ifdef TEST_D3D8
   FreeLibrary(dll);
-  std::puts("D3D8 reset, viewport and matrix restore, clipped pixels and release passed");
-}
 #endif
+  std::puts("Reset, viewport and matrix restore, clipped pixels and release passed");
+}
 
 int main() {
   HWND window = CreateWindowExW(0, L"STATIC", L"UI test", WS_POPUP, 0, 0, 400, 240, nullptr, nullptr, nullptr, nullptr);
   assert(window);
   ImGui::CreateContext();
   ImGui::GetIO().IniFilename = nullptr;
-  test9(window);
-#ifndef _M_X64
-  test8(window);
-#endif
+  test(window);
   ImGui::DestroyContext();
   DestroyWindow(window);
 }

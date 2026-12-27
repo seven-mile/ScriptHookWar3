@@ -1,0 +1,8 @@
+{
+  "name": "wine-d3d8",
+  "version": "10.0",
+  "description": "Wine Direct3D 8 interface declarations for the 32-bit Classic renderer",
+  "homepage": "https://gitlab.winehq.org/wine/wine",
+  "license": "LGPL-2.1-or-later",
+  "supports": "windows & x86"
+}

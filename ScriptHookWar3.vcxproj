@@ -115,6 +115,8 @@
     <ClCompile Include="src\ui\graphics.cpp" />
     <ClCompile Include="src\ui\host.cpp" />
     <ClInclude Include="src\ui\d3d8.h" />
+    <ClCompile Include="src\ui\d3d8.cpp" Condition="'$(Platform)'=='Win32'" />
+    <None Include="src\ui\d3d.inl" />
     <ClInclude Include="src\ui\frame.h" />
     <ClInclude Include="src\ui\graphics.h" />
     <ClInclude Include="src\ui\host.h" />

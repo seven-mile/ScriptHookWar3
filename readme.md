@@ -8,6 +8,8 @@
 
 使用 Windows、Visual Studio 2022 或更新版本、MSVC C++ 工具、Windows SDK，以及已启用 MSBuild 集成的 vcpkg。项目默认 v143，其他工具集可传入对应的 PlatformToolset。依赖由 [vcpkg.json](vcpkg.json) 声明，两个目标均使用静态 triplet。
 
+Win32 通过仓库的 [vcpkg 端口](ports/wine-d3d8/portfile.cmake) 取得 Wine 10.0 的三份未修改 D3D8 声明头和 [LGPL 2.1 授权文本](https://github.com/wine-mirror/wine/blob/b073859675060c9211fcbccfd90e4e87520dc2c2/COPYING.LIB)。安装后在 triplet 的 `share/wine-d3d8/copyright` 可查看许可。运行时使用游戏的 Direct3D 设备，无需安装 Wine。
+
 在 Developer PowerShell 中运行
 
 ```powershell
