@@ -15,14 +15,15 @@ namespace objects {
   };
 
   static classic::DefinitionTarget instance(lua_State* L, const View& view) {
-    // Grant reads invalidate the interned declaration on an observed slot
-    // change. A retained definition must not revive that old declaration.
-    if (view.grant) {
-      auto g = static_cast<equipment::Grant*>(lua_touserdata(L, lua_upvalueindex(3)));
-      if (!g->id) return {};
-    }
     const auto& h = jass::HandleAt(L, lua_upvalueindex(1));
-    return {jass::Valid(h) ? classic::BorrowAgent(h.value) : 0, view.id, view.grant};
+    if (!jass::Valid(h)) return {};
+    auto agent = classic::BorrowAgent(h.value);
+    if (!view.grant) return {agent, view.id};
+    // A retained level or batch view follows a moved declaration, too.
+    auto g = static_cast<equipment::Grant*>(lua_touserdata(L, lua_upvalueindex(3)));
+    auto index = classic::grantIndex(*h.identity, g->token);
+    if (!index || !g->id) return {};
+    return {agent, view.id, index};
   }
 
   static int instanceCommand(lua_State* L) {

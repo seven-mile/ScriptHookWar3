@@ -1,6 +1,7 @@
 #pragma once
 #include "objects/source.h"
 #include "objects/rawcode.h"
+#include <vector>
 
 namespace objects {
   using Fields = std::map<Field, Value>;
@@ -52,5 +53,32 @@ namespace objects {
   };
   using GrantLists = std::map<uint64_t, GrantList>;
   using GrantOverrides = std::map<GrantSlot, Overlay>;
+  // Until the first erase, identity is the initial slot number. Native
+  // removal fills a hole from the tail, then frees the tail for append.
+  // Allocate a fresh identity for that future append, even for the same ID.
+  struct GrantOrder {
+    std::vector<uint64_t> tokens;
+    uint64_t next;
+
+    explicit GrantOrder(unsigned capacity) : next(capacity) {
+      for (unsigned i = 0; i < capacity; ++i) tokens.push_back(i);
+    }
+
+    void erase(unsigned index, unsigned tail) {
+      tokens[index] = tokens[tail];
+      tokens[tail] = next++;
+    }
+  };
+
+  inline bool eraseGrant(GrantOverrides& grants, uint64_t item, unsigned index, unsigned tail) {
+    bool changed = grants.erase({item, index}) != 0;
+    if (index == tail) return changed;
+    auto moved = grants.extract(GrantSlot{item, tail});
+    if (!moved) return changed;
+    moved.key().index = index;
+    grants.insert(std::move(moved));
+    return true;
+  }
+
   using Overrides = std::map<uint64_t, AbilityBinding>;
 }

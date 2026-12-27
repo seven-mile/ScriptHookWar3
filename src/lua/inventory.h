@@ -7,12 +7,12 @@ namespace equipment {
   constexpr char meta[] = "shw3.grant";
 
   struct Grant {
-    unsigned index;
+    uint64_t token;
     uint32_t id;
   };
 
-  // Cache by declaration on the interned Item. Negative keys are reserved
-  // for grants, positive keys for component views. Never cache an Ability.
+  // Key zero on the Item holds weak declaration views. A removed token
+  // must not keep its userdata alive for the rest of the item's life.
   inline void PushGrant(lua_State* L, int owner, unsigned index, uint32_t id) {
     owner = lua_absindex(L, owner);
     if (lua_getiuservalue(L, owner, 1) == LUA_TNIL) {
@@ -21,13 +21,26 @@ namespace equipment {
       lua_pushvalue(L, -1);
       lua_setiuservalue(L, owner, 1);
     }
-    const auto key = -1 - static_cast<lua_Integer>(index);
+    if (lua_rawgeti(L, -1, 0) == LUA_TNIL) {
+      lua_pop(L, 1);
+      lua_newtable(L);
+      lua_newtable(L);
+      lua_pushliteral(L, "v");
+      lua_setfield(L, -2, "__mode");
+      lua_setmetatable(L, -2);
+      lua_pushvalue(L, -1);
+      lua_rawseti(L, -3, 0);
+    }
+    lua_remove(L, -2);
+    const auto& h = jass::HandleAt(L, owner);
+    const auto token = classic::grantToken(*h.identity, index);
+    const auto key = static_cast<lua_Integer>(token);
     lua_rawgeti(L, -1, key);
     auto* old = static_cast<Grant*>(lua_touserdata(L, -1));
     if (!old || old->id != id) {
       if (old) old->id = 0;
       lua_pop(L, 1);
-      new (lua_newuserdatauv(L, sizeof(Grant), 1)) Grant{index, id};
+      new (lua_newuserdatauv(L, sizeof(Grant), 1)) Grant{token, id};
       luaL_setmetatable(L, meta);
       lua_pushvalue(L, owner);
       lua_setiuservalue(L, -2, 1);
@@ -50,20 +63,20 @@ namespace equipment {
 
   // Keep the Item on the Lua stack. A stale declaration must never
   // silently become the grant of a different skill at the same position.
-  inline bool Current(lua_State* L, Grant& g) {
+  inline std::optional<unsigned> Current(lua_State* L, const Grant& g) {
     lua_getiuservalue(L, 1, 1);
     const auto& h = jass::HandleAt(L, -1);
-    if (!g.id || !jass::Valid(h)) return false;
+    if (!g.id || !jass::Valid(h)) return {};
+    auto index = classic::grantIndex(*h.identity, g.token);
     const auto list = classic::Grants::read(h.value);
-    if (g.index < list.count && list.ids[g.index] == g.id) return true;
-    g.id = 0;
-    return false;
+    if (index && *index < list.count && list.ids[*index] == g.id) return index;
+    return {};
   }
 
   inline int Valid(lua_State* L) {
     jass::RequireWorld(L);
     auto& g = *static_cast<Grant*>(luaL_checkudata(L, 1, meta));
-    lua_pushboolean(L, Current(L, g));
+    lua_pushboolean(L, Current(L, g).has_value());
     return 1;
   }
 
@@ -75,13 +88,14 @@ namespace equipment {
       lua_pushcfunction(L, Valid);
       return 1;
     }
-    if (!Current(L, g)) return luaL_error(L, "stale item grant");
+    const auto index = Current(L, g);
+    if (!index) return luaL_error(L, "stale item grant");
     if (key == "item") return 1;
-    if (key == "index") lua_pushinteger(L, g.index + 1);
+    if (key == "index") lua_pushinteger(L, *index + 1);
     else if (key == "type_id") lua_pushlstring(L, objects::rawcode::fromEngine(g.id).data(), objects::rawcode::width);
-    else if (key == "definition") return objects::grantDefinition(L, g.index, g.id);
+    else if (key == "definition") return objects::grantDefinition(L, *index, g.id);
     else if (key == "ability") {
-      auto a = classic::Grants::attached(classic::BorrowAgent(jass::HandleAt(L, -1).value), g.index, g.id);
+      auto a = classic::Grants::attached(classic::BorrowAgent(jass::HandleAt(L, -1).value), *index, g.id);
       if (a) return jass::PushAgent(L, a, "ability");
       lua_pushnil(L);
     } else return luaL_error(L, "unknown grant member");

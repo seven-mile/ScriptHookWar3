@@ -21,6 +21,9 @@ namespace classic {
   std::string itemAbilities(size_t item);
   const char* privateGrantList(size_t item);
   void trackItem(size_t item);
+  uint64_t grantToken(uint64_t tag, unsigned index);
+  std::optional<unsigned> grantIndex(uint64_t tag, uint64_t token);
+  void removedGrant(uint64_t tag, unsigned index, unsigned tail);
   bool attachGrants(size_t base, const GameBuild& build);
   enum class AbilityKind { Unsupported, Ordinary, Inventory, Item };
   AbilityKind abilityKind(uint32_t id);

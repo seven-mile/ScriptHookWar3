@@ -4,6 +4,30 @@
 #include <detours/detours.h>
 
 namespace classic {
+  namespace {
+    using Remove = bool(__thiscall*)(size_t, uint32_t);
+    Remove removeAbility;
+
+    // CItem removes the first matching declaration and copies the full
+    // tail record into its place. Capture the index before links disappear.
+#ifdef _M_X64
+    bool remove(size_t item, uint32_t id) {
+#else
+    bool __fastcall remove(size_t item, size_t, uint32_t id) {
+#endif
+      auto tag = AgentIdentity(item);
+      auto before = Grants::declarations(item);
+      auto ok = removeAbility(item, id);
+      if (!ok || !before.count || resolveIdentity(tag) != item) return ok;
+      for (unsigned i = 0; i < before.count; ++i) {
+        if (before.ids[i] != id) continue;
+        removedGrant(tag, i, before.count - 1);
+        break;
+      }
+      return ok;
+    }
+  }
+
 #ifndef _M_X64
   namespace {
     using Create = size_t(__thiscall*)(size_t, size_t, size_t);
@@ -46,7 +70,11 @@ namespace classic {
 
   bool attachGrants(size_t base, const GameBuild& build) {
     const auto& abi = build.inventory;
-    if (abi.declaredId) return true;
+    if (abi.declaredId) {
+      if (!abi.removeGrant) return false;
+      removeAbility = Remove(base + abi.removeGrant);
+      return DetourAttach(reinterpret_cast<void**>(&removeAbility), PVOID(remove)) == NO_ERROR;
+    }
 #ifdef _M_X64
     return false;
 #else

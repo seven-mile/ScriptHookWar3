@@ -238,6 +238,16 @@ C;K0
     for (size_t n = 0; n < affixes.size(); ++n)
       assert(!snapshot::decode(packagesInOrder, std::string_view(affixes).substr(0, n), &loaded, &restored, &decoded));
     assert(decoded == grants);
+    GrantOrder order(4);
+    order.erase(0, 1);
+    assert(order.tokens[0] == 1 && order.tokens[1] == 4);
+    order.erase(1, 1);
+    assert(order.tokens[1] == 5);
+    auto moved = grants;
+    auto tag = colors.begin()->first;
+    assert(eraseGrant(moved, tag, 0, 1) && moved.size() == 1 && moved.contains({tag, 0}));
+    assert(eraseGrant(moved, tag, 0, 0) && moved.empty());
+    assert(!eraseGrant(moved, tag, 0, 0));
     GrantLists lists{{123, {1, ""}}, {456, {2, "AIt6,AIt6"}}}, restoredLists;
     auto roster = snapshot::encode(packagesInOrder, initial, liveEdits, overrides, colors, grants, lists);
     assert(snapshot::decode(packagesInOrder, roster, &loaded, &restored, &decoded, &restoredLists) == edits);

@@ -34,6 +34,7 @@ namespace {
     objects::ItemTints tints, pendingTints;
     objects::GrantOverrides grants, pendingGrants;
     objects::GrantLists lists;
+    std::map<uint64_t, objects::GrantOrder> orders;
     std::vector<uint64_t> items;
     size_t sweepAt = 1024;
     classic::Receipt receipt;
@@ -490,6 +491,35 @@ namespace classic {
                                                              world.tints, grants, world.lists));
   }
 
+  uint64_t grantToken(uint64_t tag, unsigned index) {
+    auto it = world.orders.find(tag);
+    return it == world.orders.end() ? index : it->second.tokens[index];
+  }
+
+  std::optional<unsigned> grantIndex(uint64_t tag, uint64_t token) {
+    auto it = world.orders.find(tag);
+    if (it == world.orders.end()) return static_cast<unsigned>(token);
+    const auto& tokens = it->second.tokens;
+    auto pos = std::ranges::find(tokens, token);
+    if (pos == tokens.end()) return {};
+    return unsigned(pos - tokens.begin());
+  }
+
+  void removedGrant(uint64_t tag, unsigned index, unsigned tail) {
+    auto [it, inserted] = world.orders.try_emplace(tag, g_build->inventory.capacity);
+    it->second.erase(index, tail);
+    // Save slots, not Lua tokens. A restored VM interns new views in the
+    // restored order. Keep the overlay with the surviving declaration.
+    if (!objects::eraseGrant(world.grants, tag, index, tail)) return;
+    auto bytes = snapshot(world.data, world.variants.bindings(), world.grants);
+    if (bytes.empty() || !mods::ReserveObjects(bytes.size())) {
+      log("cannot persist native grant removal");
+      world.fault = true;
+      return;
+    }
+    mods::SaveObjects(bytes);
+  }
+
   const objects::ItemTints& itemTints() { return world.tints; }
 
   bool saveTint(uint64_t tag, objects::ItemTint tint) {
@@ -613,6 +643,7 @@ namespace classic {
       std::erase_if(world.items, [](auto tag) { return !resolveIdentity(tag); });
       world.sweepAt = world.items.size() * 2 + 1024;
     }
+    std::erase_if(world.orders, [](const auto& entry) { return !resolveIdentity(entry.first); });
     std::erase_if(world.lists, [](const auto& entry) { return !resolveIdentity(entry.first); });
     std::erase_if(world.grants, [](const auto& entry) { return !resolveIdentity(entry.first.item); });
     std::erase_if(world.tints, [](const auto& entry) { return !resolveIdentity(entry.first); });

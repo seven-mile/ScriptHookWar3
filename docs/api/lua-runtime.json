@@ -775,7 +775,7 @@
     },
     "grant": {
       "title": "grant — 物品授予项",
-      "summary": "按物品、位置和技能类型区分，同一声明可以跨多次穿脱。",
+      "summary": "物品实例上的独立声明。跨穿脱、公开列表修改和原生末项搬移保留身份，可作 Lua 表键。删除后重新添加同类型会得到新声明。",
       "entries": {
         "is_valid": {
           "signature": "grant:is_valid() -> boolean",
@@ -787,7 +787,7 @@
         },
         "index": {
           "signature": "grant.index -> integer",
-          "summary": "从 1 开始的授予序号，与背包槽号无关。"
+          "summary": "从 1 开始的当前授予序号。删除其它声明时可能变化，与背包槽号无关。"
         },
         "type_id": {
           "signature": "grant.type_id -> string",
