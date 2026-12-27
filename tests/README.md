@@ -228,3 +228,11 @@ visibility complete
 ## 可升级信使
 
 复制 [courier](../examples/courier) 整个目录，用 [courier.lua](clients/courier.lua) 替换 main.lua。使用新单机地图和未占用的 `Save\SHW3Courier.w3z`。六端对照地图为前三版 Booty Bay、后三版 Plunder Isle。脚本复用示例的命令处理，核对已有种族背包、单个信使加格、旧实例失效、运输时无加成、升降级和卸载。动态背包第二级从四格私有扩到五格，装五件攻击之爪。公开更新到六格并关闭使用，私有容量仍为五，未覆盖的权限跟随公开值。保存后降级，加成从 30 变为 12。原地读档早期检查五件、加成 30 和权限。清除私有覆盖后扩到六格，第五件身份不变，第六件新装备不产生加成。再验证降级时保留格的授予身份，最后卸载清零。日志须依次出现 `courier transport ok`、`courier published`、`courier restored` 和 `courier complete`。测试后移走该存档。
+
+## 装备词缀和强化
+
+复制 [affixes](../examples/affixes) 包，用 [affixes.lua](clients/affixes.lua) 替换 main.lua，复制 [inventory-data.lua](clients/inventory-data.lua) 为 data.lua。每个客户端使用独立空闲的 `Save\SHW3Affixes.w3z` 文件名。先启动单机地图，完成后退出进程，再以同一配置启动一次以验证冷读档。用后移走测试存档。
+
+- 首局须依次出现 `affix transfer`、`affix rolled`、`affix restored`、`affix complete`。冷读档须直接恢复，不能重新掷点。两局均不能有工厂查询未命中或保留定义失败的诊断。
+- 首次穿戴三条 AIt6 的贡献为 19 + 31 + 43，强化第二条后转交得到 96。另一对同型号物品先用相同词缀，再单独改变一件装备的未来授予值和当前技能值。读档分别验证两份覆盖、当前加成、地面三槽、重新装备和重置。
+- 最后检查头环 +7 力量、治疗药水实际恢复 617 且物品被消耗、友军护甲因光环增加 9。

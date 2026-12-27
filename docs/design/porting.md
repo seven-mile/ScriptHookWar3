@@ -47,6 +47,10 @@
 
 集中维护 [GameBuild::VariantLayout](../../src/engine/classic/build.h) 与 [builds.inc](../../src/engine/classic/builds.inc)。从已知 Definition lookup 的 miss 路径找 `build`。六个样本中，其首个直接调用指向已知对象 hash，第二个指向 `insert`。核对调用的确使用技能表，分配时调用表虚槽 1，释放时用虚槽 0。检查 [私有构造](../../src/engine/classic/objects/variant_native.cpp) 的单次重定向和原表命中，不能仅凭调用顺序准入。
 
+**物品授予工厂。** 从物品穿戴循环沿写回每个能力链接的返回值追溯到公共工厂。用物品身份、技能 ID、返回的能力身份和声明序号交叉校验。普通技能和未定制装备应仍能走原路径。`VariantLayout.factory` 记录工厂入口，`definitionReturn` 记录工厂内首次目标 Definition 查询的返回地址，两者均为 RVA。后者不等于物品穿戴循环调用工厂的返回地址。查表入口复用 `definitions->ability`，调用约定复用 `stackGlobals`。首个匹配查询可见私有行，初始化期间还要提供对应的 Reader。嵌套构造从公开根重新开始。
+
+用[词缀用例](../../tests/clients/affixes.lua)验证首次穿戴同 ID 三槽和二次穿戴。若 19、31、43 变为 6、31、43，先确认公共行在借用私有 Reader 前已建立。若能力定义读回正确但初始贡献不对，核查源路由。若日志出现 `grant factory missed definition lookup`，检查返回位置及该版本有无内联，不能仅凭工厂返回非空就认定接入成功。
+
 - `stackId` 描述 Builder 的 ID 传参。前三端通过 ECX，1.29 和 1.31 x86 由调用方清栈，x64 用统一调用约定。
 - `taggedEnd` 从原生空桶初始化恢复。1.31 把链表头地址低位置一，早期版本按位取反。桶的存储地址必须固定。
 - 从耗魔 getter 找读取公开定义的缓存槽，x86 为 +0x54，x64 为 +0x78。`nativeCopy` 表示先检查其后一个指针宽度的私有槽，1.29 起存在。框架只写公开缓存槽，拒绝已有的原生副本。
