@@ -9,6 +9,7 @@ namespace objects {
   void editProperty(lua_State*, Fields&, bool unset);
   int definitionView(lua_State*, uint32_t id);
   int abilityDefinition(lua_State*);
+  int addGrant(lua_State*);
   int grantDefinition(lua_State*, unsigned index, uint32_t id);
 
   // Function at index 1. Push its first return value or an error. The caller

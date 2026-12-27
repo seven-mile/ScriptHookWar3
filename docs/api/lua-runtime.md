@@ -75,6 +75,7 @@ unit、item 和 destructable 继承此只读属性。请在 Session 处理函数
 | `carrier` | `item.carrier -> unit \| nil` | 携带者，地面物品为 nil。 | `equipment::Carrier<false>` |
 | `slot` | `item.slot -> integer \| nil` | 在携带者背包中的一基槽号。 | `equipment::Carrier<true>` |
 | `charges` | `item.charges -> integer` | 原生剩余使用次数。 | `equipment::Charges` |
+| `add_grant` | `item:add_grant(type_id[, initialize]) -> grant \| nil` | 追加已发布的物品技能，可先用 initialize(definition) 设置本项词缀。容量或提交失败返回 nil。穿戴中按背包 can_use 尝试授予，实际结果看 grant.ability。 | `objects::addGrant` |
 | `grants` | `item.grants -> grant[]` | 按授予顺序返回数组快照。各项为实时视图。 | `equipment::Grants` |
 
 ## unit — 单位
@@ -327,6 +328,8 @@ main.lua 返回的 factory 函数在 Session 建立时收到的唯一参数，�
 
 | 名称 | 签名 | 说明 | C++ 实现 |
 | --- | --- | --- | --- |
+| `remove` | `grant:remove() -> boolean` | 卸下本项技能并删除声明。成功时末项补位，其他声明保持身份。 | `equipment::ReadGrant` |
+| `regrant` | `grant:regrant() -> boolean` | 按当前定义重新授予携带者，允许绕过 can_use。地面返回 false。旧技能先卸下，失败不回滚，不迁移冷却。 | `equipment::ReadGrant` |
 | `is_valid` | `grant:is_valid() -> boolean` | 物品和对应声明是否仍可访问。 | `equipment::ReadGrant` |
 | `item` | `grant.item -> item` | 声明所属物品。 | `equipment::ReadGrant` |
 | `index` | `grant.index -> integer` | 从 1 开始的当前授予序号。删除其它声明时可能变化，与背包槽号无关。 | `equipment::ReadGrant` |

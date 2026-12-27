@@ -179,6 +179,7 @@ namespace {
         {"player", "unit_count", PlayerUnits, true},
         {"widget", "current_life", Life, false},
         {"unit", "inventory", components::Get<components::View::Inventory>, false},
+        {"item", "add_grant", objects::addGrant, true},
         {"item", "grants", equipment::Grants, false},
         {"item", "carrier", equipment::Carrier<false>, false},
         {"item", "slot", equipment::Carrier<true>, false},
