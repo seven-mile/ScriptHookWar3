@@ -13,7 +13,7 @@ namespace packages {
     bool operator==(const Asset&) const = default;
   };
   struct Package {
-    std::string id, version, main;
+    std::string id, version, main, compile;
     std::array<std::string, 3> scripts;
     std::map<std::string, Asset> assets;
     std::map<std::string, std::string> modules;

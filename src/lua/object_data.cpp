@@ -290,26 +290,7 @@ end
       auto L = vm.get();
       if (!L)
         throw Error("cannot allocate data VM");
-      luaL_requiref(L, "_G", luaopen_base, 1);
-      lua_pop(L, 1);
-      for (auto name :
-           {"dofile", "loadfile", "load", "pcall", "xpcall", "print", "collectgarbage"}) {
-        lua_pushnil(L);
-        lua_setglobal(L, name);
-      }
-      luaL_requiref(L, "table", luaopen_table, 1);
-      lua_pop(L, 1);
-      luaL_requiref(L, "string", luaopen_string, 1);
-      lua_pop(L, 1);
-      luaL_requiref(L, "math", luaopen_math, 1);
-      for (auto name : {"random", "randomseed"}) {
-        lua_pushnil(L);
-        lua_setfield(L, -2, name);
-      }
-      lua_pop(L, 1);
-      lua_sethook(
-          L, [](lua_State* vm, lua_Debug*) { luaL_error(vm, "data instruction limit"); },
-          LUA_MASKCOUNT, 4000000);
+      packages::openStage(L);
       packages::install(L, plan, package, file);
       if (luaL_loadbufferx(L, api, sizeof(api) - 1, "@objects", "t"))
         throw Error("data API load failed");
