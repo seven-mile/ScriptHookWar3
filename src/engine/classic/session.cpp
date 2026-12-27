@@ -78,7 +78,7 @@ namespace {
       active = true;
       SessionTrace("start");
       mods::Start();
-      if (mods::HasUI()) ui::start();
+      if (mods::HasUI() && EnsureGraphicsHook()) ui::start();
       OutputDebugStringW(L"ScriptHookWar3: session started\n");
     }
     mods::Frame();
@@ -110,7 +110,6 @@ namespace {
 }
 
 bool AttachObjectLoader(size_t base, const GameBuild& build);
-bool AttachUI(size_t base, const GameBuild& build);
 
 bool InstallSessionHooks(size_t base, const GameBuild& build) {
   update = reinterpret_cast<Update>(base + build.update);
@@ -121,7 +120,7 @@ bool InstallSessionHooks(size_t base, const GameBuild& build) {
     return false;
   }
   if (DetourUpdateThread(GetCurrentThread()) != NO_ERROR ||
-      !AttachCallbackHooks(base, build) || !AttachUI(base, build) ||
+      !AttachCallbackHooks(base, build) ||
       !classic::attachAppearance(base, build) ||
       !classic::attachVariants(base, build) || !classic::attachAbilityFactory(base, build) ||
       !classic::attachGrants(base, build) ||

@@ -100,6 +100,8 @@ namespace classic::catalog {
   inline constexpr WeaponLayout modernWeapons{0x8c, 0x98, 0xa4, 0xb0, 0x15c, 0x25c, 0x1b4};
   inline constexpr WeaponLayout wideWeapons{0xcc, 0xd8, 0xe4, 0xf0, 0x1e0, 0x398, 0x270};
 
+  using Callback = GameBuild::Graphics::Callback;
+  using Backend = GameBuild::Graphics::Backend;
   inline constexpr GameBuild builds[] = {
 #ifdef _M_X64
     {
@@ -107,7 +109,7 @@ namespace classic::catalog {
       .timestamp = 0x5cf873d1, .imageSize = 0x2647000,
       .getInstance = 0x314c60, .lookupNative = 0x1379c10, .lookupCall = 0x1379c1e,
       .update = 0xc73490, .clockCall = 0xc73526, .clockSetter = 0x10e5d30, .reset = 0x1379420,
-      .graphics = {0xee4110, 0x5c0, GameBuild::Graphics::Path::Submit9, "\x48\x89\x5c\x24\x08\x48\x89\x74\x24\x10\x57"sv},
+      .graphics = {0xee4110, 0x5c0, Callback::Submit, Backend::D3D9, "\x48\x89\x5c\x24\x08\x48\x89\x74\x24\x10\x57"sv},
       .internCode = 0x13843a0, .codeName = 0x1384500, .resolveCode = 0x138c4e0,
       .internCall = 0x1387040, .writeCodeCall = 0x1388482, .readCodeCall = 0x13867e1,
       .vmCode = 0x4908, .vmSymbols = 0x4898, .internString = 0x1389340, .stringSite = 0x13791fc,
@@ -162,7 +164,7 @@ namespace classic::catalog {
       .timestamp = 0x448e538c, .imageSize = 0x924000,
       .getInstance = 0xae5c, .lookupNative = 0x69e010, .lookupCall = 0x69e021,
       .update = 0x179bf0, .clockCall = 0x179c2d, .clockSetter = 0x4dd90, .reset = 0x69e820,
-      .graphics = {0xd3000, 0x584, GameBuild::Graphics::Path::Scene8, "\x8b\x81\x84\x05\x00\x00\x8b\x08\x50"sv},
+      .graphics = {0xd3000, 0x584, Callback::EndScene, Backend::D3D8, "\x8b\x81\x84\x05\x00\x00\x8b\x08\x50"sv},
       .internCode = 0x6ae2d0, .codeName = 0x6ae5e0, .resolveCode = 0x6b2fd0,
       .internCall = 0x6ae5b2, .writeCodeCall = 0x6aeacf, .readCodeCall = 0x6af29e,
       .vmCode = 0x2884, .vmSymbols = 0x2854, .internString = 0x6adc80, .stringSite = 0x69f13b,
@@ -213,7 +215,7 @@ namespace classic::catalog {
       .timestamp = 0x4b88323b, .imageSize = 0xbd4000,
       .getInstance = 0x4c3fd0, .lookupNative = 0x44f510, .lookupCall = 0x44f518,
       .update = 0x39cbd0, .clockCall = 0x39cc40, .clockSetter = 0x4d3e30, .reset = 0x455260,
-      .graphics = {0x52fd70, 0x584, GameBuild::Graphics::Path::Scene8, "\x8b\x81\x84\x05\x00\x00\x8b\x08\x8b\x91\x8c\x00\x00\x00"sv},
+      .graphics = {0x52fd70, 0x584, Callback::EndScene, Backend::D3D8, "\x8b\x81\x84\x05\x00\x00\x8b\x08\x8b\x91\x8c\x00\x00\x00"sv},
       .internCode = 0x45d960, .codeName = 0x45bdc0, .resolveCode = 0x45f3d0,
       .internCall = 0x45da00, .writeCodeCall = 0x45d6bf, .readCodeCall = 0x45ebf3,
       .vmCode = 0x2888, .vmSymbols = 0x2858, .internString = 0x45dd20, .stringSite = 0x44c1fb,
@@ -263,7 +265,7 @@ namespace classic::catalog {
       .timestamp = 0x56bd0e1c, .imageSize = 0xcd8000,
       .getInstance = 0x04efb0, .lookupNative = 0x7e2fe0, .lookupCall = 0x7e2fe8,
       .update = 0x368480, .clockCall = 0x3684f3, .clockSetter = 0x186d60, .reset = 0x7e2e40,
-      .graphics = {0xecff0, 0x584, GameBuild::Graphics::Path::Scene9, "\x8b\x81\x84\x05\x00\x00\x50\x8b\x08"sv},
+      .graphics = {0xecff0, 0x584, Callback::EndScene, Backend::D3D9, "\x8b\x81\x84\x05\x00\x00\x50\x8b\x08"sv},
       .internCode = 0x7ece50, .codeName = 0x7ecf00, .resolveCode = 0x7f2ed0,
       .internCall = 0x7ec551, .writeCodeCall = 0x7f0a62, .readCodeCall = 0x7eec53,
       .vmCode = 0x2888, .vmSymbols = 0x2858, .internString = 0x7f1540, .stringSite = 0x7e2d5b,
@@ -313,7 +315,7 @@ namespace classic::catalog {
       .timestamp = 0x5ae8f617, .imageSize = 0xebb000,
       .getInstance = 0x5df90, .lookupNative = 0x4cc290, .lookupCall = 0x4cc295,
       .update = 0x2118e0, .clockCall = 0x211968, .clockSetter = 0x40e3d0, .reset = 0x4cc030,
-      .graphics = {0x3dc400, 0x59c, GameBuild::Graphics::Path::Scene9, "\x55\x8b\xec\x83\xec\x28\xa1"sv},
+      .graphics = {0x3dc400, 0x59c, Callback::EndScene, Backend::D3D9, "\x55\x8b\xec\x83\xec\x28\xa1"sv},
       .internCode = 0x4d3500, .codeName = 0x4d35d0, .resolveCode = 0x4d8a70,
       .internCall = 0x4d2ec1, .writeCodeCall = 0x4d3fae, .readCodeCall = 0x4d4f3d,
       .vmCode = 0x2888, .vmSymbols = 0x2858, .internString = 0x4d7230, .stringSite = 0x4cbe7e,
@@ -368,7 +370,7 @@ namespace classic::catalog {
       .timestamp = 0x5cf8737a, .imageSize = 0x1f95000,
       .getInstance = 0x2bf7d0, .lookupNative = 0x114fa30, .lookupCall = 0x114fa35,
       .update = 0xb248c0, .clockCall = 0xb2494b, .clockSetter = 0xd7a470, .reset = 0x114f420,
-      .graphics = {0xd43630, 0x4f4, GameBuild::Graphics::Path::Submit9, "\x55\x8b\xec\x51\x56\xff\x75\x08\x8b\xf1"sv},
+      .graphics = {0xd43630, 0x4f4, Callback::Submit, Backend::D3D9, "\x55\x8b\xec\x51\x56\xff\x75\x08\x8b\xf1"sv},
       .internCode = 0x1157e20, .codeName = 0x1157f20, .resolveCode = 0x115e020,
       .internCall = 0x1157771, .writeCodeCall = 0x115b3ce, .readCodeCall = 0x1159ad2,
       .vmCode = 0x2894, .vmSymbols = 0x285c, .internString = 0x115bf70, .stringSite = 0x114f27b,

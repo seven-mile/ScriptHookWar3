@@ -5,20 +5,15 @@
 #include <detours/detours.h>
 
 namespace {
-  using Path = GameBuild::Graphics::Path;
+  using Graphics = GameBuild::Graphics;
+  const ui::Graphics* renderer{};
 
   void render(size_t gx) {
-    if (!g_build) return;
-    auto& binding = g_build->graphics;
-    auto* device = *reinterpret_cast<void**>(gx + binding.device);
-#ifndef _M_X64
-    if (binding.path == Path::Scene8) return ui::submit(ui::direct3D8, device);
-#endif
-    ui::submit(ui::direct3D9, device);
+    auto device = *reinterpret_cast<void**>(gx + g_build->graphics.device);
+    ui::submit(*renderer, device);
   }
 
-  // Draw inside the game's scene, before EndScene. Later Gx1 clients
-  // combine this with Present and forward an additional flag.
+  // Gx entry signatures are independent of the Direct3D interface in use.
 #ifndef _M_X64
   using EndScene = size_t(__thiscall*)(size_t);
   EndScene scene;
@@ -37,22 +32,51 @@ namespace {
     render(gx);
     return submit(gx, flags);
   }
+
+  bool attach(const Graphics& binding) {
+    const auto entry = g_engineBase + binding.entry;
+#ifndef _M_X64
+    if (binding.callback == Graphics::Callback::EndScene) {
+      scene = reinterpret_cast<EndScene>(entry);
+      return DetourAttach(reinterpret_cast<PVOID*>(&scene), reinterpret_cast<PVOID>(onScene)) == NO_ERROR;
+    }
+#endif
+    if (binding.callback != Graphics::Callback::Submit) return false;
+    submit = reinterpret_cast<Submit>(entry);
+    return DetourAttach(reinterpret_cast<PVOID*>(&submit), reinterpret_cast<PVOID>(onSubmit)) == NO_ERROR;
+  }
+
+  bool install() {
+    const auto& binding = g_build->graphics;
+    const classic::catalog::Probe probe{g_engineBase, *g_build};
+    if (binding.prefix.empty() || !probe.matches(binding.entry, binding.prefix)) {
+      SessionTrace("UI disabled: graphics entry mismatch");
+      return false;
+    }
+    switch (binding.backend) {
+#ifndef _M_X64
+      case Graphics::Backend::D3D8: renderer = &ui::direct3D8; break;
+#endif
+      case Graphics::Backend::D3D9: renderer = &ui::direct3D9; break;
+      default: return false;
+    }
+    if (DetourTransactionBegin() != NO_ERROR) return false;
+    if (DetourUpdateThread(GetCurrentThread()) != NO_ERROR || !attach(binding)) {
+      DetourTransactionAbort();
+      return false;
+    }
+    return DetourTransactionCommit() == NO_ERROR;
+  }
 }
 
-bool AttachUI(size_t base, const GameBuild& build) {
-  const classic::catalog::Probe probe{base, build};
-  if (build.graphics.prefix.empty() || !probe.matches(build.graphics.entry, build.graphics.prefix)) {
-    SessionTrace("UI disabled: graphics entry mismatch");
-    OutputDebugStringA("ScriptHookWar3: UI disabled, graphics entry mismatch\n");
-    return true;
+// First session with a running on_ui callback. This optional transaction can
+// fail independently of the core adapter. Like the core hooks it lives for
+// the process, while the UI context and device resources live for a session.
+bool EnsureGraphicsHook() {
+  static const bool installed = install();
+  if (!installed) {
+    SessionTrace("UI unavailable: could not install graphics hook");
+    OutputDebugStringA("ScriptHookWar3: optional graphics hook unavailable\n");
   }
-  auto entry = base + build.graphics.entry;
-#ifndef _M_X64
-  if (build.graphics.path != Path::Submit9) {
-    scene = reinterpret_cast<EndScene>(entry);
-    return DetourAttach(reinterpret_cast<PVOID*>(&scene), reinterpret_cast<PVOID>(onScene)) == NO_ERROR;
-  }
-#endif
-  submit = reinterpret_cast<Submit>(entry);
-  return DetourAttach(reinterpret_cast<PVOID*>(&submit), reinterpret_cast<PVOID>(onSubmit)) == NO_ERROR;
+  return installed;
 }

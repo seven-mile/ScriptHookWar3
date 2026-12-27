@@ -8,7 +8,7 @@ namespace mods {
   std::function<void()> RestoredAction(std::string_view name);
   void Start();
   void Frame();
-  bool HasUI();
+  bool HasUI(); // Derived once after Start from running on_ui callbacks.
   void UI();
   void End();
 

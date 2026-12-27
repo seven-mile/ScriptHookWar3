@@ -172,7 +172,7 @@ namespace ui {
     active.frame = &h.frame;
     dispatch();
     active = {};
-    h.frame.finish();
+    h.frame.finish(h.window && GetForegroundWindow() == h.window);
     h.submitted = !h.frame.visible.empty();
   }
 

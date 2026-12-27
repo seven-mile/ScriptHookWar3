@@ -64,17 +64,33 @@ int main() {
     if changed then enabled = value end
   end))";
   run(a, panel, "requires on_ui");
-  auto draw = [&] {
+  auto draw = [&](bool focused = true) {
     frame.start();
     ui::active = {a, "alpha", &frame};
     run(a, panel);
     ui::active = {b, "beta", &frame};
     run(b, panel);
     ui::active = {};
-    frame.finish();
+    frame.finish(focused);
     assert(frame.visible.size() == 2 && ImGui::GetDrawData()->TotalIdxCount > 0);
   };
   draw();
+  io.AddMousePosEvent(70, 130);
+  draw(false);
+  assert(!io.MouseDrawCursor);
+  int withoutCursor = ImGui::GetDrawData()->TotalVtxCount;
+  draw();
+  assert(io.MouseDrawCursor && ImGui::GetDrawData()->TotalVtxCount > withoutCursor);
+  io.AddMousePosEvent(900, 400);
+  draw();
+  assert(!io.MouseDrawCursor);
+  assert(frame.pointer.route(0, true, true));
+  draw();
+  assert(io.MouseDrawCursor);
+  assert(frame.pointer.route(0, false, false));
+  draw();
+  assert(!io.MouseDrawCursor);
+
   auto click = [&](int window, int row) {
     const auto rect = frame.visible.at(window);
     float y = rect.pos.y + ImGui::GetFrameHeight() + ImGui::GetStyle().WindowPadding.y +
@@ -107,7 +123,7 @@ int main() {
   ui::active = {b, "beta", &frame};
   run(b, panel);
   ui::active = {};
-  frame.finish();
+  frame.finish(true);
   assert(frame.visible.size() == 1);
   draw();
   lua_close(a);

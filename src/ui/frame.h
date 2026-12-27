@@ -56,7 +56,14 @@ namespace ui {
       pending.clear();
       ImGui::NewFrame();
     }
-    void finish() {
+    void finish(bool focused) {
+      auto& io = ImGui::GetIO();
+      // The game's software cursor is already in the framebuffer below us.
+      // Draw on top of the current panels, independent of who owns a press.
+      io.MouseDrawCursor = focused && !pending.empty() && ImGui::IsMousePosValid() &&
+          (pointer.dragging() || std::ranges::any_of(pending, [&](auto r) {
+            return r.contains(io.MousePos.x, io.MousePos.y);
+          }));
       ImGui::Render();
       visible.swap(pending);
     }
