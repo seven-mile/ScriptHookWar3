@@ -15,6 +15,7 @@
 
 - 清单、包依赖、私有模块、声明资源和三轮 Data Stage。
 - 读写基础与地图自定义的物编类型，载图时或通过 [Session 物编事务](objects.md#在对局中读写) 派生新类型。地图规则和基础数值可以不同。
+- [自定义科技](objects.md#自定义科技)、单位作用列表、建筑研究列表和运行时生成科技。
 - 在 Data Stage 或对局中编辑[物品和商店](objects.md#自定义装备)，可独立派生装备技能。
 - 每包独立 Lua Session、具名动作、早期读档事件、整数状态回滚、模拟时间计时器。
 - `jass.signature`、`jass.call`、`jass.code`。可用 native 取决于客户端。
