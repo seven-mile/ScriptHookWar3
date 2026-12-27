@@ -27,6 +27,7 @@ struct ModSpec {
   ModHandler onCreate{};  // First attachment only. Install triggers here.
   ModHandler onRestore{}; // Before the first restored action or frame.
   ModHandler onFrame{};
+  ModHandler onUI{};
   std::function<void()> onEnd{};  // Host cleanup only. The VM is already gone.
   std::map<std::string, ModHandler> actions;
 };

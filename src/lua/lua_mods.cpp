@@ -11,6 +11,7 @@
 #include "engine/classic/selection.h"
 #include "lua/components.h"
 #include "lua/unit.h"
+#include "ui/frame.h"
 #include <deque>
 #include <memory>
 #include <set>
@@ -346,23 +347,24 @@ namespace {
       return fn(l);
     }
 
-    bool Protected(int results, int nargs = 0) {
+    bool Protected(int results, int nargs = 0, bool isolateUI = false) {
       const auto outer = lua_gethook(L);
       lua_sethook(L, [](lua_State* l, lua_Debug*) { luaL_error(l, "instruction limit"); },
                   LUA_MASKCOUNT, 200000);
       const auto status = lua_pcall(L, nargs, results, 0);
       lua_sethook(L, outer, outer ? LUA_MASKCOUNT : 0, outer ? 200000 : 0);
       if (status == LUA_OK) return true;
-      failed = true;
+      if (!isolateUI) failed = true;
       const char* error = lua_type(L, -1) == LUA_TSTRING ? lua_tostring(L, -1) : nullptr;
       Log(error ? error : "script error");
       lua_pop(L, 1);
       return false;
     }
 
-    enum Phase { Create, Restore, Frame, Action, End };
+    enum Phase { Create, Restore, Frame, UI, Action, End };
+    bool uiFailed{};
     void Call(int ref, Phase phase, ModState* state) {
-      if (failed) return;
+      if (failed || (phase == UI && uiFailed)) return;
       auto* previous = current;
       const auto wasCreating = creating, wasAction = inAction;
       ending = phase == End;
@@ -370,7 +372,13 @@ namespace {
       creating = phase == Create;
       inAction = phase == Action;
       lua_rawgeti(L, LUA_REGISTRYINDEX, ref);
-      Protected(0);
+      auto outer = ui::active;
+      ui::active = phase == UI ? ui::Dispatch{L, id.c_str(), outer.frame} : ui::Dispatch{};
+      if (!Protected(0, 0, phase == UI) && phase == UI) {
+        uiFailed = true;
+        Log(("on_ui disabled for " + id).c_str());
+      }
+      ui::active = outer;
       current = previous;
       creating = wasCreating;
       inAction = wasAction;
@@ -496,6 +504,13 @@ namespace {
         lua_setfield(L, -2, timer ? "every" : "on_loaded");
       }
       lua_setglobal(L, "game");
+      lua_newtable(L);
+      lua_pushcfunction(L, ui::window); lua_setfield(L, -2, "window");
+      lua_pushcfunction(L, ui::id); lua_setfield(L, -2, "id");
+      lua_pushcfunction(L, ui::text); lua_setfield(L, -2, "text");
+      lua_pushcfunction(L, ui::button); lua_setfield(L, -2, "button");
+      lua_pushcfunction(L, ui::checkbox); lua_setfield(L, -2, "checkbox");
+      lua_setglobal(L, "ui");
       luaL_newmetatable(L, equipment::meta);
       lua_pushcfunction(L, equipment::ReadGrant);
       lua_setfield(L, -2, "__index");
@@ -600,13 +615,14 @@ namespace {
     };
     if (!bind("on_create", Vm::Create, spec.onCreate) ||
         !bind("on_restore", Vm::Restore, spec.onRestore) ||
+        !bind("on_ui", Vm::UI, spec.onUI) ||
         !bind("on_frame", Vm::Frame, spec.onFrame)) return false;
     // Factories and actions can register timers without an on_frame handler.
     auto frame = std::move(spec.onFrame);
-    spec.onFrame = [vm, frame = std::move(frame)](ModState& state) {
+    spec.onFrame = [vm, frame = std::move(frame), hasUI = bool(spec.onUI)](ModState& state) {
       vm->Deliver(state);
       if (frame) frame(state);
-      if (frame || !vm->sessionTimers.empty()) vm->SessionFrame(&state);
+      if (frame || hasUI || !vm->sessionTimers.empty()) vm->SessionFrame(&state);
     };
 
     lua_getfield(L, 1, "on_end");

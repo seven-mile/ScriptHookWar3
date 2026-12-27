@@ -181,6 +181,12 @@ struct GameBuild {
   DWORD timestamp, imageSize;
   size_t getInstance, lookupNative, lookupCall;
   size_t update, clockCall, clockSetter, reset;
+  struct Graphics {
+    enum class Path { Scene8, Scene9, Submit9 };
+    size_t entry, device;
+    Path path;
+    std::string_view prefix;
+  } graphics;
   size_t internCode, codeName, resolveCode;
   size_t internCall, writeCodeCall, readCodeCall;
   size_t vmCode, vmSymbols;
