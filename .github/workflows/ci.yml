@@ -21,9 +21,9 @@ jobs:
       ARCH: ${{ matrix.arch }}
       VCPKG_ROOT: ${{ github.workspace }}\.vcpkg
       VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}\.vcpkg-cache
-      VCPKG_REVISION: 39344dff01c5a5a0134caf2624cdd492f05d30ea
+      VCPKG_VERSION: '2026.10.16'
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
 
@@ -31,17 +31,17 @@ jobs:
         if: matrix.arch == 'x64'
         run: python -X utf8 tools/gen-api-reference.py --check
 
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@v6
         with:
           repository: microsoft/vcpkg
-          ref: ${{ env.VCPKG_REVISION }}
+          ref: ${{ env.VCPKG_VERSION }}
           path: .vcpkg
           persist-credentials: false
 
-      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+      - uses: actions/cache@v5
         with:
           path: .vcpkg-cache
-          key: vcpkg-${{ matrix.arch }}-${{ env.VCPKG_REVISION }}-${{ hashFiles('vcpkg.json') }}
+          key: vcpkg-${{ matrix.arch }}-${{ env.VCPKG_VERSION }}-${{ hashFiles('vcpkg.json') }}
 
       - name: Enable manifest dependencies
         run: |
@@ -60,7 +60,7 @@ jobs:
           $triplet = "$env:ARCH-windows-static"
           ./tests/unit/run.ps1 -TripletDir "./vcpkg_installed/$triplet/$triplet"
 
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+      - uses: actions/upload-artifact@v6
         with:
           name: ScriptHookWar3-${{ matrix.arch }}
           path: ${{ matrix.arch == 'x64' && 'x64/Release' || 'Release' }}/ScriptHookWar3.asi
