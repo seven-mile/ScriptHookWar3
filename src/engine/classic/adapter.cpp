@@ -34,6 +34,7 @@ namespace {
                        b.animation.count, b.animation.describe, b.animation.play,
                        b.appearance.itemRefresh, b.appearance.position, b.appearance.environment,
                        b.spell.remaining, b.changeType, b.playerTechCount, b.movement.flatBonus, b.movement.addSpeed,
+                       b.queue.remaining, b.queue.cancel,
                        b.ability.resolveLink, b.ability.resolveOwner, b.ability.disable, b.ability.enable}) {
       if (!entry || !probe.readableCode(entry, 1)) return false;
     }

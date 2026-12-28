@@ -277,8 +277,8 @@ int main(int argc, char** argv) {
     ids[1]="poison"
     assert(data.units:ids()[1]=="Hpal")
     assert(data.items:ids()[1]=="Ieq1" and data.upgrades:ids()[1]=="RZ01")
-    assert(#data.schema.upgrades:fields(data.upgrades.Rhme.levels[1])==1)
-    assert(data.schema.upgrades:fields(data.upgrades.Rhme.levels[1])[1].id=="gnam")
+    local fields=data.schema.upgrades:fields(data.upgrades.Rhme.levels[1])
+    assert(#fields==3 and fields[1].id=="gnam" and fields[2].id=="greq" and fields[3].id=="grqc")
     oldUnits=data.units
   )"));
   assert(!access(false, "data.schema.units:fields(retained)"));

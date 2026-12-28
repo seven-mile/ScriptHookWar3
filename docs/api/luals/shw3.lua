@@ -760,6 +760,29 @@ function player:gold() end
 ---@return integer
 function player:unit_count() end
 
+---跟随建筑的只读组件。第 1 项为当前订单，位置随完成和取消变化。见[生产队列](../modding/production.md)。
+---@class shw3.queue
+---@field unit shw3.unit # 队列所属单位。
+---@field capacity integer # 原生队列槽位数，包括当前订单。
+---@field count integer # 当前占用的槽位数。
+---@field entries shw3.queue_entry[] # 每次读取返回新的快照数组。每项有 kind 和 type_id。train 为训练，research 另有目标 level，revive 另有英雄单位 hero，未识别项为 unknown。
+---@field duration number # 队首本次计时的总秒数，空队列为 0。
+---@field remaining number # 队首本次计时的剩余秒数，空队列为 0。
+---@field progress number # 队首本次计时的进度，范围 0 到 1。空闲或无有效时长为 0，达到 1 不保证出兵。
+local queue = {}
+
+---取消调用时从 1 起算的指定位置。true 表示已调用原生取消。空位、未知条目、同一队列取消重入返回 false。
+---@param index integer
+---@return boolean
+function queue:cancel(index) end
+
+---@class shw3.queue_entry
+---@field kind 'train'|'research'|'revive'|'unknown'
+---@field type_id string
+---@field level integer|nil
+---@field hero shw3.unit|nil
+local queue_entry = {}
+
 ---@class shw3.ref
 ---@field id string
 ---@field kind integer
@@ -884,6 +907,7 @@ function ui.checkbox(label, value) end
 ---@field movement shw3.movement|nil # 当前移动组件的视图。无可用组件时为 nil。
 ---@field attack shw3.attack|nil # 攻击视图。没有可用攻击组件时返回 nil。
 ---@field defense shw3.defense # 单位的防御视图。
+---@field queue shw3.queue|nil # 训练、研究和复活共用的生产队列。没有队列能力时为 nil。
 ---@field inventory shw3.inventory|nil # 当前背包组件。存在时仍可能受科技限制。
 local unit = {}
 

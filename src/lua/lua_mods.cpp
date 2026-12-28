@@ -184,6 +184,7 @@ namespace {
         {"player", "gold", PlayerGold, true},
         {"player", "unit_count", PlayerUnits, true},
         {"widget", "current_life", Life, false},
+        {"unit", "queue", components::Get<components::View::Queue>, false},
         {"unit", "inventory", components::Get<components::View::Inventory>, false},
         {"item", "add_grant", objects::addGrant, true},
         {"item", "grants", equipment::Grants, false},

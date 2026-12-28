@@ -4,6 +4,7 @@
 #include "engine/classic/movement.h"
 #include "engine/classic/vital.h"
 #include "engine/classic/hero.h"
+#include "engine/classic/production.h"
 #include "lua/ability.h"
 #include "lua/inventory.h"
 
@@ -11,7 +12,7 @@ namespace components {
   // A widget caches its views by logical slot, never by native address.
   enum class View {
     Appearance, Animation, Life, Mana, Movement, Defense, Attack, Weapons, First, Second,
-    Hero, Strength, Agility, Intelligence, Inventory
+    Hero, Strength, Agility, Intelligence, Inventory, Queue
   };
   constexpr char meta[] = "shw3.component";
 
@@ -40,7 +41,8 @@ namespace components {
   template<View view> int Get(lua_State* L) {
     jass::RequireWorld(L);
     const auto& unit = jass::CheckHandle(L, 1);
-    if ((view == View::Inventory && !classic::Inventory::borrow(unit.value).ability) ||
+    if ((view == View::Queue && !classic::ProductionQueue::borrow(unit.value).ability) ||
+        (view == View::Inventory && !classic::Inventory::borrow(unit.value).ability) ||
         (view == View::Hero && !classic::Hero::borrow(unit.value).ability) ||
         (view == View::Appearance && !classic::Appearance{classic::BorrowAgent(unit.value)}.sprite()) ||
         (view == View::Attack && !classic::Attack::borrow(unit.value)) ||
@@ -574,8 +576,67 @@ namespace components {
     return 1;
   }
 
+  inline classic::ProductionQueue Queue(lua_State* L, const Receiver& r) {
+    if (r.view != View::Queue) luaL_argerror(L, 1, "production queue expected");
+    auto q = classic::ProductionQueue::borrow(r.handle);
+    if (!q.ability) luaL_error(L, "production queue unavailable");
+    return q;
+  }
+
+  inline int Cancel(lua_State* L) {
+    const auto index = luaL_checkinteger(L, 2);
+    const auto q = Queue(L, Check(L));
+    lua_pushboolean(L, index >= 1 && index <= q.capacity && q.cancel(static_cast<unsigned>(index - 1)));
+    return 1;
+  }
+
+  inline int ReadQueue(lua_State* L, const Receiver& r) {
+    using Q = classic::ProductionQueue;
+    const auto q = Queue(L, r);
+    const auto key = Key(L);
+    if (key == "unit") return 1;
+    if (key == "capacity") lua_pushinteger(L, q.capacity);
+    else if (key == "count") lua_pushinteger(L, q.count());
+    else if (key == "cancel") lua_pushcfunction(L, Cancel);
+    else if (key == "entries") {
+      std::array<Q::Entry, Q::capacity> entries;
+      const auto count = q.count();
+      for (unsigned i = 0; i < count; ++i) entries[i] = q.entry(i);
+      lua_createtable(L, count, 0);
+      for (unsigned i = 0; i < count; ++i) {
+        const auto& e = entries[i];
+        lua_createtable(L, 0, 3);
+        lua_pushlstring(L, objects::rawcode::fromEngine(e.id).data(), objects::rawcode::width);
+        lua_setfield(L, -2, "type_id");
+        const char* kind = "unknown";
+        if (e.kind == Q::Kind::Train) kind = "train";
+        else if (e.kind == Q::Kind::Research) {
+          kind = "research";
+          lua_pushinteger(L, e.level);
+          lua_setfield(L, -2, "level");
+        } else if (e.kind == Q::Kind::Revive) {
+          if (auto hero = classic::resolveIdentity(e.hero)) {
+            kind = "revive";
+            jass::PushAgent(L, hero, "unit");
+            lua_setfield(L, -2, "hero");
+          }
+        }
+        lua_pushstring(L, kind);
+        lua_setfield(L, -2, "kind");
+        lua_rawseti(L, -2, i + 1);
+      }
+    } else if (key == "duration" || key == "remaining" || key == "progress") {
+      const auto t = q.clock();
+      if (key == "duration") lua_pushnumber(L, t.duration);
+      else if (key == "remaining") lua_pushnumber(L, t.remaining);
+      else lua_pushnumber(L, t.duration > 0 ? std::clamp(1.f - t.remaining / t.duration, 0.f, 1.f) : 0);
+    } else return luaL_error(L, "unknown queue member");
+    return 1;
+  }
+
   inline int Index(lua_State* L) {
     const auto r = Check(L);
+    if (r.view == View::Queue) return ReadQueue(L, r);
     if (r.view == View::Inventory) return ReadInventory(L, r);
     if (r.view == View::Hero) return ReadHero(L, r, Key(L));
     if (IsAttribute(r.view)) return ReadAttribute(L, r, Key(L));
@@ -644,6 +705,7 @@ namespace components {
 
   inline int Write(lua_State* L) {
     const auto r = Check(L);
+    if (r.view == View::Queue) return luaL_error(L, "queue is read-only");
     if (r.view == View::Inventory) return luaL_error(L, "inventory is read-only");
     if (r.view == View::Hero) {
       const auto h = Hero(L, r);
