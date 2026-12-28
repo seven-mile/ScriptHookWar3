@@ -1,6 +1,8 @@
 #pragma once
 #include "engine/classic/ability.h"
 #include <algorithm>
+#include <cstddef>
+#include <cstring>
 
 namespace classic {
   struct ProductionQueue {
@@ -19,11 +21,9 @@ namespace classic {
       ProductionQueue result{};
       if (unit) VisitAbilities(unit, [&](size_t a) {
         if (AgentClassId(a) != objects::rawcode::toEngine("Aque")) return true;
-        // CAbilityQueue stores three parallel fixed arrays, each prefixed by its length.
-        const auto ids = a + g_build->queue.ids;
-        if (MemRead<unsigned>(ids - 4) == capacity &&
-            MemRead<unsigned>(ids + links - 4) == capacity &&
-            MemRead<unsigned>(ids + params - 4) == capacity) result.ability = a;
+        const auto& rows = storage(a);
+        if (rows.idCount == capacity && rows.linkCount == capacity && rows.paramCount == capacity)
+          result.ability = a;
         return false;
       });
       return result;
@@ -31,15 +31,17 @@ namespace classic {
 
     unsigned count() const {
       unsigned n = 0;
-      while (n < capacity && id(n)) ++n;
+      const auto& rows = storage(ability);
+      while (n < capacity && rows.ids[n]) ++n;
       return n;
     }
 
     Entry entry(unsigned i) const {
-      const auto code = id(i);
-      const auto ids = ability + g_build->queue.ids;
-      const auto tag = MemRead<uint64_t>(ids + links + 12 * i);
-      const auto param = MemRead<uint32_t>(ids + params + 4 * i);
+      const auto& rows = storage(ability);
+      const auto code = rows.ids[i];
+      uint64_t tag;
+      std::memcpy(&tag, rows.links[i].identity, sizeof tag);
+      const auto param = rows.params[i];
       // Revival also sets the parameter. Only the link identifies the actual hero.
       if (tag != UINT64_MAX)
         return {code, resolveIdentity(tag) ? Kind::Revive : Kind::Unknown, 0, tag};
@@ -51,7 +53,7 @@ namespace classic {
 
     struct Clock { float duration, remaining; };
     Clock clock() const {
-      if (!id(0)) return {};
+      if (!storage(ability).ids[0]) return {};
       const auto timer = ability + g_build->queue.ids - (sizeof(size_t) == 8 ? 0x40 : 0x28);
       Clock result{MemRead<float>(timer - sizeof(size_t)), 0};
       using Get = float* (__thiscall*)(size_t, float*);
@@ -78,9 +80,23 @@ namespace classic {
     }
 
   private:
-    static constexpr size_t links = 0x20, params = 0x78;
-    uint32_t id(unsigned i) const {
-      return MemRead<uint32_t>(ability + g_build->queue.ids + 4 * i);
+    // The identity is only DWORD-aligned even on x64. A uint64_t member would pad the link.
+    struct Link {
+      uint32_t identity[2];
+      uint32_t unknown;
+    };
+    struct Storage {
+      uint32_t idCount, ids[capacity];
+      uint32_t linkCount;
+      Link links[capacity];
+      uint32_t paramCount, params[capacity];
+    };
+    static_assert(sizeof(Link) == 12 && sizeof(Storage) == 0x98);
+    static_assert(offsetof(Storage, ids) == 0x04 && offsetof(Storage, links) == 0x24 &&
+                  offsetof(Storage, params) == 0x7c);
+
+    static const Storage& storage(size_t ability) {
+      return *reinterpret_cast<const Storage*>(ability + g_build->queue.ids - offsetof(Storage, ids));
     }
   };
 }
