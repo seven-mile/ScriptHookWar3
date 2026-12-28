@@ -155,6 +155,9 @@ struct SpellLayout {
   size_t endSlot() const { return startSlot + 1; }
   size_t manaSlot() const { return startSlot + 12; }
 };
+struct QueueLayout {
+  size_t ids, remaining, cancel;
+};
 struct AbilityLayout {
   size_t head, resolveLink, resolveOwner;
   size_t disable, enable, notifyOwner;
@@ -215,6 +218,7 @@ struct GameBuild {
     size_t detach, begin, end, canUse;
   } grantOps;
   HeroLayout hero;
+  QueueLayout queue;
   AbilityLayout ability;
   SpellLayout spell;
   struct VariantLayout {
