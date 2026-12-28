@@ -448,6 +448,8 @@ local upgradeAliases={level_count="glvl",gold_cost="gglb",lumber_cost="glmb",tim
 | `ItemDefinition` | object | `model: string?`, `abilities: list`, `gold_cost: integer?`, `lumber_cost: integer?`, `stock: StockFields` |
 | `LifeFields` | — | `max: integer?` |
 | `Position` | — | `x: number`, `y: number`, `z: number` |
+| `Requirement` | — | `target: UnitDefinition\|UpgradeDefinition\|string`, `amount: integer?` |
+| `Requirements` | — | `[integer]: Requirement`, `append: fun(self: Requirements, entry: Requirement)`, `remove: fun(self: Requirements, target: UnitDefinition\|UpgradeDefinition\|string)` |
 | `Rotation` | — | `yaw: number`, `pitch: number`, `roll: number` |
 | `ScriptArray` | — | `[integer]: ScriptScalar?` |
 | `ScriptFunction` | — | `name: string`, `returns: ScriptReturn?`, `parameters: ScriptType[]?` |
@@ -456,10 +458,10 @@ local upgradeAliases={level_count="glvl",gold_cost="gglb",lumber_cost="glmb",tim
 | `SelectionSnapshot` | — | `focus: unit\|item\|nil`, `units: unit[]`, `subgroups: unit[][]`, `active: integer?` |
 | `Sequence` | — | `index: integer`, `name: string`, `duration: number` |
 | `StockFields` | — | `max: integer?`, `start: integer?`, `regen: integer?` |
-| `UnitDefinition` | object | `life: LifeFields`, `strength: AttributeFields`, `agility: AttributeFields`, `intelligence: AttributeFields`, `attacks: AttackFields[]`, `model: string?`, `abilities: list`, `hero_abilities: list`, `upgrades: list`, `researches: list`, `sells: list` |
+| `UnitDefinition` | object | `requirements: Requirements`, `life: LifeFields`, `strength: AttributeFields`, `agility: AttributeFields`, `intelligence: AttributeFields`, `attacks: AttackFields[]`, `model: string?`, `abilities: list`, `hero_abilities: list`, `upgrades: list`, `researches: list`, `sells: list` |
 | `UpgradeDefinition` | object | `levels: UpgradeLevel[]`, `effects: UpgradeEffect[]`, `level_count: integer?`, `gold_cost: integer?`, `lumber_cost: integer?`, `time: integer?` |
 | `UpgradeEffect` | — | `kind: string?`, `base: number?`, `increment: number?`, `code: AbilityDefinition\|UnitDefinition\|nil` |
-| `UpgradeLevel` | — | `name: string?`, `tip: string?`, `ubertip: string?`, `art: string?` |
+| `UpgradeLevel` | — | `requirements: Requirements`, `name: string?`, `tip: string?`, `ubertip: string?`, `art: string?` |
 | `WindowRect` | — | `x: number`, `y: number`, `width: number`, `height: number` |
 | `ability` | agent | — |
 | `agent` | handle | — |

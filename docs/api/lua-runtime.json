@@ -1065,7 +1065,17 @@
       "list": {
         "[integer]": "object"
       },
+      "Requirement": {
+        "target": "UnitDefinition|UpgradeDefinition|string",
+        "amount": "integer?"
+      },
+      "Requirements": {
+        "[integer]": "Requirement",
+        "append": "fun(self: Requirements, entry: Requirement)",
+        "remove": "fun(self: Requirements, target: UnitDefinition|UpgradeDefinition|string)"
+      },
       "UnitDefinition": {
+        "requirements": "Requirements",
         "life": "LifeFields",
         "strength": "AttributeFields",
         "agility": "AttributeFields",
@@ -1112,6 +1122,7 @@
         "time": "integer?"
       },
       "UpgradeLevel": {
+        "requirements": "Requirements",
         "name": "string?",
         "tip": "string?",
         "ubertip": "string?",

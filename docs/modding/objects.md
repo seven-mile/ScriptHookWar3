@@ -258,6 +258,26 @@ end
 
 [设计手册](../design/publication.md#session-物编快照)说明了恢复时机和失败处理。
 
+## 混合前置条件
+
+单位和科技的每个等级都可以同时要求建筑和科技。用当前物编视图里的定义作引用，数量对单位表示所需个数，对科技表示所需等级，省略时为 1。
+
+```lua
+local knight = data.units.hkni
+knight.requirements = {
+    {target = data.units.hhou, amount = 2},
+    {target = data.upgrades.Rhme, amount = 2},
+}
+local nextLevel = data.upgrades.Rhar.levels[2]
+nextLevel.requirements = knight.requirements
+nextLevel.requirements:remove(data.units.hhou)
+nextLevel.requirements:append{target = data.units.hbar}
+```
+
+赋值复制当前列表。与普通引用列表一样，按 1 起始索引读取，`remove` 删除所有匹配目标。条目是值副本，直接修改副本不会写回。用空表清除条件。无法唯一解析成单位或科技的目标保留四字节 ID，也能按 ID 移除。
+
+底层仍是单位的 `ureq/urqa` 和科技等级的 `greq/grqc`。数量不足时沿用最后一项，结构化写入时展开为一一对应的两列。读取不会改写原始串。实际接单由游戏决定，例如失去前置建筑不保证取消已排队的研究。
+
 ## 玩家的科技进度
 
 在 Session 里，`player.upgrades.Rhme` 代表这个玩家的人族近战武器研究。研究开始前就能访问它，同一 Session 中同一玩家和 rawcode 得到同一对象，可以用作 Lua 表键。未知科技返回 nil。读档后从玩家和 rawcode 重新取得视图。

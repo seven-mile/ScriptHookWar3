@@ -97,6 +97,17 @@ local LifeFields = {}
 ---@field z number
 local Position = {}
 
+---@class shw3.Requirement
+---@field target shw3.UnitDefinition|shw3.UpgradeDefinition|string
+---@field amount integer?
+local Requirement = {}
+
+---@class shw3.Requirements
+---@field [integer] shw3.Requirement
+---@field append fun(self: shw3.Requirements, entry: shw3.Requirement)
+---@field remove fun(self: shw3.Requirements, target: shw3.UnitDefinition|shw3.UpgradeDefinition|string)
+local Requirements = {}
+
 ---@class shw3.Rotation
 ---@field yaw number
 ---@field pitch number
@@ -145,6 +156,7 @@ local Sequence = {}
 local StockFields = {}
 
 ---@class shw3.UnitDefinition: shw3.object
+---@field requirements shw3.Requirements
 ---@field life shw3.LifeFields
 ---@field strength shw3.AttributeFields
 ---@field agility shw3.AttributeFields
@@ -195,6 +207,7 @@ function UpgradeDefinition:clone(id) end
 local UpgradeEffect = {}
 
 ---@class shw3.UpgradeLevel
+---@field requirements shw3.Requirements
 ---@field name string?
 ---@field tip string?
 ---@field ubertip string?

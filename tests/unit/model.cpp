@@ -90,7 +90,16 @@ int main() {
   s.tables["AbilityMetaData"]["Hhb1"] = field("Hhb1", "Data", "unreal");
   s.ids[Kind::Upgrade] = {"Rhme"};
   m["upgr"] = field("upgr", "upgrades", "upgradeList");
+  m["ureq"] = field("ureq", "Requires", "techList");
+  m["urqa"] = field("urqa", "Requiresamount", "intList");
   auto& tech = s.tables["UpgradeMetaData"];
+  tech["greq"] = m["ureq"];
+  tech["grqc"] = m["urqa"];
+  for (auto id : {"greq", "grqc"}) {
+    tech[id]["id"] = id;
+    tech[id]["slk"] = "Profile";
+    tech[id]["repeat"] = "1";
+  }
   for (auto [id, name, type] : {std::tuple{"gef1", "effect1", "upgradeEffect"},
                                {"gba1", "base1", "unreal"}, {"gmo1", "mod1", "unreal"},
                                {"gco1", "code1", "string"}, {"gnam", "Name", "string"}}) {
@@ -144,6 +153,18 @@ int main() {
     local a=data.abilities.AHhb
     local tech=data.upgrades.Rhme:clone("RZ01")
     k.upgrades={tech}
+    local req=k.requirements
+    k.requirements={{target=tech,amount=2},{target=data.units.hM01}}
+    assert(k.ureq=="RZ01,hM01" and k.urqa=="2,1" and req[1].target==tech)
+    k.urqa="3"
+    assert(req[2].amount==3)
+    tech.levels[2].requirements=req
+    req:append{target="TALT"}
+    req:remove(tech)
+    assert(#req==2 and req[2].target=="TALT" and k.urqa=="3,1")
+    assert(tech.levels[2].greq=="RZ01,hM01" and tech.levels[2].requirements[2].amount==3)
+    k.requirements={}
+    assert(#req==0)
     assert(k.upgr[1]==tech and tech.levels[2].name=="Steel")
     tech.levels[2].name="Dragon"
     assert(tech.levels[2].gnam=="Dragon")
@@ -187,6 +208,8 @@ int main() {
   for (auto bad :
        {"data.upgrades.Rhme.effects[1].base=1.25",
         "data.upgrades.Rhme.effects[1]={kind='rlev',code=data.units.hkni}",
+        "data.units.hkni.requirements={{target=data.abilities.AHhb}}",
+        "data.units.hkni.requirements:append{target=data.units.hM01,amount=0}",
         "data.units.hkni.upgrades:append(data.items.rat6)",
         "data.units.hkni.sells:append(data.abilities.AHhb)", "data.items.rat6.uhpm=42",
         "data.units.hkni.hp=0.5", "data.units.hkni.isbldg=1",

@@ -181,6 +181,8 @@ function privateOps:reset()
     assert(state[self] and self==state[self].root,"expected this definition")
     return call("reset")
 end
+)LUA"
+R"LUA(
 -- Four stable positions. Only the meaning of each parameter depends on
 -- the selected effect. Its W3Q representation still comes from UpgradeMetaData.
 local effectFields={kind="gef",base="gba",increment="gmo",code="gco"}
@@ -262,6 +264,72 @@ local function effects(s)
     })
     return s.effects
 end
+-- A techList is a union (unit, upgrade, or a special engine ID).
+-- Its parallel amount list repeats the last entry when shorter.
+local function requirementFields(s)
+    if s.kind==refs.units and s.alias==unitAliases then return "ureq","urqa" end
+    if s.kind==refs.upgrades and s.level>0 then return "greq","grqc" end
+end
+local function requirements(s)
+    local names,counts=requirementFields(s)
+    local targets,amounts=resolve(s,names),resolve(s,counts)
+    local function entries()
+        local values,result={},{}
+        for v in (read(s,amounts) or ""):gmatch("[^,]+") do
+            if v~="_" and v~="-" then values[#values+1]=assert(math.tointeger(v),"invalid requirement amount") end
+        end
+        for id in (read(s,targets) or ""):gmatch("[^,]+") do
+            if id~="_" and id~="-" then
+                local unit,tech=object(refs.units,id),object(refs.upgrades,id)
+                local target=unit or tech
+                if unit and tech then target=nil end
+                result[#result+1]={target=target or id,amount=values[#result+1] or values[#values] or 1}
+            end
+        end
+        return result
+    end
+    local function encodeTarget(v)
+        if type(v)=="string" then
+            assert(#v==4 and not v:find(","),"expected four-byte requirement ID")
+            return v
+        end
+        local target=state[v]
+        assert(target and (target.kind==refs.units or target.kind==refs.upgrades),"expected unit or upgrade")
+        return encode(target.kind,v)
+    end
+    local function replace(items)
+        assert(type(items)=="table" and not state[items],"expected requirement list")
+        local ids,nums={},{}
+        for i,item in ipairs(items) do
+            ids[i]=encodeTarget(item.target)
+            local n=item.amount
+            if n==nil then n=1 end
+            assert(math.type(n)=="integer" and n>=1 and n<=0x7fffffff,"expected positive requirement amount")
+            nums[i]=n
+        end
+        write(s,targets,table.concat(ids,","))
+        write(s,amounts,table.concat(nums,","))
+    end
+    local methods={}
+    function methods:append(item)
+        assert(type(item)=="table","expected requirement")
+        local t=entries()
+        t[#t+1]=item
+        replace(t)
+    end
+    function methods:remove(target)
+        local kept,needle={},encodeTarget(target)
+        for _,entry in ipairs(entries()) do
+            if encodeTarget(entry.target)~=needle then kept[#kept+1]=entry end
+        end
+        replace(kept)
+    end
+    return setmetatable({},{
+        __len=function() return #entries() end,
+        __index=function(_,i) return methods[i] or entries()[i] end,
+        __newindex=function() error("use append/remove or assign the whole list") end
+    }),replace
+end
 local mt={}
 local function view(s,alias,level)
     local o=setmetatable({},mt)
@@ -286,6 +354,7 @@ function mt:__index(key)
             })
         end
     end
+    if key=="requirements" and requirementFields(s) then return requirements(s) end
     local m,nested=resolve(s,key)
     if nested then return view(s,nested,s.level) end
     if instance and m.references then error("definition references are not editable") end
@@ -300,6 +369,10 @@ function mt:__index(key)
 end
 function mt:__newindex(key,v)
     local s=state[self]
+    if key=="requirements" and requirementFields(s) then
+        local _,replace=requirements(s)
+        return replace(v)
+    end
     local m=assert(resolve(s,key),"assign a field")
     if instance then
         assert(s.level>0 and m.slk=="AbilityData" and
