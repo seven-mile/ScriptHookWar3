@@ -392,6 +392,13 @@ namespace classic {
     return Publication::Applied;
   }
 
+  // A Lua read/edit also holds ObjectScope. Querying the committed logical
+  // source is safe there. Do not enter a native builder or consult the draft.
+  bool publishedUpgrade(const std::string& id) {
+    return world.ready() && !world.fault &&
+           !world.source.baseId(world.data, {objects::Kind::Upgrade, id}).empty();
+  }
+
   bool publishedUnit(const std::string& id) {
     // Never consult the pending draft or create a negative native cache entry.
     if (!world.ready() || world.fault || world.switching) return false;

@@ -12,6 +12,7 @@ state = {}
 ---@alias shw3.ResourcePolicy 'ratio'|'absolute'|'deficit'|'keep'
 ---@alias shw3.ObjectCallback fun(data: shw3.data): any
 ---@alias shw3.PublicationCallback fun(status: 'applied'|'rejected'|'fault', value: any)
+---@alias shw3.PlayerUpgrades table<string, shw3.upgrade?>
 ---@alias shw3.InitializeGrant fun(def: shw3.definition)
 ---@alias shw3.EditDefinition fun(def: shw3.definition)
 ---@alias shw3.InventoryIterator fun(inv: shw3.inventory, index: integer): integer?, shw3.item?
@@ -722,8 +723,9 @@ function objects.upgrade(id) end
 ---@return string[]
 function objects.upgrade_ids() end
 
----由 `ctx.game.player(id)` 或 JASS 返回的 player 共享这些方法。
+---由 ctx.game.player(id) 或 JASS 返回的 player 共享这些成员。
 ---@class shw3.player: shw3.agent
+---@field upgrades shw3.PlayerUpgrades # 按四字节 rawcode 查询当前已发布的科技。不存在返回 nil。
 local player = {}
 
 ---返回 GetPlayerId。
@@ -871,6 +873,25 @@ function unit:abilities_of_class(class) end
 ---@field [string] shw3.UnitDefinition?
 ---@field [shw3.unit] shw3.UnitDefinition?
 local units = {}
+
+---同一 Session 内按玩家与科技 ID 共享身份，可用作表键。状态由游戏维护。
+---@class shw3.upgrade
+---@field kind string # 固定为 upgrade。
+---@field player shw3.player # 研究所属的玩家。
+---@field type_id string # 公开科技的四字节 rawcode。
+---@field level integer # 当前已完成等级，只读。
+---@field max_allowed integer # 可读写的玩家上限，-1 表示不另设限制。不取消在研项目。
+local upgrade = {}
+
+---请求非负等级，返回是否达到。1.20e 至 1.27a 不能降级。
+---@param level integer
+---@return boolean
+function upgrade:set_level(level) end
+
+---原生增加非负等级，返回是否完全达到目标。
+---@param amount integer
+---@return boolean
+function upgrade:add_level(amount) end
 
 ---科技定义。等级从 1 开始，effects 为四个固定槽，修改定义不回算研究历史。
 ---@class shw3.upgrades

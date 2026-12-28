@@ -218,12 +218,27 @@ unit、item 和 destructable 继承此只读属性。请在 Session 处理函数
 | `speed` | `movement.speed -> number` | GetUnitMoveSpeed 的当前有效读数，不表示实际位移。 | `components::Index` |
 | `ability` | `movement.ability -> ability` | 此刻提供该组件的具体能力实例。 | `components::Index` |
 
-## player — 玩家引用方法
+## upgrade — 玩家科技
 
-由 `ctx.game.player(id)` 或 JASS 返回的 player 共享这些方法。
+同一 Session 内按玩家与科技 ID 共享身份，可用作表键。状态由游戏维护。
 
 | 名称 | 签名 | 说明 | C++ 实现 |
 | --- | --- | --- | --- |
+| `kind` | `upgrade.kind -> string` | 固定为 upgrade。 | `upgrades::Read` |
+| `player` | `upgrade.player -> player` | 研究所属的玩家。 | `upgrades::Read` |
+| `type_id` | `upgrade.type_id -> string` | 公开科技的四字节 rawcode。 | `upgrades::Read` |
+| `level` | `upgrade.level -> integer` | 当前已完成等级，只读。 | `upgrades::Read` |
+| `max_allowed` | `upgrade.max_allowed -> integer` | 可读写的玩家上限，-1 表示不另设限制。不取消在研项目。 | `upgrades::Read` |
+| `set_level` | `upgrade:set_level(level: integer) -> boolean` | 请求非负等级，返回是否达到。1.20e 至 1.27a 不能降级。 | `upgrades::Read` |
+| `add_level` | `upgrade:add_level(amount: integer) -> boolean` | 原生增加非负等级，返回是否完全达到目标。 | `upgrades::Read` |
+
+## player — 玩家引用方法
+
+由 ctx.game.player(id) 或 JASS 返回的 player 共享这些成员。
+
+| 名称 | 签名 | 说明 | C++ 实现 |
+| --- | --- | --- | --- |
+| `upgrades` | `player.upgrades -> PlayerUpgrades` | 按四字节 rawcode 查询当前已发布的科技。不存在返回 nil。 | `upgrades::Collection` |
 | `id` | `player:id() -> integer` | 返回 GetPlayerId。 | `PlayerId` |
 | `gold` | `player:gold() -> integer` | 返回当前金钱（GetPlayerState 的 PLAYER_STATE_RESOURCE_GOLD）。 | `PlayerGold` |
 | `unit_count` | `player:unit_count() -> integer` | 返回包含正在训练中单位的 GetPlayerUnitCount。 | `PlayerUnits` |
@@ -416,6 +431,7 @@ local upgradeAliases={level_count="glvl",gold_cost="gglb",lumber_cost="glmb",tim
 | `ResourcePolicy` | `'ratio'\|'absolute'\|'deficit'\|'keep'` |
 | `ObjectCallback` | `fun(data: data): any` |
 | `PublicationCallback` | `fun(status: 'applied'\|'rejected'\|'fault', value: any)` |
+| `PlayerUpgrades` | `table<string, upgrade?>` |
 | `InitializeGrant` | `fun(def: definition)` |
 | `EditDefinition` | `fun(def: definition)` |
 | `InventoryIterator` | `fun(inv: inventory, index: integer): integer?, item?` |
