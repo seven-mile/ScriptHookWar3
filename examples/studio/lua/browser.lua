@@ -84,11 +84,11 @@ return function(objects)
             ids = objects.read(function(data) return data[family]:ids() end)
         end
         ui.text(family .. "   /   " .. #ids .. " definitions")
-        local perPage = 32
+        local perPage = 30
         index = page("Page", index, #ids, perPage)
         local start = (index - 1) * perPage + 1
         for i = start, math.min(start + perPage - 1, #ids) do
-            if (i - start) % 8 ~= 0 then ui.same_line() end
+            if (i - start) % 6 ~= 0 then ui.same_line() end
             local code = ids[i]
             if ui.button(code) then
                 id, level, fields, fieldPage, status = code, 0, nil, 1, ""

@@ -846,7 +846,7 @@ function selection.units() end
 ---@class shw3.ui
 ui = {}
 
----显示当前包的窗口。展开时立即执行 draw，不可嵌套窗口。
+---显示当前包的窗口。initial 使用逻辑坐标。展开时立即执行 draw，不可嵌套窗口。
 ---@param title string
 ---@param draw fun()
 ---@param initial? shw3.WindowRect
@@ -857,7 +857,7 @@ function ui.window(title, draw, initial) end
 ---@param draw fun()
 function ui.id(key, draw) end
 
----在窗口中显示纯文本，不解释格式码。
+---在窗口中显示 UTF-8 纯文本，不解释格式码。
 ---@param text string
 function ui.text(text) end
 
@@ -867,7 +867,7 @@ function ui.same_line() end
 ---在当前窗口添加分隔线。
 function ui.separator() end
 
----水平拖动有符号 32 位整数，返回本次是否改变和新值。默认每像素 1，拖动时限幅。
+---水平拖动有符号 32 位整数，返回本次是否改变和新值。默认每逻辑单位 1，拖动时限幅。
 ---@param label string
 ---@param value integer
 ---@param speed? number
@@ -876,7 +876,7 @@ function ui.separator() end
 ---@return boolean, integer
 function ui.drag_int(label, value, speed, min, max) end
 
----水平拖动有限数值，返回本次是否改变和新值。默认每像素 0.1，显示三位小数，保留未改动的精度。
+---水平拖动有限数值，返回本次是否改变和新值。默认每逻辑单位 0.1，显示三位小数，保留未改动的精度。
 ---@param label string
 ---@param value number
 ---@param speed? number

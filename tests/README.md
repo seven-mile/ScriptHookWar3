@@ -198,6 +198,8 @@ CI 中的 [UI 离线测试](unit/ui.cpp) 使用两个 Lua VM 和共享的 Dear I
 
 实机验收使用 [Studio 操作步骤](../docs/modding/ui.md#用-studio-比较实例和公开类型)，比较已有单位和新训练单位。另选地面物品、不能移动的建筑和死亡单位检查可用控件。选择技能 AHhb 的第一级，与基础行对照。拖动后先放弃，再应用并验证回读。
 
+将 [ui-scale](clients/ui-scale) 和 Studio 同时装入普通单机地图。检查中文按钮和新增字形，点击按钮确认计数只增加一次。等待日志出现 `scale check complete`，这表示 UI 跑了 90 帧且自定义单位名经 JASS 原样返回。可以在插件同名 ini 文件中设置 `[UI]` 下的 `Scale=125` 后重开地图对照。文字可读性和鼠标位置仍需人工核对。
+
 [真实设备测试](unit/ui_device.cpp) 单独在有图形驱动的 Windows 桌面运行。使用对应架构的 Developer PowerShell 设置 $deps 为上文的 TripletDir，在仓库根目录执行。窗口隐藏，不改变桌面显示模式。
 
 ```powershell

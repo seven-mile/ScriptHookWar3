@@ -51,7 +51,7 @@
       "entries": {
         "window": {
           "signature": "ui.window(title: string, draw: fun(), initial?: WindowRect)",
-          "summary": "显示当前包的窗口。展开时立即执行 draw，不可嵌套窗口。"
+          "summary": "显示当前包的窗口。initial 使用逻辑坐标。展开时立即执行 draw，不可嵌套窗口。"
         },
         "id": {
           "signature": "ui.id(key: string|integer, draw: fun())",
@@ -59,7 +59,7 @@
         },
         "text": {
           "signature": "ui.text(text: string)",
-          "summary": "在窗口中显示纯文本，不解释格式码。"
+          "summary": "在窗口中显示 UTF-8 纯文本，不解释格式码。"
         },
         "same_line": {
           "signature": "ui.same_line()",
@@ -71,11 +71,11 @@
         },
         "drag_int": {
           "signature": "ui.drag_int(label: string, value: integer, speed?: number, min?: integer, max?: integer) -> boolean, integer",
-          "summary": "水平拖动有符号 32 位整数，返回本次是否改变和新值。默认每像素 1，拖动时限幅。"
+          "summary": "水平拖动有符号 32 位整数，返回本次是否改变和新值。默认每逻辑单位 1，拖动时限幅。"
         },
         "drag_float": {
           "signature": "ui.drag_float(label: string, value: number, speed?: number, min?: number, max?: number) -> boolean, number",
-          "summary": "水平拖动有限数值，返回本次是否改变和新值。默认每像素 0.1，显示三位小数，保留未改动的精度。"
+          "summary": "水平拖动有限数值，返回本次是否改变和新值。默认每逻辑单位 0.1，显示三位小数，保留未改动的精度。"
         },
         "button": {
           "signature": "ui.button(label: string) -> boolean",
