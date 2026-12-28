@@ -22,6 +22,8 @@ msbuild ScriptHookWar3.sln /p:Configuration=Release /p:Platform=x64
 | `Release/ScriptHookWar3.asi` | 1.20e、1.24e、1.27a、1.29.2、1.31.1 x86 |
 | `x64/Release/ScriptHookWar3.asi` | 1.31.1 x64 |
 
+3.0.1.24371 x64 的启动环境已接入这一份 ASI；它的引擎 ABI 尚未纳入 Adapter。
+
 ## 安装与确认
 
 1. 使用独立的单机副本，备份存档。把对应位宽的一份 ASI 放进启动宿主的插件目录。早期版本要求 Game.dll 已经映射，1.29 在游戏主程序旁加载。插件识别引擎时不依赖 EXE 文件名，游戏和启动宿主可能另有命名要求。1.31 通过 [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader) 的 `version.dll` 提前加载同一份 ASI；该 ASI 已带 `UAL_EARLY` 标记，不需要额外的 bootstrap ASI。项目不分发加载器或游戏文件。
