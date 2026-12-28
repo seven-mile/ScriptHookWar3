@@ -39,7 +39,7 @@ return function(ctx)
         if restored then
             restored = false
             local u = create("HZ01", 0)
-            assert(war3.weapon1(u).dice == 60)
+            assert(u.attack.weapons[1].dice == 60)
             assert(J("GetObjectName", id("AZ01")) == "Dominion")
             game.log("golden restored")
             game.log("golden complete")
@@ -75,9 +75,10 @@ return function(ctx)
             hero = trained(heroId)
             assert(tick < 48, "training timeout")
             if not hero then return end
-            local a = assert(war3.weapon1(hero))
+            local a = assert(hero.attack.weapons[1])
+            local base = a.base_damage
             J("SetHeroLevel", hero, 2, false)
-            game.log(string.format("panel %d %d %d %d %d %d", a.base_damage, a.dice, a.sides,
+            game.log(string.format("panel %d %d %d %d %d %d", base, a.dice, a.sides,
                 J("GetHeroStr", hero, false), J("GetHeroAgi", hero, false), J("GetHeroInt", hero, false)))
             J("SetHeroLevel", hero, 6, false)
             J("SelectHeroSkill", hero, id("AZ01"))

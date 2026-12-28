@@ -1,10 +1,10 @@
-# 读写单位和技能
+# 读写单位、技能、物品和科技
 
-[教程首页](README.md) · [可运行的平衡包](../../examples/packages/balance/final.lua)
+[教程首页](README.md) · [物编 API](../api/lua-runtime.md#物编-api) · [可运行的平衡包](../../examples/packages/balance/final.lua)
 
 ## 从查询开始
 
-在 data.lua、updates.lua、final.lua 中，`data.units` 和 `data.abilities` 是当前阶段的逻辑对象集合。它们包含游戏、地图和本轮已声明的类型。用四字符 ID 访问。按 ID 排序的枚举在开始时取得列表，本轮循环新建的对象应留给下一轮遍历。
+在 data.lua、updates.lua、final.lua 中，`data.units`、`data.abilities`、`data.items` 和 `data.upgrades` 是当前阶段的逻辑对象集合。它们包含游戏、地图和本轮已声明的类型。用四字符 ID 访问。按 ID 排序的枚举在开始时取得列表，本轮循环新建的对象应留给下一轮遍历。
 
 ```lua
 for id, unit in pairs(data.units) do
@@ -42,6 +42,43 @@ assert(copied.attacks[1].base_damage == 100)
 
 在三个测试版本里，inherited 的基础攻击是 16。derive 使用游戏基础行，不继承对同一父 ID 的地图和 Mod 补丁。clone 复制此刻的有效覆盖，也适用于地图自定义类型。以后更改原对象不影响快照。选用未被其他包和地图占用的四字符 ID。载图时要显式提供 ID。Session 中可以省略 ID，由框架按本局已有定义分配。
 
+## 自定义装备
+
+把 [equipment](../../examples/equipment) 复制到 mods 下，重新载图。人族神秘藏宝室会多卖一件 Dragon Fang。下面是只加攻击的简化版，完整包还增加力量并配置库存和提示。
+
+```lua
+local damage = data.abilities.AIt6:clone("Aeq1")
+damage.levels[1].Iatt = 37
+
+local blade = data.items.rat6:clone("Ieq1")
+blade.name = "Dragon Fang"
+blade.gold_cost = 317
+blade.abilities = {damage}
+data.units.hvlt.sells:append(blade)
+```
+
+物品技能列表接收技能，商店货架接收物品。用 `data.schema.items:field("isit")` 判断当前版本是否提供初始库存字段。HP、file 等同名列会按对象家族解析。对局中用相同的对象模型编辑。下面的锻造配方在一次事务里创建新装备和独立的力量技能，把成品加入商店。
+
+```lua
+-- 在活动的 Session 回调里执行，需要完整的 equipment 示例包。
+ctx.objects.edit(function(data)
+    local blade = data.items.Ieq1:clone()
+    local strength = data.abilities.Aeq2:clone()
+    strength.levels[1].Istr = 33
+    blade.name = "Dragon Fang II"
+    blade.gold_cost = 619
+    blade.abilities = {data.abilities.Aeq1, strength}
+    data.units.hvlt.sells:append(blade)
+    return blade.id
+end, function(status, id)
+    if status == "applied" then
+        game.log("Forged " .. id)
+    end
+end)
+```
+
+要再次修改同一类型，在后续事务里用 `data.items[id]` 查询。若要随存档保留 ID，可用 `string.unpack(">I4", id)` 的首个返回值写入声明过的整数状态，读回时用 `string.pack(">I4", value)`。已经持有的装备、现有商店的库存和 UI 不保证即时刷新。完整的购买和读档流程见[装备存档测试](../../tests/clients/equipment-save.lua)。
+
 ## 编辑列表和多级技能
 
 ```lua
@@ -57,6 +94,35 @@ heal.Hhb1 = heal.Hhb1 + 50
 
 用 append、remove 或整表赋值编辑受支持的引用列表。重复追加会产生重复项，remove 会删除所有匹配项。技能等级从 1 开始。修改某一列不会自动增加可学习的等级数。DataA 的含义取决于技能身份，不能跨技能假定统一含义。
 
+## 自定义科技
+
+[龙血武器](../../examples/dragonblood)展示了两种用途。把整个目录放进 mods，在新局中人族兵营可以研究符文冶金，玩家 0 自动获得龙血武器。示例使用普通单机对战地图。
+
+```lua
+local runes = data.upgrades.Rhme:clone("RZ01")
+runes.levels[1].name = "Runic Metallurgy"
+runes.effects[1].base = 3
+data.units.hbar.researches:append(runes)
+data.units.hfoo.upgrades:append(runes)
+```
+
+`researches` 是建筑可以研究的科技，`upgrades` 是影响单位的科技。二者都接收科技定义引用。旧代码中直接赋给 `ures` 和 `upgr` 的逗号字符串应改为引用数组。混合前置条件 `ureq` 仍用原始字符串。
+
+名称、图标和提示按等级访问。效果是定义内的四个固定槽位，和等级数量无关。同一个效果码可以重复。保留槽位视图后再替换它，原视图会看到新值。
+
+```lua
+local effects = data.upgrades.RZ01.effects
+local second = effects[2]
+effects[2] = {kind="rlev", code=data.abilities.Arai, base=1, increment=1}
+assert(second.code == data.abilities.Arai)
+effects[2] = nil
+assert(second.kind == nil)
+```
+
+改变 kind 或整槽赋值会清除原参数，单独写 base、increment 或 code 只改该字段。效果的参数由游戏的 UpgradeEffectMetaData 决定。例如 ratd 的 base 接收整数，rlev 的 code 接收技能，rtma 的 code 接收单位。参数表没有描述的效果仍可读取 kind。可用 `gef1`、`gba1`、`gmo1`、`gco1` 等物编字段直接访问存储值。没有效果的科技也可能通过前置条件影响游戏。
+
+对局中在 `ctx.objects.edit` 内省略 clone 的 ID 即可生成新科技。等 `applied` 后再通过 JASS 授予玩家。新定义对所有玩家公开，授予只影响指定玩家。**发布不会重算历史贡献。** 已研究玩家和首次研究的玩家可能获得不同收益。读档时由游戏恢复已完成的研究，避免重复授予。
+
 ## 查目录
 
 ```lua
@@ -68,7 +134,7 @@ for _, field in ipairs(data.schema.abilities:fields()) do
 end
 ```
 
-六个目录为 units、abilities、buffs、upgrades、destructables、doodads。物品与单位共用元数据。当前只有单位和技能支持对象编辑。目录返回独立副本。wire 表示底层编码规则，不能据此判断某值在当前地图是否合理。
+units、abilities、items、upgrades 支持载图和对局编辑。buffs、upgrade_effects、destructables、doodads 可查询元数据。单位和物品共用元数据表，目录按适用对象分开。目录返回独立副本。wire 表示底层编码规则，不能据此判断某值在当前地图是否合理。
 
 仅在 Data Stage 中，更底层的 `objects.unit("hfoo"):get("uhpm")` 和 `objects.ability("AHhb"):get("Hhb1", 2, 1)` 仍可用。需要显式选择编码时，使用 `:set(field, value, type, level, column)`。这个入口由作者自己负责物编类型和取值正确性。
 
@@ -97,11 +163,79 @@ end)
 
 `edit` 同步运行闭包，返回第一个结果。每次赋值立即改变本次编辑中的值。上例的 `read` 也能立即查到新类型。这时游戏可能仍不认识这个 ID。**等到完成回调收到 `applied` 才能用它创建单位、下训练订单或消耗融合材料。** 完成回调可省略，第二个参数就是编辑闭包的返回值。没有返回值时为 nil。
 
+### 实例和公开定义
+
+**从实例出发的定义写入只影响该实例。从 `data` 出发的写入修改公开类型。** 即使把一个实例当作集合的键，这条规则也不变。
+
+| 实例 | 当前类型的四字符 ID | 公开物编行 |
+|---|---|---|
+| 单位 `u` | `u.type_id` | `data.units[u]` |
+| 物品 `it` | `it.type_id` | `data.items[it]` |
+| 技能 `spell` | `spell.type_id` | `data.abilities[spell]` |
+
+在 Session 的游戏处理函数中，`data.units[u]` 和 `data.units[u.type_id]` 在同一次查询中返回同一行。集合按查询时的类型解析，变身后重新查询会拿到新类型。传入错误家族或过期实例会报错。找不到对应物编行时返回 `nil`。
+
+```lua
+local def = assert(spell.definition)
+def.levels[1].mana_cost = 30
+
+ctx.objects.edit(function(data)
+    local row = assert(data.abilities[spell])
+    assert(row.id == spell.type_id)
+    row.levels[1].mana_cost = 100
+    row.levels[1].cooldown = 8
+end, function(status)
+    if status ~= "applied" or not spell:is_valid() then return end
+    -- 只固定了耗魔，冷却仍跟随公开定义
+    assert(def.levels[1].mana_cost == 30)
+    assert(def.levels[1].cooldown == 8)
+    def.levels[1].mana_cost = nil  -- 重新继承，读回 100
+end)
+```
+
+物编行用 `.id`，实例用 `.type_id`。旧脚本里的 `ability.id` 请改为 `ability.type_id`。`ability.class` 仍表示原生实现类。两个技能可以具有相同类型和不同覆盖，按实例保存 Lua 状态时用句柄本身作表键。
+
+目前只有技能提供[实例定义视图](native.md#只改一个技能实例)。单位、物品可以作为集合查询键，尚未提供 `.definition`。定义与运行状态也分开，例如编辑冷却时长不会改变正在倒数的剩余时间。
+
+### 原地转换单位
+
+`unit.type_id` 是当前类型的四字节字符串。已有目标类型时，可以在事件处理函数中直接做进化。下面的步兵受了 50 点伤，转换后仍缺 50 点生命。
+
+```lua
+local function evolve(u)
+    if u:is_valid() and u.type_id == "hfoo" then
+        return u:change_type("hkni", {life = "deficit"})
+    end
+end
+```
+
+转换同步执行。相同 ID 直接成功，不会刷新物编。生命和魔法默认按比例调整，也可以分别指定策略，详见 [unit API](../api/lua-runtime.md#unit--单位)。目标必须已发布。新类型在完成回调中使用，先重新检查材料的存活、归属和类型，再转换宿主，成功后才消耗另一方。[融合示例](../../examples/fusion/main.lua)保留火枪手，兵营也能训练相同类型。发布和转换各自生效，后者失败不会撤回兵营配方。
+
+**同一 Session 内，单位仍是原来的 Lua 表键。** 转换后重新查询组件和技能。原技能可能仍在，也可能已被替换或移除。用 `ability:is_attached()` 检查挂载情况。读档会创建新 Session，需要重新找到单位。示例使用整数状态记录解锁，动态定义随物编快照恢复。
+
+临时变身可以记录原类型，在效果结束时按条件切回。下面的函数只适合本次 Session 内由 Mod 自己管理的单次效果。
+
+```lua
+local function transform(u, form)
+    local original = u.type_id
+    if not u:change_type(form, {abilities = "keep"}) then return end
+    return function()
+        if u:is_valid() and u.type_id == form then
+            return u:change_type(original, {abilities = "keep"})
+        end
+    end
+end
+```
+
+- `abilities = "keep"` 跳过普通技能列表的更新。默认的 `"update"` 可能移除临时技能，更换背包还可能导致物品离开单位。切换英雄类型时，原英雄的成长状态和可学技能可能保留。框架拒绝英雄与非英雄互转。
+- 成功表示原实例已是目标类型。装备、光环等效果可能需要后续游戏更新才稳定。切回原类型也不会恢复此前的物品、技能或命令。多个效果重叠时，Mod 还需自行判定是否应当切回。
+- **反复转换建议每个形态派生一次，保持其定义不变。** 游戏可能按新旧定义的差额更新实例。如果旧类型的最大生命已从 900 改为 1166，旧单位仍有 900 上限，转换到另一个 1166 类型时差额为零，它可能仍只有 900。用 `:clone()` 分配新 ID 即可，不必为每次变身创建类型。
+
 ### 事务和生命周期
 
 - `read` 在 factory 或活动处理函数中可用。同一时刻只能打开一个视图。不能嵌套调用 `read` 和 `edit`，也不能通过只读视图赋值、派生或复制。
 - `edit` 在创建、恢复、事件、定时器、帧和完成回调中可用。不要在 factory 或结束阶段写入。闭包报错时丢弃该次修改，按通常的脚本错误处理。JASS 操作、Lua 变量和游戏状态不在回滚范围内。
-- 只在闭包内操作 data、单位、技能和列表。跨回调保存 ID 或普通 Lua 值，下一次重新查询。已结束的视图不能再读取或修改物编字段。
+- 只在闭包内操作 data、单位、技能、物品和列表。跨回调保存 ID 或普通 Lua 值，下一次重新查询。已结束的视图不能再读取或修改物编字段。
 - 同一 World 的各个包按实际调用顺序看到前面已成功求值的修改。下一个安全更新点一次发布这一批最终值。后写者可以改写同一字段，完成状态属于整批。完成回调中发起的编辑进入下一批。
 - `rejected` 表示整批未切换原生源，下一次读取仍是原来发布的值。`fault` 表示原生发布中途失败，本局停止访问物编，需要重开。Session 结束即丢弃尚未送达的回调。
 - 编辑改变类型定义。已有实例是否变化取决于游戏。不要依赖自动迁移或完整的跨对象刷新。
@@ -110,7 +244,7 @@ end)
 
 ### 动态类型
 
-`unit:clone()` 复制当前有效定义，`unit:derive()` 使用游戏基础原型。技能也支持这两种操作。省略参数时自动分配四字符 ID，按普通单位、英雄和技能区分，避开已知单位、技能、地图、Profile 和待提交的 ID。显式 ID 仍然可用。分配结果取决于地图和执行顺序，不要硬编码自动生成的值。
+`unit:clone()` 复制当前有效定义，`unit:derive()` 使用游戏基础原型。技能和物品也支持这两种操作。省略参数时自动分配四字符 ID，使用家族前缀，英雄有独立前缀，避开已知单位、技能、物品、地图、Profile 和待提交的 ID。显式 ID 仍然可用。分配结果取决于地图和执行顺序，不要硬编码自动生成的值。
 
 类型成功发布后，本局内不能注销、复用或换父。发布会阻塞游戏线程，[单字段修改也可能有明显停顿](../../tests/benchmarks/publication/README.md)，旧源保留到本局结束。把已知内容放在 Data Stage，运行期尽量合批，避免按帧改写。
 

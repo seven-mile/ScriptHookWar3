@@ -6,7 +6,8 @@ import json
 import re
 import struct
 
-ROLES = ("CWorldFrameWar3", "CCustomUnitData", "CCustomAbilityData", "CUnitDatabase", "CAbilityDatabase",
+ROLES = ("CWorldFrameWar3", "CCustomUnitData", "CCustomAbilityData", "CCustomItemData",
+         "CUnitDatabase", "CAbilityDatabase",
          "CUnitCustomData", "CAbilityCustomData", "CWar3SlkDatabase", "CSLKDatabase",
          "CFileStreamNGDP", "SFileStream")
 
@@ -237,7 +238,8 @@ class Image:
         roles = {}
         for name in ROLES:
             rtti = self.rtti(name)
-            ext = {"CCustomUnitData":".w3u","CCustomAbilityData":".w3a"}.get(name)
+            ext = {"CCustomUnitData":".w3u","CCustomAbilityData":".w3a",
+                   "CCustomItemData":".w3t"}.get(name)
             getter = self.extension(ext) if ext else set()
             tables = rtti | getter
             if len(tables) != 1:
@@ -265,5 +267,5 @@ if __name__ == "__main__":
     if not args.all and result["registrations"]:
         bindings = result["registrations"]["bindings"]
         result["registrations"]["bindings"] = {k:bindings[k] for k in
-          ["GetUnitTypeId","GetFoodUsed","CreateUnit","BlzGetUnitBaseDamage"] if k in bindings}
+          ["GetUnitTypeId","GetFoodUsed","CreateUnit","SetUnitInvulnerable"] if k in bindings}
     print(json.dumps(result,indent=2))

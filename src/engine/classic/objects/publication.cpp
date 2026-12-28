@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "engine/classic/build.h"
 #include "engine/classic/objects/objects.h"
 #include "engine/classic/objects/publication_native.h"
 #include "objects/rawcode.h"
@@ -11,43 +12,40 @@ namespace classic {
     auto keys = changes.modified;
     keys.insert(changes.added.begin(), changes.added.end());
     keys.insert(changes.consumers.begin(), changes.consumers.end());
-    // The native rebuild order and table columns are independent of the
-    // editable file catalog. Never silently skip an unsupported consumer.
-    struct Pass { objects::Kind kind; int column; };
-    constexpr Pass passes[] = {{objects::Kind::Ability, 1}, {objects::Kind::Unit, 0}};
-    for (const auto& key : keys) {
-      bool supported = false;
-      for (auto pass : passes)
-        if (pass.kind == key.kind) supported = true;
-      if (!supported)
-        return Publication::Rejected;
-    }
+    constexpr std::array passes{Kind::Upgrade, Kind::Ability, Kind::Item, Kind::Unit};
+    static_assert(std::ranges::is_permutation(passes, objects::families, {}, {}, &objects::Family::kind));
     if (!install())
       return Publication::Rejected;
     std::vector<Record> batch;
     Units units;
-    std::set<std::pair<int, int>> profiles;
+    std::set<std::pair<Kind, int>> profiles;
     // Resolve existing nodes before switching sources. A typed reference can
     // point to a pseudo-unit (HERO) or a cold skill without a Definition.
-    for (auto [family, k] : passes)
+    for (auto k : passes)
       for (auto& key : keys)
-        if (key.kind == family) {
+        if (key.kind == k) {
           int id = objects::rawcode::toEngine(key.id);
+          // GetObjectName caches even a miss in the Unit Profile pool.
+          if ((k == Kind::Ability || k == Kind::Upgrade) && peekProfile(Kind::Unit, id))
+            profiles.emplace(Kind::Unit, id);
+          // The new Reader supplies future research. Do not create or
+          // migrate player upgrade records when publishing the template.
+          if (!hasGlobalDefinition(k)) continue;
           auto body = find(k, id);
           const bool added = changes.added.contains(key);
           // A prior name miss may have allocated a Profile, but a live
           // Definition under an unregistered key has unknown ownership.
           if (added && body)
             return Publication::Rejected;
-          if (!body && !k && changes.modified.contains(key)) {
+          if (!body && k == Kind::Unit && changes.modified.contains(key)) {
             // Profile-only rows such as HERO have no UnitData row, even
             // when their Profile is still cold after a save restore.
-            if (source.ids.at(family).contains(key.id) ||
+            if (source.ids.at(k).contains(key.id) ||
                 !source.profileValues.contains(key.id) ||
                 !source.effective(candidate.edits, key).base.empty())
               return Publication::Rejected;
           }
-          if ((added || body) && !k)
+          if ((added || body) && k == Kind::Unit)
             units.emplace(id, 0);
           auto ui = peekProfile(k, id);
           if (body && !ui) {
@@ -56,10 +54,7 @@ namespace classic {
               return Publication::Rejected;
           }
           if (ui || added)
-            profiles.emplace(k, id);
-          // GetObjectName can cache the name of a skill in a unit Profile.
-          if (k && peekProfile(0, id))
-            profiles.emplace(0, id);
+            profiles.emplace(profileKind(k), id);
           if (body || added)
             batch.push_back({k, id, body, ui});
         }

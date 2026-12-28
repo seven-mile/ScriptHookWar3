@@ -144,18 +144,28 @@ namespace objects {
       return it == row.end() ? Text{} : Text(it->second);
     }
   } // namespace
+  bool Source::applicable(Kind kind, const Row& row) {
+    if (kind == Kind::Item) return col(row, "useitem") == "1";
+    if (kind != Kind::Unit || col(row, "useitem") != "1") return true;
+    return col(row, "useunit") == "1" || col(row, "usehero") == "1" ||
+           col(row, "usebuilding") == "1";
+  }
+
   bool Source::load(const Read& read, const Backend* backend) {
     auto loadTable = [&](const std::string& path, Sheet& out, bool metadata) {
       return backend ? backend->sheet(path, out, metadata) : sheet(read(path + ".slk"), out, metadata);
     };
-    for (auto name : {"UnitMetaData", "AbilityMetaData", "UnitData", "UnitUI", "UnitBalance",
-                      "UnitWeapons", "UnitAbilities", "AbilityData"}) {
-      if (!loadTable(std::string("Units\\") + name, tables[name],
-                 std::string_view(name).ends_with("MetaData")))
-        return false;
-    }
+    std::set<std::string> loaded;
+    auto required = [&](const std::string& name, bool metadata) {
+      return !loaded.insert(name).second ||
+             loadTable("Units\\" + name, tables[name], metadata);
+    };
+    for (const auto& spec : families)
+      if (!required(spec.metadata, true) || !required(spec.data, false)) return false;
+    for (auto name : {"UnitUI", "UnitBalance", "UnitWeapons", "UnitAbilities"})
+      if (!required(name, false)) return false;
     // Additional catalogs are discoverable even without an editing adapter.
-    for (auto family : {"AbilityBuff", "Upgrade", "Destructable", "Doodad"}) {
+    for (auto family : {"AbilityBuff", "UpgradeEffect", "Destructable", "Doodad"}) {
       std::string name = std::string(family) + "MetaData";
       auto file = std::string(name == "DoodadMetaData" ? "Doodads\\" : "Units\\") + name;
       Sheet extra;
@@ -169,6 +179,11 @@ namespace objects {
         ids[kind].insert(id);
       if (backend) continue;
       auto& p = tables[spec.profile];
+      if (kind == Kind::Item) {
+        for (auto suffix : {"Func.txt", "Strings.txt"})
+          profile(read(std::string("Units\\Item") + suffix), p);
+        continue;
+      }
       for (auto prefix :
            {"Common", "Human", "Orc", "Undead", "NightElf", "Neutral", "Campaign", "Item"})
         for (auto suffix : {"Func.txt", "Strings.txt"})
@@ -176,6 +191,19 @@ namespace objects {
     }
     return true;
   }
+  std::string Source::baseId(const Database& edits, const Key& key) const {
+    auto base = key.id;
+    for (const auto* layer : {&edits, &map}) {
+      auto it = layer->find(key);
+      if (it != layer->end() && !it->second.base.empty()) {
+        base = it->second.base;
+        break;
+      }
+    }
+    auto known = ids.find(key.kind);
+    return known != ids.end() && known->second.contains(base) ? base : std::string{};
+  }
+
   Definition Source::effective(const Database& edits, const Key& key) const {
     Definition out;
     if (auto i = map.find(key); i != map.end())
@@ -194,6 +222,7 @@ namespace objects {
     if (meta == tables.end() || !meta->second.contains(f.id))
       return {};
     auto& m = meta->second.at(f.id);
+    if (!applicable(k.kind, m)) return {};
     std::string table(col(m, "slk"));
     bool prof = table == "Profile";
     if (prof)
@@ -226,13 +255,9 @@ namespace objects {
       }
       if (data > 0 && data <= 26)
         field += char('a' + data - 1);
-      if (repeat) {
-        if (prof)
-          index = f.level - 1;
-        else
-          field += std::to_string(f.level);
-      }
+      if (repeat && !prof) field += std::to_string(f.level);
     }
+    if (prof && repeat) index = f.level - 1;
     std::optional<std::string> value;
     if (prof && !profileValues.empty()) {
       auto section = profileValues.find(k.id);
@@ -290,6 +315,31 @@ namespace objects {
 
   std::set<Key> ReferenceIndex::targets(const Source& source, const Database& db, const Key& key) const {
     std::set<Key> result;
+    // Upgrade Code is a string on disk. The effect in the same slot decides
+    // whether it names an ability or a unit. A kind change can redirect an
+    // edge even when the raw Code itself is unchanged.
+    if (key.kind == Kind::Upgrade) {
+      auto types = source.tables.find("UpgradeEffectMetaData");
+      if (types != source.tables.end()) {
+        for (int slot = 1; slot <= 4; ++slot) {
+          auto value = [&](const char* prefix) -> std::string {
+            auto v = source.get(db, key, {prefix + std::to_string(slot)});
+            return v && v->type == Value::String ? std::get<std::string>(v->data) : std::string{};
+          };
+          auto code = value("gco");
+          if (code.size() != 4) continue;
+          auto effect = value("gef");
+          for (auto& [_, row] : types->second) {
+            if (col(row, "effectid") != effect || col(row, "datatype") != "Code") continue;
+            auto type = describe(col(row, "type"));
+            if (type.target)
+              for (const auto& spec : families)
+                if (Text(type.target) == spec.name) result.insert({spec.kind, code});
+            break;
+          }
+        }
+      }
+    }
     int levels = 0;
     for (const auto& column : columns[key.kind]) {
       if (column.repeated && !levels) {
@@ -318,6 +368,7 @@ namespace objects {
       auto meta = source.tables.find(spec.metadata);
       if (meta == source.tables.end()) continue;
       for (const auto& [id, row] : meta->second) {
+        if (!Source::applicable(spec.kind, row)) continue;
         auto type = describe(col(row, "type"));
         if (!type.target) continue;
         for (const auto& target : families) {

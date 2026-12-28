@@ -1,4 +1,5 @@
 #include "objects/schema.h"
+#include "objects/rawcode.h"
 #include "lua/object_data.h"
 #include "lua/package_api.h"
 #include <algorithm>
@@ -68,7 +69,8 @@ namespace objects {
       Database& db;
       const Source& source;
       bool session = false, writable = true;
-      unsigned cursor[3]{};
+      ByKind<unsigned> cursors;
+      unsigned heroCursor = 0;
       // One before-image per touched row. A missing value marks an insertion.
       std::map<Key, std::optional<Definition>> before;
 
@@ -88,16 +90,20 @@ namespace objects {
         }
       }
 
+      void requireWrite() const {
+        if (!writable) throw Error("read-only object view");
+      }
+
       std::string allocate(const Key& parent) {
         // War3 distinguishes heroes by an uppercase first letter. Separate
         // prefixes also avoid aliasing ability names in the unit Profile cache.
-        const int slot = parent.kind == Kind::Ability ? 2 :
-                         parent.id[0] >= 'A' && parent.id[0] <= 'Z' ? 1 : 0;
+        const bool hero = parent.kind == Kind::Unit && parent.id[0] >= 'A' && parent.id[0] <= 'Z';
+        auto& cursor = hero ? heroCursor : cursors[parent.kind];
         constexpr char digits[] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
         std::string id(4, '0');
-        id[0] = "zXQ"[slot];
-        while (cursor[slot] < 36 * 36 * 36) {
-          auto n = cursor[slot]++;
+        id[0] = hero ? 'X' : family(parent.kind).prefix;
+        while (cursor < 36 * 36 * 36) {
+          auto n = cursor++;
           for (int i = 3; i > 0; --i, n /= 36)
             id[i] = digits[n % 36];
           if (!source.occupied(db, id)) return id;
@@ -105,16 +111,18 @@ namespace objects {
         throw Error("dynamic rawcode space exhausted");
       }
     };
-    int apply(lua_State* L, Evaluation& eval) {
+    int apply(lua_State* L, Evaluation& eval, const Fields* overrides = nullptr) {
       auto& db = eval.db;
       auto op = text(L, 1);
+      if (op == "check") return 0; // command() already checked the transaction lifetime.
       if (op == "schema") {
-        auto family = text(L, 2);
-        auto t = eval.source.tables.find(family + "MetaData");
+        const Family* spec = lua_isinteger(L, 2) ? &family(objectKind(L, 2)) : nullptr;
+        auto t = eval.source.tables.find(spec ? spec->metadata : text(L, 2) + "MetaData");
         if (t == eval.source.tables.end())
           return 0;
         lua_createtable(L, 0, int(t->second.size()));
         for (auto& [id, row] : t->second) {
+          if (spec && !Source::applicable(spec->kind, row)) continue;
           lua_createtable(L, 0, int(row.size()));
           for (auto& [col, cell] : row) {
             lua_pushlstring(L, cell.data(), cell.size());
@@ -158,17 +166,8 @@ namespace objects {
       }
       auto k = key(L, 2);
       if (op == "identity") {
-        auto base = k.id;
-        for (auto layer : {static_cast<const Database*>(&db), &eval.source.map}) {
-          auto it = layer->find(k);
-          if (it != layer->end() && !it->second.base.empty()) {
-            base = it->second.base;
-            break;
-          }
-        }
-        auto known = eval.source.ids.find(k.kind);
-        if (known == eval.source.ids.end() || !known->second.contains(base))
-          return 0;
+        auto base = eval.source.baseId(db, k);
+        if (base.empty()) return 0;
         lua_pushstring(L, base.c_str());
         if (k.kind == Kind::Ability) {
           auto& row = eval.source.tables.at("AbilityData").at(base);
@@ -180,7 +179,7 @@ namespace objects {
         return 1;
       }
       if (op == "derive" || op == "clone") {
-        if (!eval.writable) throw Error("read-only object view");
+        eval.requireWrite();
         Key target{k.kind, eval.session && lua_isnoneornil(L, 4) ? eval.allocate(k) : code(L, 4)};
         if (eval.session && eval.source.occupied(db, target.id))
           throw Error("occupied rawcode " + target.id);
@@ -200,9 +199,10 @@ namespace objects {
       } else {
         Field f{code(L, 4), indexOf(L, 5), indexOf(L, 6)};
         if (family(k.kind).encoding == FieldEncoding::Plain && (f.level || f.column))
-          throw Error("unit fields are not indexed");
+          throw Error("this family has no indexed fields");
         if (op == "get") {
           auto found = eval.source.get(db, k, f);
+          if (overrides && overrides->contains(f)) found = overrides->at(f);
           if (!found)
             return 0;
           const auto& v = *found;
@@ -216,7 +216,7 @@ namespace objects {
         }
         if (op != "set")
           throw Error("unknown data command");
-        if (!eval.writable) throw Error("read-only object view");
+        eval.requireWrite();
         auto v = value(L);
         auto& fields = eval.edit(k).fields;
         if (fields.contains(f) && fields.at(f).type != v.type)
@@ -258,12 +258,19 @@ namespace objects {
     }
     constexpr char api[] = R"LUA(
 local call = ...
-local catalog = {}
+local catalog, instance = {}, nil
+)LUA"
+#include "lua/object_model.inc"
+R"LUA(
 local methods = {}
 local function ref(kind,id) return setmetatable({kind=kind,id=id},{__index=methods}) end
 objects = {unit=function(id) return ref(0,id) end, ability=function(id) return ref(1,id) end}
 objects.unit_ids=function() return call("ids",0) end
 objects.ability_ids=function() return call("ids",1) end
+objects.item=function(id) return ref(2,id) end
+objects.item_ids=function() return call("ids",2) end
+objects.upgrade=function(id) return ref(3,id) end
+objects.upgrade_ids=function() return call("ids",3) end
 function methods:derive(id)
   call("derive",self.kind,self.id,id)
   return ref(self.kind,id)
@@ -272,12 +279,10 @@ function methods:get(field,level,column)
   return call("get",self.kind,self.id,field,level or 0,column or 0)
 end
 function methods:set(field,v,kind,level,column)
-  call("set",self.kind,self.id,field,level or 0,column or 0,kind or (type(v)=="string" and "string" or "int"),v)
+  set(self.kind,self.id,field,level or 0,column or 0,kind or (type(v)=="string" and "string" or "int"),v)
   return self
 end
-)LUA"
-#include "lua/object_model.inc"
-        ;
+)LUA";
     void execute(const packages::Plan& plan, const packages::Package& package, size_t pass,
                  Evaluation& db) {
       auto& src = package.scripts[pass];
@@ -287,26 +292,7 @@ end
       auto L = vm.get();
       if (!L)
         throw Error("cannot allocate data VM");
-      luaL_requiref(L, "_G", luaopen_base, 1);
-      lua_pop(L, 1);
-      for (auto name :
-           {"dofile", "loadfile", "load", "pcall", "xpcall", "print", "collectgarbage"}) {
-        lua_pushnil(L);
-        lua_setglobal(L, name);
-      }
-      luaL_requiref(L, "table", luaopen_table, 1);
-      lua_pop(L, 1);
-      luaL_requiref(L, "string", luaopen_string, 1);
-      lua_pop(L, 1);
-      luaL_requiref(L, "math", luaopen_math, 1);
-      for (auto name : {"random", "randomseed"}) {
-        lua_pushnil(L);
-        lua_setfield(L, -2, name);
-      }
-      lua_pop(L, 1);
-      lua_sethook(
-          L, [](lua_State* vm, lua_Debug*) { luaL_error(vm, "data instruction limit"); },
-          LUA_MASKCOUNT, 4000000);
+      packages::openStage(L);
       packages::install(L, plan, package, file);
       if (luaL_loadbufferx(L, api, sizeof(api) - 1, "@objects", "t"))
         throw Error("data API load failed");
@@ -320,13 +306,13 @@ end
       }
     }
   } // namespace
-  bool access(lua_State* L, const Source& source, Database& draft, bool writable) {
+  static bool modelFactory(lua_State* L) {
     // The model stays local to this call. In particular we never expose
     // setmetatable, the legacy raw setter, or a global data table to Session.
     static constexpr char model[] =
-        "local catalog={}\nreturn function(call,setmetatable,fn) local data\n"
+        "local catalog={}\nreturn function(call,setmetatable,fn,instance) local data\n"
 #include "lua/object_model.inc"
-        "return fn(data) end";
+        "if instance then return object(refs.abilities,instance) end return fn(data) end";
     // One immutable Source per Session VM. Only the private schema catalog
     // survives a call. Proxies and the expiring command slot remain local.
     if (lua_rawgetp(L, LUA_REGISTRYINDEX, model) == LUA_TNIL) {
@@ -336,17 +322,24 @@ end
       lua_pushvalue(L, -1);
       lua_rawsetp(L, LUA_REGISTRYINDEX, model);
     }
+    return true;
+  }
+
+  static int metatable(lua_State* L) {
+    lua_settop(L, 2);
+    lua_setmetatable(L, 1);
+    return 1;
+  }
+
+  bool access(lua_State* L, const Source& source, Database& draft, bool writable) {
+    if (!modelFactory(L)) return false;
     Evaluation eval{draft, source, true, writable};
     auto slot = static_cast<Evaluation**>(lua_newuserdatauv(L, sizeof(Evaluation*), 0));
     *slot = &eval;
     lua_insert(L, -2); // keep the slot rooted even if the closure is collected
     lua_pushvalue(L, -2);
     lua_pushcclosure(L, command, 1);
-    lua_pushcfunction(L, [](lua_State* l) {
-      lua_settop(l, 2);
-      lua_setmetatable(l, 1);
-      return 1;
-    });
+    lua_pushcfunction(L, metatable);
     lua_pushvalue(L, 1);
     const int status = lua_pcall(L, 3, 1, 0);
     *slot = nullptr;
@@ -366,6 +359,28 @@ end
       }
     }
     return true;
+  }
+
+  int readProperty(lua_State* L, const Source& source, Database& db, const Fields& fields) {
+    Evaluation eval{db, source, true, false};
+    return apply(L, eval, &fields);
+  }
+
+  void editProperty(lua_State* L, Fields& fields, bool unset) {
+    Field f{code(L, 4), indexOf(L, 5), indexOf(L, 6)};
+    if (unset) fields.erase(f);
+    else fields[f] = value(L);
+  }
+
+  // Consume a private command closure and push one instance-scoped view.
+  int definitionView(lua_State* L, uint32_t id) {
+    if (!modelFactory(L)) return lua_error(L);
+    lua_insert(L, -2);
+    lua_pushcfunction(L, metatable);
+    lua_pushnil(L);
+    lua_pushlstring(L, rawcode::fromEngine(id).data(), rawcode::width);
+    lua_call(L, 4, 1);
+    return 1;
   }
 
   bool hasSources(const fs::path& root) { return packages::present(root); }

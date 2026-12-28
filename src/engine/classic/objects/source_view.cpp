@@ -3,9 +3,11 @@
 #include "engine/classic/memory.h"
 #include "engine/classic/objects/objects.h"
 #include "objects/map_wire.h"
+#include "engine/classic/objects/variant_native.h"
 #include <array>
 #include <memory>
 #include <utility>
+#include <vector>
 
 namespace classic {
   namespace {
@@ -47,7 +49,7 @@ namespace classic {
           auto kind = spec.kind;
           slot.owner[kind] = reinterpret_cast<size_t*>(table + layout.owner[kind]);
           slot.reader[kind] = native<size_t*>(layout.readers[kind]);
-          slot.metadata[kind] = native<size_t*>(layout.metadata[kind]);
+          slot.metadata[kind] = native<size_t*>(layout.metadata[metadataKind(kind)]);
         }
         return true;
       }
@@ -91,18 +93,19 @@ namespace classic {
           memcpy(files[kind].bytes, &vtable, sizeof vtable);
           if (!buildFile(source, edits, kind, map[kind], bytes[kind], files[kind].bytes))
             return false;
-          meta[kind].init(layout.metadataCtor[kind]);
+          auto m = metadataKind(kind);
+          if (!MemRead(meta[m].address())) meta[m].init(layout.metadataCtor[m]);
           readers[kind].init(layout.readerCtor[kind]);
           if (MemRead(readers[kind].address()) != MemRead(live.reader[kind]) ||
-              MemRead(meta[kind].address()) != MemRead(live.metadata[kind]))
+              MemRead(meta[m].address()) != MemRead(live.metadata[kind]))
             return false;
           native<void(__thiscall*)(size_t, int, size_t)>(layout.bind)(readers[kind].address(), 0,
                                                                       files[kind].address());
           owners[kind].file = files[kind].address();
-          owners[kind].metadata = meta[kind].address();
+          owners[kind].metadata = meta[m].address();
           roots.owner[kind] = reinterpret_cast<size_t>(&owners[kind]);
           roots.reader[kind] = readers[kind].address();
-          roots.metadata[kind] = meta[kind].address();
+          roots.metadata[kind] = meta[m].address();
         }
         return true;
       }
@@ -116,6 +119,32 @@ namespace classic {
       View* current = nullptr;
     };
     Binding binding;
+
+    // Each active factory borrows a distinct Reader. Keep its last File alive until rebind.
+    struct Input {
+      std::string bytes;
+      Local file;
+    };
+    struct Scratch {
+      std::unique_ptr<Input> input;
+      Local metadata, reader;
+    };
+    std::vector<Scratch*> scratchPool;
+    size_t depth{};
+    struct RouteScope {
+      const Routes& routes;
+      Roots saved;
+      RouteScope(const Routes& r, const Roots& next) : routes(r), saved(r.read()) { routes.set(next); }
+      ~RouteScope() { routes.set(saved); }
+    };
+    const RouteScope* outer{};
+    struct Lease {
+      explicit Lease(const RouteScope& scope) {
+        if (depth == 0) outer = &scope;
+        ++depth;
+      }
+      ~Lease() { if (!--depth) outer = nullptr; }
+    };
   } // namespace
 
   bool activateSource(const objects::Source& source, const objects::Database& edits,
@@ -142,7 +171,67 @@ namespace classic {
     return true;
   }
 
+  bool prepareVariant(const objects::Source& source,
+                    const objects::Database& edits, const std::string& map) {
+    constexpr auto k = objects::Kind::Ability;
+    const auto& layout = *g_build->view;
+    Routes routes;
+    if (!routes.locate(layout)) return false;
+    const auto live = routes.read();
+    if (!live.owner[k] || !live.reader[k] || !live.metadata[k]) return false;
+    auto owner = *reinterpret_cast<const SourceViewLayout::Owner*>(live.owner[k]);
+    auto vtable = g_engineBase + g_build->objects.files[k];
+    if (!owner.file || MemRead(owner.file) != vtable || owner.metadata != live.metadata[k])
+      return false;
+
+    auto input = std::make_unique<Input>();
+    input->file.init(layout.fileCtor);
+    memcpy(input->file.bytes, &vtable, sizeof vtable);
+    if (!buildFile(source, edits, k, map, input->bytes, input->file.bytes)) return false;
+    if (depth == scratchPool.size()) {
+      auto scratch = new Scratch{};
+      scratchPool.push_back(scratch);
+      scratch->metadata.init(layout.metadataCtor[metadataKind(k)]);
+      scratch->reader.init(layout.readerCtor[k]);
+    }
+    auto scratch = scratchPool[depth];
+    auto reader = scratch->reader.address();
+    auto metadata = scratch->metadata.address();
+    if (MemRead(reader) != MemRead(live.reader[k]) || MemRead(metadata) != MemRead(live.metadata[k]))
+      return false;
+    owner.file = input->file.address();
+    owner.metadata = metadata;
+    native<void(__thiscall*)(size_t, int, size_t)>(layout.bind)(reader, 0, owner.file);
+    scratch->input = std::move(input);
+    return true;
+  }
+
+  size_t withPublicSource(const std::function<size_t()>& run) {
+    if (!outer) return run();
+    RouteScope scope(outer->routes, outer->saved);
+    return run();
+  }
+
+  size_t withVariantSource(const std::function<size_t()>& run) {
+    constexpr auto k = objects::Kind::Ability;
+    Routes routes;
+    if (!routes.locate(*g_build->view)) return 0;
+    auto roots = routes.read();
+    if (!roots.owner[k] || depth >= scratchPool.size()) return 0;
+    auto owner = *reinterpret_cast<const SourceViewLayout::Owner*>(roots.owner[k]);
+    auto scratch = scratchPool[depth];
+    roots.reader[k] = scratch->reader.address();
+    roots.metadata[k] = owner.metadata = scratch->metadata.address();
+    owner.file = scratch->input->file.address();
+    roots.owner[k] = reinterpret_cast<size_t>(&owner);
+    RouteScope scope(routes, roots);
+    Lease lease(scope);
+    return run();
+  }
+
   void restoreSource() {
+    for (auto scratch : scratchPool) delete scratch;
+    scratchPool.clear();
     if (!binding.current) return;
     binding.routes.set(binding.baseline);
     while (auto view = binding.current) {

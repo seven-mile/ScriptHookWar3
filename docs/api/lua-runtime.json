@@ -1,5 +1,5 @@
 {
-  "intro": "本文件由 tools/gen-api-reference.py 从 src/lua/lua_mods.cpp 中 `Vm::Load` 的注册语句机械提取生成，人工只维护下面每条的签名与说明文字（见 docs/api/lua-runtime.json），不要直接改 lua-runtime.md。范围只覆盖固定命名的 session/runtime 全局（game、jass、selection、war3、玩家对象、工厂阶段的 ctx 参数）；data.* 与 objects.* 是按物编 schema 反射出的动态字段，不是一组固定函数名，继续以叙述方式写在 docs/modding/objects.md。调用前的阶段、玩家、单位有效性等约束见 Mod 作者指南，这里只记录名称、签名与一句话说明。",
+  "intro": "本页由 `tools/gen-api-reference.py` 生成。运行时全局和 ctx 用于 Session。[物编 API](#物编-api) 标明载图与对局的可用范围。",
   "tables": {
     "game": {
       "title": "game — 日志与游戏计时",
@@ -24,8 +24,8 @@
       }
     },
     "jass": {
-      "title": "jass — 原始 JASS native 调用",
-      "summary": "按签名动态转发任意 JASS native，可用 native 取决于客户端版本。详见[JASS 与实例 API](../modding/native.md)。",
+      "title": "jass — native 调用与地图脚本",
+      "summary": "按签名动态转发任意 JASS native，可用 native 取决于客户端版本。只读 `h.kind` 提供类型标签，widget 可识别具体类型。同一 Agent 可跨接口用作表键。详见[JASS 与实例 API](../modding/native.md)。",
       "entries": {
         "call": {
           "signature": "jass.call(name: string, ...) -> any",
@@ -35,9 +35,39 @@
           "signature": "jass.signature(name: string) -> string?",
           "summary": "查询某个 native 在当前客户端的签名字符串，不存在时返回 nil。"
         },
+        "vm": {
+          "signature": "jass.vm -> ScriptVM",
+          "summary": "当前 Session 的只读 JASS 目录。globals 与 functions 支持名称和 pairs 查询。全局变量 value 读取当前值，函数提供粗类型签名。详见[地图脚本](../modding/native.md#只读地图脚本)。"
+        },
         "code": {
           "signature": "jass.code(action: string|function) -> code",
           "summary": "把具名 action 或匿名函数包装成可传给 native 的 code 句柄；匿名版本只在当前 Session 有效。"
+        }
+      }
+    },
+    "ui": {
+      "title": "ui — 本地即时界面",
+      "summary": "只在 Session 的 on_ui 回调中使用。窗口、控件作用域与单机输入示例见[即时界面](../modding/ui.md)。",
+      "entries": {
+        "window": {
+          "signature": "ui.window(title: string, draw: fun(), initial?: WindowRect)",
+          "summary": "显示当前包的窗口。展开时立即执行 draw，不可嵌套窗口。"
+        },
+        "id": {
+          "signature": "ui.id(key: string|integer, draw: fun())",
+          "summary": "在窗口内为同名控件划分 ID 作用域，立即执行 draw。整数 ID 按十进制字符串处理。"
+        },
+        "text": {
+          "signature": "ui.text(text: string)",
+          "summary": "在窗口中显示纯文本，不解释格式码。"
+        },
+        "button": {
+          "signature": "ui.button(label: string) -> boolean",
+          "summary": "按钮在本次界面更新中被点击时返回 true。"
+        },
+        "checkbox": {
+          "signature": "ui.checkbox(label: string, value: boolean) -> boolean, boolean",
+          "summary": "依次返回值是否改变、操作后的布尔值。调用者保存新值。"
         }
       }
     },
@@ -45,53 +75,427 @@
       "title": "selection — 本地玩家选择",
       "summary": "只读查询本地 UI 的选集与 Tab 高亮子组，不创建 JASS group，也不能预测命令接收者。详见[本地选择与 Tab 焦点](../modding/selection.md)。",
       "entries": {
-        "primary": {
-          "signature": "selection.primary() -> unit?",
-          "summary": "当前高亮子组的代表单位；空选或焦点不在当前选集内时为 nil。"
+        "focus": {
+          "signature": "selection.focus() -> unit | item | nil",
+          "summary": "当前高亮子组的代表单位或选中的地面物品。没有有效焦点时返回 nil。"
         },
         "subgroup": {
           "signature": "selection.subgroup() -> unit[]",
           "summary": "当前高亮子组的成员数组，没有高亮子组时为空表。"
         },
-        "subgroups": {
-          "signature": "selection.subgroups() -> unit[][], integer?",
-          "summary": "按原生顺序排列的全部子组，以及当前子组的一基下标；没有当前组时下标为 nil。"
+        "snapshot": {
+          "signature": "selection.snapshot() -> SelectionSnapshot",
+          "summary": "一次取得 focus、units、subgroups 及 active（当前子组的一基下标，无高亮组时为 nil）。"
         },
         "units": {
           "signature": "selection.units() -> unit[]",
           "summary": "此刻全部选中单位的数组，空选返回空表；元素顺序不能用来判断焦点。"
-        },
-        "count": {
-          "signature": "selection.count() -> integer",
-          "summary": "选中的单位数，包含其他子组。"
-        },
-        "contains": {
-          "signature": "selection.contains(unit: unit) -> boolean",
-          "summary": "查询传入的 JASS unit 句柄是否在当前选集中。"
         }
       }
     },
-    "war3": {
-      "title": "war3 — 主武器实例读写",
-      "summary": "读取或写入单位主武器的实例数值，只影响这一个实例。详见[JASS 与实例 API](../modding/native.md)。",
+    "handle": {
+      "title": "handle — 类型",
+      "summary": "所有句柄都能查询类型，包括非 Agent 枚举值。",
       "entries": {
-        "weapon1": {
-          "signature": "war3.weapon1(unit: unit) -> {base_damage, dice, sides, cooldown, bonus_damage?, attack_speed_multiplier?}?",
-          "summary": "读取主武器快照；bonus_damage 和 attack_speed_multiplier 仅前三个已测客户端提供，使用前检查是否为 nil。"
+        "kind": {
+          "signature": "h.kind -> string",
+          "summary": "只读类型名。widget 返回值会尽可能细化为具体类型。"
         },
-        "set_weapon1_base_damage": {
-          "signature": "war3.set_weapon1_base_damage(unit: unit, value: integer)",
-          "summary": "写入主武器基础伤害，接受 0 到 1000000 的整数。"
+        "is_a": {
+          "signature": "h:is_a(type: string) -> boolean",
+          "summary": "按 JASS 参数的赋值规则检查自身类型和祖先。失效后仍可查询。"
+        }
+      }
+    },
+    "agent": {
+      "title": "agent — 原生身份",
+      "summary": "同一 Mod 的一次 Session 内共享身份。详见[实例与句柄](../modding/native.md)。",
+      "entries": {
+        "is_valid": {
+          "signature": "agent:is_valid() -> boolean",
+          "summary": "当前句柄仍指向原对象时为真。单位死亡不等于移除。on_end 中返回假。"
+        }
+      }
+    },
+    "widget": {
+      "title": "widget — 世界对象",
+      "summary": "unit、item 和 destructable 继承此只读属性。请在 Session 处理函数中读取。",
+      "entries": {
+        "current_life": {
+          "signature": "widget.current_life -> number",
+          "summary": "GetWidgetLife 当前读数。"
+        }
+      }
+    },
+    "item": {
+      "title": "item — 物品",
+      "summary": "物品实例继承 widget。物编类型可通过 data.items[item] 查询。",
+      "entries": {
+        "appearance": {
+          "signature": "item.appearance -> appearance | nil",
+          "summary": "当前实例的表现视图。没有 Sprite 时返回 nil。"
         },
-        "set_weapon1_cooldown": {
-          "signature": "war3.set_weapon1_cooldown(unit: unit, seconds: number)",
-          "summary": "写入主武器冷却，接受 0.1 到 3600 秒。"
+        "type_id": {
+          "signature": "item.type_id -> string",
+          "summary": "当前四字节物品类型 ID，只读。与 data.items 的键相同。"
+        },
+        "carrier": {
+          "signature": "item.carrier -> unit | nil",
+          "summary": "携带者，地面物品为 nil。"
+        },
+        "slot": {
+          "signature": "item.slot -> integer | nil",
+          "summary": "在携带者背包中的一基槽号。"
+        },
+        "charges": {
+          "signature": "item.charges -> integer",
+          "summary": "原生剩余使用次数。"
+        },
+        "add_grant": {
+          "signature": "item:add_grant(type_id: string, initialize?: InitializeGrant) -> grant | nil",
+          "summary": "追加已发布的物品技能，可先用 initialize(definition) 设置本项词缀。容量或提交失败返回 nil。穿戴中按背包 can_use 尝试授予，实际结果看 grant.ability。"
+        },
+        "grants": {
+          "signature": "item.grants -> grant[]",
+          "summary": "按授予顺序返回数组快照。各项为实时视图。"
+        }
+      }
+    },
+    "unit": {
+      "title": "unit — 单位",
+      "summary": "从 Selection 或 JASS 取得的同一单位共享视图。",
+      "entries": {
+        "appearance": {
+          "signature": "unit.appearance -> appearance | nil",
+          "summary": "当前实例的表现视图。没有 Sprite 时返回 nil。"
+        },
+        "type_id": {
+          "signature": "unit.type_id -> string",
+          "summary": "当前四字节单位类型 ID，只读。与 data.units 的键相同。"
+        },
+        "change_type": {
+          "signature": "unit:change_type(id: string, options?: ChangeOptions) -> boolean, string?",
+          "summary": "同步转换存活单位，保持实例身份。目标须已发布。同类型直接成功。life、mana 各选 ratio（默认，保留比例）、absolute（保留当前值）、deficit（保留缺口）或 keep（跳过该资源的上限更新）。abilities 选 update（默认，更新普通技能列表）或 keep（跳过列表更新）。无效选项报错。失败原因有 invalid_unit、unknown_type、unsupported（跨英雄类别）、not_applied（调用后未确认原实例变为目标类型）。"
+        },
+        "dead": {
+          "signature": "unit.dead -> boolean",
+          "summary": "原生死亡标志。死亡期间限时恢复仍可使生命值大于零。"
+        },
+        "hero": {
+          "signature": "unit.hero -> hero | nil",
+          "summary": "当前英雄组件。没有 AHer 时返回 nil。"
+        },
+        "life": {
+          "signature": "unit.life -> vital",
+          "summary": "当前单位的生命视图。通用 widget 数值读取见 current_life。"
+        },
+        "mana": {
+          "signature": "unit.mana -> vital",
+          "summary": "当前单位的魔法视图，即使上限为零也存在。"
+        },
+        "movement": {
+          "signature": "unit.movement -> movement | nil",
+          "summary": "当前移动组件的视图。无可用组件时为 nil。"
+        },
+        "attack": {
+          "signature": "unit.attack -> attack | nil",
+          "summary": "攻击视图。没有可用攻击组件时返回 nil。"
+        },
+        "defense": {
+          "signature": "unit.defense -> defense",
+          "summary": "单位的防御视图。"
+        },
+        "add_ability": {
+          "signature": "unit:add_ability(id: string) -> ability | nil",
+          "summary": "立即挂载已发布的技能，返回新实例。重复 ID、槽位冲突、类型不支持、单位失效或未确认挂载时返回 nil。见[挂载条件](../modding/native.md#挂载条件)。"
+        },
+        "ability": {
+          "signature": "unit:ability(id: string) -> ability | nil",
+          "summary": "按四字节物编 ID 精确匹配，返回当前能力链上的第一个实例。"
+        },
+        "abilities": {
+          "signature": "unit:abilities(id?: string) -> ability[]",
+          "summary": "当前能力实例的数组快照，可按四字节 ID 过滤。允许重复 ID，顺序不保证稳定。"
+        },
+        "abilities_of_class": {
+          "signature": "unit:abilities_of_class(class: string) -> ability[]",
+          "summary": "按四字节原生类 ID 精确匹配全部实例。"
+        },
+        "inventory": {
+          "signature": "unit.inventory -> inventory | nil",
+          "summary": "当前背包组件。存在时仍可能受科技限制。"
+        }
+      }
+    },
+    "appearance": {
+      "title": "appearance — 实例表现",
+      "summary": "视图跟随所属 Agent，每次访问重新取得 Sprite。详见[实例表现](../modding/appearance.md)。",
+      "entries": {
+        "owner": {
+          "signature": "appearance.owner -> unit | item",
+          "summary": "只读，所属实例。"
+        },
+        "model": {
+          "signature": "appearance.model -> string | nil",
+          "summary": "当前模型请求路径，尚未绑定时为 nil。写入非空模型路径（小于 260 字节），不验证资源能否加载。"
+        },
+        "scale": {
+          "signature": "appearance.scale -> number",
+          "summary": "当前 Sprite 的绝对缩放。可写范围 0.001 到 100。"
+        },
+        "color": {
+          "signature": "appearance.color -> Color",
+          "summary": "基础染色，整表读写 {r=…, g=…, b=…}，各为 0 到 255 的整数。返回值是副本。"
+        },
+        "alpha": {
+          "signature": "appearance.alpha -> integer",
+          "summary": "基础不透明度，0 为全透明，255 为不透明。独立于 RGB。"
+        },
+        "effective_color": {
+          "signature": "appearance.effective_color -> Color",
+          "summary": "只读，当前 Sprite 的 RGB 副本。受本地可见性和游戏状态影响。"
+        },
+        "effective_alpha": {
+          "signature": "appearance.effective_alpha -> integer",
+          "summary": "只读，当前 Sprite 的不透明度。游戏效果可能暂时覆盖基础值。"
+        },
+        "position": {
+          "signature": "appearance.position -> Position",
+          "summary": "视觉坐标 {x, y, z} 的副本。整体写入世界坐标，各轴范围 ±65536。移动单位会停止位置跟随，使用 follow 恢复。"
+        },
+        "rotation": {
+          "signature": "appearance.rotation -> Rotation",
+          "summary": "姿态 {yaw, pitch, roll} 的副本，角度制。整体写入会固定移动单位的朝向。"
+        },
+        "follow": {
+          "signature": "appearance:follow() -> boolean",
+          "summary": "为有移动组件的单位重新绑定位置和旋转，下一次原生更新生效。物品、静态单位或不支持的控制器返回 false。"
+        },
+        "has_attachment": {
+          "signature": "appearance:has_attachment(point: string) -> boolean",
+          "summary": "当前对象能否解析指定的模型挂点，例如 overhead 或 hand,right。"
+        },
+        "attach": {
+          "signature": "appearance:attach(point: string, model: string) -> effect | nil",
+          "summary": "创建并绑定原生特效。挂点缺失或无法确认绑定时返回 nil。"
+        },
+        "animation": {
+          "signature": "appearance.animation -> animation",
+          "summary": "当前实例的动画视图，换模型后仍跟随同一实例。"
+        }
+      }
+    },
+    "effect": {
+      "title": "effect — 原生特效",
+      "summary": "与 JASS 共用同一个特效句柄。用 DestroyEffect 请求销毁。详见[挂点与特效](../modding/appearance.md#挂点与特效)。",
+      "entries": {
+        "target": {
+          "signature": "effect.target -> unit | item | effect | nil",
+          "summary": "原始挂载目标。无目标、目标已失效或类型不支持时为 nil。不能用来判断是否仍在跟随。"
+        },
+        "reattach": {
+          "signature": "effect:reattach() -> boolean",
+          "summary": "按保存的标签重新绑定到原目标的当前模型。目标或挂点不可用时返回 false。"
+        },
+        "has_attachment": {
+          "signature": "effect:has_attachment(point: string) -> boolean",
+          "summary": "查询特效自身的挂点。支持地面特效和挂载特效。"
+        },
+        "attach": {
+          "signature": "effect:attach(point: string, model: string) -> effect | nil",
+          "summary": "在该特效上挂载子特效。行为同 appearance:attach。"
+        }
+      }
+    },
+    "animation": {
+      "title": "animation — 动画序列",
+      "summary": "按当前模型解析，游戏可以打断或改写播放队列。详见[实例表现](../modding/appearance.md)。",
+      "entries": {
+        "owner": {
+          "signature": "animation.owner -> unit | item",
+          "summary": "所属 Agent，只读。"
+        },
+        "rate": {
+          "signature": "animation.rate -> number",
+          "summary": "单位基础动画倍率或物品当前倍率，范围 0 到 100。"
+        },
+        "effective_rate": {
+          "signature": "animation.effective_rate -> number",
+          "summary": "当前 Sprite 播放倍率，只读。"
+        },
+        "sequences": {
+          "signature": "animation:sequences() -> Sequence[]",
+          "summary": "当前模型的序列列表，每项包含零基 index、name 和原速秒数 duration。"
+        },
+        "play": {
+          "signature": "animation:play(sequence: integer|string) -> boolean",
+          "summary": "按零基索引或名称请求播放。找不到序列返回 false，保留原队列。"
+        },
+        "queue": {
+          "signature": "animation:queue(sequence: integer|string) -> boolean",
+          "summary": "按相同规则请求追加。返回 true 只表示找到序列并提交指令。"
+        }
+      }
+    },
+    "hero": {
+      "title": "hero — 英雄",
+      "summary": "实时组件。等级和经验更新遵循地图规则，详见[英雄培养](../modding/heroes.md)。",
+      "entries": {
+        "unit": {
+          "signature": "hero.unit -> unit",
+          "summary": "所属单位。"
+        },
+        "ability": {
+          "signature": "hero.ability -> ability",
+          "summary": "当前挂载的 AHer 实例。"
+        },
+        "strength": {
+          "signature": "hero.strength -> attribute",
+          "summary": "力量。"
+        },
+        "agility": {
+          "signature": "hero.agility -> attribute",
+          "summary": "敏捷。"
+        },
+        "intelligence": {
+          "signature": "hero.intelligence -> attribute",
+          "summary": "智力。"
+        },
+        "level": {
+          "signature": "hero.level -> integer",
+          "summary": "读写等级。写入正整数，默认不播放特效。地图决定最高等级。"
+        },
+        "experience": {
+          "signature": "hero.experience -> integer",
+          "summary": "读写累计经验，目标不能低于当前经验。降低等级请写 level。"
+        },
+        "skill_points": {
+          "signature": "hero.skill_points -> integer",
+          "summary": "可用技能点，只读。"
+        },
+        "set_level": {
+          "signature": "hero:set_level(level: integer, show_effects?: boolean)",
+          "summary": "升级时可选播放特效，降级由游戏回退经验和技能。"
+        },
+        "set_experience": {
+          "signature": "hero:set_experience(xp: integer, show_effects?: boolean)",
+          "summary": "设定不低于当前值的整数经验，特效默认关闭。"
+        },
+        "add_experience": {
+          "signature": "hero:add_experience(amount: integer, show_effects?: boolean)",
+          "summary": "增加非负整数经验，特效默认关闭。"
+        },
+        "add_skill_points": {
+          "signature": "hero:add_skill_points(delta: integer) -> boolean",
+          "summary": "按整数增减技能点，结果不可为负，返回游戏报告的成功标志。"
+        }
+      }
+    },
+    "attribute": {
+      "title": "attribute — 英雄三围",
+      "summary": "力量、敏捷、智力共用此视图。游戏负责派生更新，敏捷没有对应的生命或魔法策略。",
+      "entries": {
+        "unit": {
+          "signature": "attribute.unit -> unit",
+          "summary": "所属单位。"
+        },
+        "base": {
+          "signature": "attribute.base -> integer",
+          "summary": "当前等级下不含额外加成的属性。写入非负整数，默认 delta。"
+        },
+        "total": {
+          "signature": "attribute.total -> integer",
+          "summary": "包含能力贡献的合计值，只读。"
+        },
+        "bonus": {
+          "signature": "attribute.bonus -> integer",
+          "summary": "total 减 base，包含装备等额外贡献，只读。"
+        },
+        "growth": {
+          "signature": "attribute.growth -> number",
+          "summary": "英雄实例当前的每级成长系数，只读。"
+        },
+        "set_base": {
+          "signature": "attribute:set_base(value: integer, policy?: AttributePolicy)",
+          "summary": "设基础值。delta 让当前生命或魔法跟随上限差额，ratio 保持比例。"
+        },
+        "add_base": {
+          "signature": "attribute:add_base(delta: integer, policy?: AttributePolicy)",
+          "summary": "增减基础值，策略同 set_base。结果必须是非负整数。"
+        }
+      }
+    },
+    "vital": {
+      "title": "vital — 生命与魔法",
+      "summary": "所有单位共享相同的接口。死亡期间只读。数字上限为 2^24 点，详见[生命与魔法](../modding/vitals.md)。",
+      "entries": {
+        "unit": {
+          "signature": "vital.unit -> unit",
+          "summary": "视图所属的单位。"
+        },
+        "current": {
+          "signature": "vital.current -> number",
+          "summary": "读写原生当前值，写入非负数，超出上限时限幅。将生命写为 0 可杀死无敌单位。"
+        },
+        "max": {
+          "signature": "vital.max -> number",
+          "summary": "上限。写整数等价于 set_max(value, \"current\")。生命至少 1，魔法至少 0。"
+        },
+        "regeneration": {
+          "signature": "vital.regeneration -> number",
+          "summary": "只读瞬时速率，单位为点/游戏秒。新旧贡献在同一更新内可能暂时重叠。"
+        },
+        "set_max": {
+          "signature": "vital:set_max(value: integer, policy?: VitalPolicy)",
+          "summary": "设定上限。current 保留当前值（默认），ratio 保留比例，delta 将差额应用到当前值。"
+        },
+        "add_max": {
+          "signature": "vital:add_max(delta: integer, policy?: VitalPolicy)",
+          "summary": "按 set_max 的策略增减上限。取整和限幅可能使反向操作无法还原当前值。"
+        },
+        "add_regeneration": {
+          "signature": "vital:add_regeneration(rate: number, duration: number)",
+          "summary": "每游戏秒增加正数点恢复，持续时间为正数且不超过 86400 游戏秒。可叠加，原生计时，死亡不取消。无返回值。"
+        }
+      }
+    },
+    "movement": {
+      "title": "movement — 移动视图",
+      "summary": "每次读取都重新校验所属单位和当前组件。仅在 Session 处理函数内访问，单位失效或组件消失时报错。",
+      "entries": {
+        "unit": {
+          "signature": "movement.unit -> unit",
+          "summary": "所属单位，与获取视图的单位共用 Lua 表键。"
+        },
+        "base_speed": {
+          "signature": "movement.base_speed -> number",
+          "summary": "可读写。通过 SetUnitMoveSpeed 设置实例基础值，接受 0 到 100000，实际结果以游戏回读为准。"
+        },
+        "bonus_speed": {
+          "signature": "movement.bonus_speed -> number",
+          "summary": "只读。原生能力查询选出的固定移速加成，单位与基础移速相同。"
+        },
+        "speed_multiplier": {
+          "signature": "movement.speed_multiplier -> number",
+          "summary": "只读。含光环、减速等效果的当前合计倍率，1 表示原速。"
+        },
+        "add_speed": {
+          "signature": "movement:add_speed(delta: number)",
+          "summary": "向当前倍率加上 [-100, 100] 内的有限数值。0.125 表示增加 12.5 个百分点。"
+        },
+        "speed": {
+          "signature": "movement.speed -> number",
+          "summary": "GetUnitMoveSpeed 的当前有效读数，不表示实际位移。"
+        },
+        "ability": {
+          "signature": "movement.ability -> ability",
+          "summary": "此刻提供该组件的具体能力实例。"
         }
       }
     },
     "player": {
       "title": "player — 玩家引用方法",
-      "summary": "由 `ctx.game.player(id)` 返回的玩家句柄上可调用的方法。",
+      "summary": "由 `ctx.game.player(id)` 或 JASS 返回的 player 共享这些方法。",
       "entries": {
         "id": {
           "signature": "player:id() -> integer",
@@ -116,11 +520,11 @@
           "summary": "取得 0 到 15 号玩家的引用；World 结束后调用会报错。"
         },
         "objects.read": {
-          "signature": "ctx.objects.read(fn) -> value",
+          "signature": "ctx.objects.read(fn: ObjectCallback) -> any",
           "summary": "同步读取包含待发布编辑的物编视图，返回 fn(data) 的第一个结果。"
         },
         "objects.edit": {
-          "signature": "ctx.objects.edit(fn[, done]) -> value",
+          "signature": "ctx.objects.edit(fn: ObjectCallback, done?: PublicationCallback) -> any",
           "summary": "在活动处理函数中同步编辑物编并返回首个结果，发布后调用 done(status, value)。"
         },
         "session.every": {
@@ -132,6 +536,603 @@
           "summary": "返回当前 Session 的模拟时间（秒）；在时间可用之前调用会报错。"
         }
       }
+    },
+    "attack": {
+      "title": "attack — 攻击",
+      "summary": "三种整数增量作用于两槽，包括未启用的槽。伤害单次 ±1000000，骰数单次 ±1000。仅当前实例，重复调用累加。",
+      "entries": {
+        "unit": {
+          "signature": "attack.unit -> unit",
+          "summary": "所属单位。"
+        },
+        "weapons": {
+          "signature": "attack.weapons -> weapon[]",
+          "summary": "只读列表，固定两槽，支持 # 和 ipairs。"
+        },
+        "speed_multiplier": {
+          "signature": "attack.speed_multiplier -> number",
+          "summary": "敏捷、装备和技能等合成的当前倍率，未套用单武器限制。"
+        },
+        "add_speed": {
+          "signature": "attack:add_speed(delta: number)",
+          "summary": "增减攻速倍率，0.25 表示增加 25 个百分点，单次 ±100。"
+        },
+        "add_base_damage": {
+          "signature": "attack:add_base_damage(delta: integer)",
+          "summary": "增减基础通道，含英雄主属性贡献。"
+        },
+        "add_bonus_damage": {
+          "signature": "attack:add_bonus_damage(delta: integer)",
+          "summary": "增减额外通道，与装备和技能相加。"
+        },
+        "add_dice": {
+          "signature": "attack:add_dice(delta: integer)",
+          "summary": "增减骰数，结果不能为负。"
+        },
+        "ability": {
+          "signature": "attack.ability -> ability",
+          "summary": "此刻提供该组件的具体能力实例。"
+        }
+      }
+    },
+    "weapon": {
+      "title": "weapon — 武器槽",
+      "summary": "通过 attack.weapons[1] 和 [2] 取得。增量仅作用于此槽，范围同 attack。只有 cooldown 和 range 可赋值。",
+      "entries": {
+        "unit": {
+          "signature": "weapon.unit -> unit",
+          "summary": "所属单位。"
+        },
+        "enabled": {
+          "signature": "weapon.enabled -> boolean",
+          "summary": "武器启用标志，不保证能攻击特定目标。"
+        },
+        "base_damage": {
+          "signature": "weapon.base_damage -> integer",
+          "summary": "当前基础伤害合计。"
+        },
+        "bonus_damage": {
+          "signature": "weapon.bonus_damage -> integer",
+          "summary": "当前额外伤害合计。"
+        },
+        "dice": {
+          "signature": "weapon.dice -> integer",
+          "summary": "骰子数量。"
+        },
+        "sides": {
+          "signature": "weapon.sides -> integer",
+          "summary": "每个骰子的面数。"
+        },
+        "base_min": {
+          "signature": "weapon.base_min -> integer",
+          "summary": "基础伤害加骰数。"
+        },
+        "base_max": {
+          "signature": "weapon.base_max -> integer",
+          "summary": "基础伤害加骰数乘以面数。"
+        },
+        "min_damage": {
+          "signature": "weapon.min_damage -> integer",
+          "summary": "base_min 加额外伤害。"
+        },
+        "max_damage": {
+          "signature": "weapon.max_damage -> integer",
+          "summary": "base_max 加额外伤害。"
+        },
+        "cooldown": {
+          "signature": "weapon.cooldown -> number",
+          "summary": "基础攻击间隔，写入范围 0.1 到 3600 秒。"
+        },
+        "range": {
+          "signature": "weapon.range -> number",
+          "summary": "武器射程，写入范围 0 到 100000，不修改索敌半径。"
+        },
+        "interval": {
+          "signature": "weapon.interval -> number",
+          "summary": "基础间隔除以游戏对此槽计算的倍率，单位秒。"
+        },
+        "add_base_damage": {
+          "signature": "weapon:add_base_damage(delta: integer)",
+          "summary": "增减基础通道，含英雄主属性贡献。"
+        },
+        "add_bonus_damage": {
+          "signature": "weapon:add_bonus_damage(delta: integer)",
+          "summary": "增减额外通道，与装备和技能相加。"
+        },
+        "add_dice": {
+          "signature": "weapon:add_dice(delta: integer)",
+          "summary": "增减骰数，结果不能为负。"
+        }
+      }
+    },
+    "defense": {
+      "title": "defense — 防御",
+      "summary": "护甲与无敌状态均为当前实例的读数。",
+      "entries": {
+        "unit": {
+          "signature": "defense.unit -> unit",
+          "summary": "所属单位。"
+        },
+        "armor": {
+          "signature": "defense.armor -> number",
+          "summary": "包含敏捷、装备等贡献的护甲。"
+        },
+        "armor_type": {
+          "signature": "defense.armor_type -> string | nil",
+          "summary": "物编防御类型名，未识别时为 nil。"
+        },
+        "invulnerable": {
+          "signature": "defense.invulnerable -> boolean",
+          "summary": "当前无敌标志。"
+        },
+        "add_armor": {
+          "signature": "defense:add_armor(delta: number)",
+          "summary": "增减护甲，单次 ±1000000。"
+        }
+      }
+    },
+    "ability": {
+      "title": "ability — 能力实例",
+      "summary": "仅在 Session 的游戏处理函数中使用。组件视图跟随单位的当前槽位，能力句柄绑定具体 Agent 代次。",
+      "entries": {
+        "type_id": {
+          "signature": "ability.type_id -> string",
+          "summary": "四字节技能类型 ID，只读。派生技能使用自己的 ID，原生实现类见 ability.class。"
+        },
+        "class": {
+          "signature": "ability.class -> string",
+          "summary": "四字节原生类 ID，例如背包 AInv。"
+        },
+        "unit": {
+          "signature": "ability.unit -> unit | nil",
+          "summary": "当前挂载单位。已解除挂载时返回 nil，失效句柄报错。"
+        },
+        "is_attached": {
+          "signature": "ability:is_attached() -> boolean",
+          "summary": "检查当前 Agent 身份及在所属单位能力链中的成员关系。失效后返回 false。"
+        },
+        "remove": {
+          "signature": "ability:remove() -> boolean",
+          "summary": "请求游戏移除当前实例。要求仍挂载且能按物编 ID 唯一定位。永久性不阻止显式移除。失败返回 false。"
+        },
+        "level": {
+          "signature": "ability.level -> integer",
+          "summary": "当前实例等级，从 1 开始。"
+        },
+        "set_level": {
+          "signature": "ability:set_level(level: integer) -> integer | nil",
+          "summary": "按原生升级或降级流程设置正整数等级，返回实际达到的等级。要求仍挂载且能按物编 ID 唯一定位。失败返回 nil。"
+        },
+        "definition": {
+          "signature": "ability.definition -> definition | nil",
+          "summary": "已挂载技能的实例定义视图。通过 levels[n] 读写有数值编码的 AbilityData 等级字段，赋 nil 恢复继承。修改配置不会重放等级变化。类型不支持、定义无法解析或已有原生私有副本时返回 nil。"
+        },
+        "mana_cost": {
+          "signature": "ability.mana_cost -> integer | nil",
+          "summary": "当前等级的原生耗魔读数。以下法术字段仅对已挂载且可识别的 CAbilitySpell 实例返回值。"
+        },
+        "cooldown": {
+          "signature": "ability.cooldown -> number | nil",
+          "summary": "当前等级配置的冷却秒数。"
+        },
+        "cooldown_remaining": {
+          "signature": "ability.cooldown_remaining -> number | nil",
+          "summary": "当前法术的剩余冷却秒数，未冷却时为 0。"
+        },
+        "start_cooldown": {
+          "signature": "ability:start_cooldown(seconds: number) -> boolean",
+          "summary": "启动或替换当前倒计时。接受 0 到 86400 秒，0 等同于结束。仅限可修改的普通法术。"
+        },
+        "end_cooldown": {
+          "signature": "ability:end_cooldown() -> boolean",
+          "summary": "结束当前法术的倒计时。成功表示已调用原生操作。"
+        },
+        "permanence_count": {
+          "signature": "ability.permanence_count -> integer",
+          "summary": "原生永久计数。正值可使普通技能跨越单位类型转换，计数由游戏与所有 Mod 共享。"
+        },
+        "add_permanence": {
+          "signature": "ability:add_permanence() -> boolean",
+          "summary": "给当前普通技能实例增加一层永久性。失效、已卸载、不支持或计数越界时返回 false。"
+        },
+        "remove_permanence": {
+          "signature": "ability:remove_permanence() -> boolean",
+          "summary": "撤销一层永久性。计数为零时返回 false。降到零不会立刻卸载技能。"
+        },
+        "disabled": {
+          "signature": "ability.disabled -> boolean",
+          "summary": "禁用计数大于零。不能由此推断技能一定可用。"
+        },
+        "hidden": {
+          "signature": "ability.hidden -> boolean",
+          "summary": "隐藏计数大于零。隐藏也可能阻止命令。"
+        },
+        "disable_count": {
+          "signature": "ability.disable_count -> integer",
+          "summary": "游戏和 Mod 共用的禁用计数。"
+        },
+        "hide_count": {
+          "signature": "ability.hide_count -> integer",
+          "summary": "游戏和 Mod 共用的隐藏计数。"
+        },
+        "disable": {
+          "signature": "ability:disable(with_hide?: boolean) -> boolean",
+          "summary": "增加一次禁用计数。传 true 时也增加一次隐藏计数。仅在原生计数按预期改变时返回 true。"
+        },
+        "enable": {
+          "signature": "ability:enable(with_hide?: boolean) -> boolean",
+          "summary": "用相同参数撤销一层。失效、已卸载或待减计数不足时返回 false。调用者负责配对。"
+        },
+        "hide": {
+          "signature": "ability:hide() -> boolean",
+          "summary": "只增加一层隐藏计数。隐藏可能阻止命令。失效、已卸载或计数越界时返回 false。"
+        },
+        "show": {
+          "signature": "ability:show() -> boolean",
+          "summary": "只减少一层隐藏计数。失效、已卸载或无隐藏层时返回 false。成功不保证按钮可见。"
+        },
+        "item": {
+          "signature": "ability.item -> item | nil",
+          "summary": "授予此能力的物品。"
+        },
+        "grant": {
+          "signature": "ability.grant -> grant | nil",
+          "summary": "通过实际能力链接定位来源，无法核对时为 nil。"
+        }
+      }
+    },
+    "inventory": {
+      "title": "inventory — 物品栏",
+      "summary": "只读组件。用 inv[1] 到 inv[inv.capacity] 访问真实槽位，空位返回 nil。详见[装备检查](../modding/inventory.md)。",
+      "entries": {
+        "unit": {
+          "signature": "inventory.unit -> unit",
+          "summary": "背包所属单位。"
+        },
+        "ability": {
+          "signature": "inventory.ability -> ability",
+          "summary": "原生背包能力。通过它升降级或卸载，见[背包指南](../modding/inventory.md)。"
+        },
+        "capacity": {
+          "signature": "inventory.capacity -> integer",
+          "summary": "游戏报告的物品栏容量。"
+        },
+        "count": {
+          "signature": "inventory.count -> integer",
+          "summary": "当前容量内的非空格数。"
+        },
+        "items": {
+          "signature": "inventory:items() -> InventoryIterator, inventory, integer",
+          "summary": "按槽号升序遍历非空槽，返回槽号和物品。"
+        }
+      }
+    },
+    "grant": {
+      "title": "grant — 物品授予项",
+      "summary": "物品实例上的独立声明。跨穿脱、公开列表修改和原生末项搬移保留身份，可作 Lua 表键。删除后重新添加同类型会得到新声明。",
+      "entries": {
+        "remove": {
+          "signature": "grant:remove() -> boolean",
+          "summary": "卸下本项技能并删除声明。成功时末项补位，其他声明保持身份。"
+        },
+        "regrant": {
+          "signature": "grant:regrant() -> boolean",
+          "summary": "按当前定义直接授予携带者，不检查或修改背包 can_use。地面返回 false。旧技能先卸下，失败不回滚，不迁移冷却。"
+        },
+        "is_valid": {
+          "signature": "grant:is_valid() -> boolean",
+          "summary": "物品和对应声明是否仍可访问。"
+        },
+        "item": {
+          "signature": "grant.item -> item",
+          "summary": "声明所属物品。"
+        },
+        "index": {
+          "signature": "grant.index -> integer",
+          "summary": "从 1 开始的当前授予序号。删除其它声明时可能变化，与背包槽号无关。"
+        },
+        "type_id": {
+          "signature": "grant.type_id -> string",
+          "summary": "声明的技能类型 ID。"
+        },
+        "ability": {
+          "signature": "grant.ability -> ability | nil",
+          "summary": "当前挂载的能力。地面物品、空洞或不匹配时为 nil。"
+        },
+        "definition": {
+          "signature": "grant.definition -> definition | nil",
+          "summary": "此物品该授予项的私有技能定义，地面上也可编辑。写入同步保存，下次授予时复制覆盖到新技能。不会修改已挂载实例或结算已有加成。定义不可用时返回 nil。"
+        }
+      }
+    }
+  },
+  "objects": {
+    "summary": "[物编指南](../modding/objects.md) · [装备示例](../../examples/equipment/data.lua)\n\nData Stage 直接使用 `data`。Session 在 `ctx.objects.read` 或 `ctx.objects.edit` 的闭包内使用参数 `data`，后者只允许写入运行期支持的家族。集合用四字符 ID 查询。Session 的单位、技能和物品集合也接受同家族实例，按当前 type_id 查询公开定义。找不到返回 nil，`pairs` 按 ID 遍历。对象以 `.id` 取 ID。下表的 schema 指 `data.schema.<目录>`，list 指引用列表。低层 `objects` 和其返回的 ref 仅在 Data Stage 可用。",
+    "entries": {
+      "data.units": {
+        "signature": "data.units[id | unit] -> UnitDefinition?",
+        "summary": "单位定义。支持载图和对局编辑，sells 是物品列表。"
+      },
+      "data.abilities": {
+        "signature": "data.abilities[id | ability] -> AbilityDefinition?",
+        "summary": "技能定义。支持载图和对局编辑。levels 从 1 开始。"
+      },
+      "data.upgrades": {
+        "signature": "data.upgrades[id] -> UpgradeDefinition?",
+        "summary": "科技定义。等级从 1 开始，effects 为四个固定槽，修改定义不回算研究历史。"
+      },
+      "data.items": {
+        "signature": "data.items[id | item] -> ItemDefinition?",
+        "summary": "物品定义。支持载图和对局编辑。abilities 是技能列表。"
+      },
+      "schema:field": {
+        "signature": "schema:field(id: string) -> descriptor?",
+        "summary": "按字段 ID 查询描述副本。"
+      },
+      "schema:fields": {
+        "signature": "schema:fields() -> descriptor[]",
+        "summary": "枚举该目录的字段描述副本。"
+      },
+      "definition:edit": {
+        "signature": "definition:edit(fn: EditDefinition)",
+        "summary": "同步编辑同一实例定义，回调中用 d 读取暂存值。正常返回后构造一次，回调失败丢弃这批修改。"
+      },
+      "definition:reset": {
+        "signature": "definition:reset()",
+        "summary": "清除此技能实例的所有覆盖，重新绑定最新公开定义。不会重新施加已生效的效果。"
+      },
+      "object:derive": {
+        "signature": "object:derive(id?: string) -> self",
+        "summary": "从游戏基础原型派生。载图时必须提供 ID。"
+      },
+      "object:clone": {
+        "signature": "object:clone(id?: string) -> self",
+        "summary": "复制当前有效覆盖。载图时必须提供 ID。"
+      },
+      "list:append": {
+        "signature": "list:append(object: object)",
+        "summary": "追加同目标家族的引用，可重复。"
+      },
+      "list:remove": {
+        "signature": "list:remove(object: object)",
+        "summary": "移除全部匹配引用。"
+      },
+      "objects.unit": {
+        "signature": "objects.unit(id: string) -> ref",
+        "summary": "构造单位的低层引用，不检查是否存在。"
+      },
+      "objects.unit_ids": {
+        "signature": "objects.unit_ids() -> string[]",
+        "summary": "列出当前单位 ID。"
+      },
+      "objects.ability": {
+        "signature": "objects.ability(id: string) -> ref",
+        "summary": "构造技能的低层引用，不检查是否存在。"
+      },
+      "objects.ability_ids": {
+        "signature": "objects.ability_ids() -> string[]",
+        "summary": "列出当前技能 ID。"
+      },
+      "objects.item": {
+        "signature": "objects.item(id: string) -> ref",
+        "summary": "构造物品的低层引用，不检查是否存在。"
+      },
+      "objects.item_ids": {
+        "signature": "objects.item_ids() -> string[]",
+        "summary": "列出当前物品 ID。"
+      },
+      "objects.upgrade": {
+        "signature": "objects.upgrade(id: string) -> ref",
+        "summary": "构造科技的低层引用，不检查是否存在。"
+      },
+      "objects.upgrade_ids": {
+        "signature": "objects.upgrade_ids() -> string[]",
+        "summary": "列出当前科技 ID。"
+      },
+      "ref:derive": {
+        "signature": "ref:derive(id: string) -> ref",
+        "summary": "派生同家族类型并返回低层引用。"
+      },
+      "ref:get": {
+        "signature": "ref:get(field: string, level?: integer, column?: integer) -> any",
+        "summary": "按字段 ID 读取原始值，等级和列默认 0。"
+      },
+      "ref:set": {
+        "signature": "ref:set(field: string, value: string|number, kind?: Wire, level?: integer, column?: integer) -> ref",
+        "summary": "写入原始值。kind 取 int、real、unreal 或 string。"
+      }
+    },
+    "aliases": "下列映射取自内嵌 Lua。unitAliases、spellAliases、itemAliases、upgradeAliases 分别用于单位、技能、物品和科技。右侧是字段 ID。等级字段通过 `ability.levels[n]` 或 `upgrade.levels[n]` 读写。实际可用字段以当前客户端的 schema 为准。"
+  },
+  "types": {
+    "bases": {
+      "agent": "handle",
+      "widget": "agent",
+      "item": "widget",
+      "unit": "widget",
+      "ability": "agent",
+      "effect": "agent",
+      "player": "agent",
+      "UnitDefinition": "object",
+      "AbilityDefinition": "object",
+      "UpgradeDefinition": "object",
+      "ItemDefinition": "object"
+    },
+    "aliases": {
+      "ScriptType": "'integer'|'real'|'string'|'boolean'|'handle'|'code'|'unknown'",
+      "ScriptReturn": "'nothing'|ScriptType",
+      "ScriptScalar": "integer|number|boolean|string",
+      "VitalPolicy": "'current'|'ratio'|'delta'",
+      "AttributePolicy": "'ratio'|'delta'",
+      "ResourcePolicy": "'ratio'|'absolute'|'deficit'|'keep'",
+      "ObjectCallback": "fun(data: data): any",
+      "PublicationCallback": "fun(status: 'applied'|'rejected'|'fault', value: any)",
+      "InitializeGrant": "fun(def: definition)",
+      "EditDefinition": "fun(def: definition)",
+      "InventoryIterator": "fun(inv: inventory, index: integer): integer?, item?",
+      "Wire": "'int'|'real'|'unreal'|'string'"
+    },
+    "fields": {
+      "ScriptVM": {
+        "globals": "table<string, ScriptGlobal>",
+        "functions": "table<string, ScriptFunction>"
+      },
+      "ScriptFunction": {
+        "name": "string",
+        "returns": "ScriptReturn?",
+        "parameters": "ScriptType[]?"
+      },
+      "ScriptGlobal": {
+        "name": "string",
+        "type": "ScriptType",
+        "is_array": "boolean",
+        "value": "ScriptScalar|ScriptArray|nil"
+      },
+      "ScriptArray": {
+        "[integer]": "ScriptScalar?"
+      },
+      "SelectionSnapshot": {
+        "focus": "unit|item|nil",
+        "units": "unit[]",
+        "subgroups": "unit[][]",
+        "active": "integer?"
+      },
+      "WindowRect": {
+        "x": "number",
+        "y": "number",
+        "width": "number",
+        "height": "number"
+      },
+      "ChangeOptions": {
+        "abilities?": "'update'|'keep'",
+        "life?": "ResourcePolicy",
+        "mana?": "ResourcePolicy"
+      },
+      "Color": {
+        "r": "integer",
+        "g": "integer",
+        "b": "integer"
+      },
+      "Position": {
+        "x": "number",
+        "y": "number",
+        "z": "number"
+      },
+      "Rotation": {
+        "yaw": "number",
+        "pitch": "number",
+        "roll": "number"
+      },
+      "Sequence": {
+        "index": "integer",
+        "name": "string",
+        "duration": "number"
+      },
+      "inventory": {
+        "[integer]": "item?"
+      },
+      "object": {
+        "id": "string",
+        "[string]": "any"
+      },
+      "ref": {
+        "id": "string",
+        "kind": "integer"
+      },
+      "definition": {
+        "id": "string",
+        "levels": "AbilityLevel[]",
+        "[string]": "any"
+      },
+      "list": {
+        "[integer]": "object"
+      },
+      "UnitDefinition": {
+        "life": "LifeFields",
+        "strength": "AttributeFields",
+        "agility": "AttributeFields",
+        "intelligence": "AttributeFields",
+        "attacks": "AttackFields[]",
+        "model": "string?",
+        "abilities": "list",
+        "hero_abilities": "list",
+        "upgrades": "list",
+        "researches": "list",
+        "sells": "list"
+      },
+      "LifeFields": {
+        "max": "integer?"
+      },
+      "AttributeFields": {
+        "base": "integer?",
+        "growth": "number?"
+      },
+      "AttackFields": {
+        "base_damage": "integer?",
+        "dice": "integer?",
+        "sides": "integer?",
+        "cooldown": "number?"
+      },
+      "ItemDefinition": {
+        "model": "string?",
+        "abilities": "list",
+        "gold_cost": "integer?",
+        "lumber_cost": "integer?",
+        "stock": "StockFields"
+      },
+      "StockFields": {
+        "max": "integer?",
+        "start": "integer?",
+        "regen": "integer?"
+      },
+      "UpgradeDefinition": {
+        "levels": "UpgradeLevel[]",
+        "effects": "UpgradeEffect[]",
+        "level_count": "integer?",
+        "gold_cost": "integer?",
+        "lumber_cost": "integer?",
+        "time": "integer?"
+      },
+      "UpgradeLevel": {
+        "name": "string?",
+        "tip": "string?",
+        "ubertip": "string?",
+        "art": "string?"
+      },
+      "UpgradeEffect": {
+        "kind": "string?",
+        "base": "number?",
+        "increment": "number?",
+        "code": "AbilityDefinition|UnitDefinition|nil"
+      },
+      "AbilityDefinition": {
+        "levels": "AbilityLevel[]",
+        "level_count": "integer?"
+      },
+      "AbilityLevel": {
+        "cast_range": "number?",
+        "cooldown": "number?",
+        "mana_cost": "integer?",
+        "capacity": "integer?",
+        "can_use": "boolean?",
+        "can_pick_up": "boolean?",
+        "can_drop": "boolean?",
+        "drop_on_death": "boolean?",
+        "[string]": "any"
+      },
+      "descriptor": {
+        "id": "string",
+        "field": "string?",
+        "type": "string?",
+        "levelled": "boolean",
+        "column": "integer",
+        "wire": "Wire?",
+        "slk": "string?",
+        "target": "string?",
+        "references": "boolean?",
+        "[string]": "any"
+      },
+      "code": {}
     }
   }
 }

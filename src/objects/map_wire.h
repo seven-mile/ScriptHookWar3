@@ -136,6 +136,13 @@ inline Records encode(const objects::Source& source, const objects::Database& da
         (edits.base.empty() && edits.fields.empty()))
       continue;
     auto row = source.effective(data, key);
+    // An empty custom W3A record can fail to materialize in the native
+    // Reader. Emit one inherited value without changing the logical edit.
+    // Snapshot encoding has no stock tables and keeps the sparse row.
+    if (objectKind == Kind::Ability && !row.base.empty() && row.fields.empty()) {
+      if (auto levels = source.stock({objectKind, row.base}, {"alev"}))
+        row.fields.emplace(Field{"alev"}, *levels);
+    }
     auto id = rawcode::toWire(key.id);
     Record r{id, row.base.empty()};
     Word(r.bytes, r.patch ? id : rawcode::toWire(row.base));

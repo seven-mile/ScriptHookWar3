@@ -8,20 +8,25 @@
 #include <variant>
 
 namespace objects {
-  enum class Kind { Unit, Ability, Count };
+  enum class Kind { Unit, Ability, Item, Upgrade, Count };
   enum class FieldEncoding { Plain, LevelColumn };
-  // Editable families only. A discoverable metadata sheet alone does not
-  // provide a file codec, a stock source or an engine reader.
+  // Membership requires a stock Source and a Data Stage file codec.
+  // Catalog-only sheets need neither.
   struct Family {
     Kind kind;
     const char *name, *extension, *data, *metadata, *profile, *txtPrefix;
     FieldEncoding encoding;
+    char prefix;
   };
   inline constexpr std::array families{
       Family{Kind::Unit, "units", ".w3u", "UnitData", "UnitMetaData", "UnitProfile", "Unit",
-             FieldEncoding::Plain},
+             FieldEncoding::Plain, 'z'},
       Family{Kind::Ability, "abilities", ".w3a", "AbilityData", "AbilityMetaData", "AbilityProfile",
-             "Ability", FieldEncoding::LevelColumn},
+             "Ability", FieldEncoding::LevelColumn, 'Q'},
+      Family{Kind::Item, "items", ".w3t", "ItemData", "UnitMetaData", "ItemProfile", "Item",
+             FieldEncoding::Plain, 'I'},
+      Family{Kind::Upgrade, "upgrades", ".w3q", "UpgradeData", "UpgradeMetaData", "UpgradeProfile",
+             "Upgrade", FieldEncoding::LevelColumn, 'R'},
   };
   static_assert([] {
     if (families.size() != static_cast<size_t>(Kind::Count)) return false;
@@ -50,7 +55,7 @@ namespace objects {
   struct Value {
     enum Type { Integer, Real, Unreal, String } type;
     std::variant<int32_t, float, std::string> data;
-    bool operator==(const Value&) const = default;
+    auto operator<=>(const Value&) const = default;
   };
   struct Definition {
     std::string base; // Empty for edits to a stock record.

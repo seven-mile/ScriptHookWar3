@@ -7,7 +7,7 @@ return function(ctx)
     local function read(id)
         local unit = assert(J("CreateUnit", J("Player", 0), string.unpack(">I4", id), 0, 0, 0))
         local hp = J("GetUnitState", unit, J("ConvertUnitState", 1))
-        local base = war3.weapon1(unit).base_damage
+        local base = unit.attack.weapons[1].base_damage
         J("RemoveUnit", unit)
         return hp, base
     end

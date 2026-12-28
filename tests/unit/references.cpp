@@ -4,6 +4,31 @@
 using namespace objects;
 
 int main() {
+  {
+    Source source;
+    Database live;
+    Key t{Kind::Upgrade, "R000"}, spell{Kind::Ability, "same"}, unit{Kind::Unit, "same"};
+    source.tables["UpgradeEffectMetaData"]["levc"] =
+        {{"effectid","rlev"},{"datatype","Code"},{"type","abilCode"}};
+    source.tables["UpgradeEffectMetaData"]["ttma"] =
+        {{"effectid","rtma"},{"datatype","Code"},{"type","unitCode"}};
+    source.tables["UnitMetaData"]["ures"] = {{"type", "upgradeList"}};
+    live[t].fields[{"gef2"}] = {Value::String, "rlev"};
+    live[t].fields[{"gco2"}] = {Value::String, "same"};
+    live[unit].fields[{"ures"}] = {Value::String, t.id};
+    ReferenceIndex index;
+    auto depends = [&](Key key) {
+      Database next = live;
+      next[key].fields[{"name"}] = {Value::String, "changed"};
+      return index.prepare(source, live, next).changes.consumers;
+    };
+    assert(depends(t) == std::set<Key>{unit});
+    assert(depends(spell) == std::set<Key>{t} && depends(unit).empty());
+    auto next = live;
+    next[t].fields[{"gef2"}] = {Value::String, "rtma"};
+    index.accept(live, index.prepare(source, live, next));
+    assert(depends(unit) == std::set<Key>{t} && depends(spell).empty());
+  }
   Source s;
   const Key foot{Kind::Unit, "hfoo"}, child{Kind::Unit, "z000"}, hall{Kind::Unit, "hall"};
   const Key a{Kind::Ability, "A000"}, b{Kind::Ability, "A001"};

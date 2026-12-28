@@ -22,16 +22,19 @@ return function(ctx)
             J("SelectUnit", a, true)
             J("SelectUnit", b, true)
         elseif step == 2 then
-            assert(selection.count() == 2)
+            assert(#selection.units() == 2)
             local t = J("CreateTrigger")
             assert(J("TriggerAddAction", t, jass.code("fuse")))
             J("TriggerExecute", t)
             J("DestroyTrigger", t)
-            assert(selection.count() == 2)
+            assert(#selection.units() == 2)
             rawcode = ctx.objects.read(function(data)
                 local list = data.units.hbar.trains
                 return list[#list].id
             end)
+            local ok, why = b:change_type(rawcode)
+            assert(not ok and why == "unknown_type" and b.type_id == "hrif")
+            local hosts = {[b] = true}
             assert(ctx.objects.edit(function(data)
                 local u = data.units[rawcode]
                 assert(u.name == "Iron Ranger")
@@ -41,8 +44,10 @@ return function(ctx)
                 assert(u.life.max == before * 2 + 1)
                 return u.life.max
             end, function(status, hp)
-                assert(status == "applied" and selection.count() == 1)
-                local unit = assert(selection.primary())
+                assert(status == "applied" and #selection.units() == 1)
+                local unit = assert(selection.focus())
+                assert(hosts[unit] and unit.type_id == rawcode)
+                assert(unit:change_type(rawcode))
                 assert(J("GetUnitTypeId", unit) == id(rawcode))
                 assert(J("GetUnitName", unit) == "Iron Ranger")
                 assert(math.floor(J("GetWidgetLife", unit) + 0.5) == hp)
@@ -69,7 +74,7 @@ return function(ctx)
             game.log("fusion queued")
         elseif step == 3 then
             assert(done)
-            J("RemoveUnit", selection.primary())
+            J("RemoveUnit", selection.focus())
             assert(J("IssueImmediateOrderById", barracks, id(rawcode)))
         elseif step > 3 and not trained then
             local g = J("CreateGroup")
@@ -86,7 +91,7 @@ return function(ctx)
             local damage = ctx.objects.read(function(data)
                 return data.units.hrif.attacks[1].base_damage + data.units.hfoo.attacks[1].base_damage
             end)
-            assert(war3.weapon1(u).base_damage == damage)
+            assert(u.attack.weapons[1].base_damage == damage)
             assert(J("GetUnitName", u) == "Iron Ranger")
             game.log("fusion trained " .. damage)
             trained = true

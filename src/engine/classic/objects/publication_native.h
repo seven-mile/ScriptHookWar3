@@ -1,17 +1,22 @@
 #pragma once
+#include "objects/database.h"
 #include <cstddef>
 #include <map>
 #include <vector>
 
 namespace classic::publication {
   using Ptr = size_t;
+  using objects::Kind;
+  // Item names and tooltips live in the same keyed cache as units.
+  constexpr Kind profileKind(Kind kind) { return kind == Kind::Item ? Kind::Unit : kind; }
   bool install();
-  Ptr find(int kind, int id);
-  Ptr peekProfile(int kind, int id);
-  Ptr loadProfile(int kind, int id);
+  Ptr find(Kind kind, int id);
+  Ptr peekProfile(Kind kind, int id);
+  Ptr loadProfile(Kind kind, int id);
 
   struct Record {
-    int kind, id;
+    Kind kind;
+    int id;
     Ptr body = 0, ui = 0;
   };
 

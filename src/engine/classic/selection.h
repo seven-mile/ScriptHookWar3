@@ -3,13 +3,18 @@
 #include <array>
 
 namespace classic {
-  enum class SelectionQuery { Count, Primary, Units, Subgroups };
+  enum class SelectionQuery { Focus, Units, Snapshot };
   struct Selection {
+    // Classic local UI selection capacity, shared by all supported builds.
+    static constexpr unsigned capacity = 12;
+    using Units = std::array<HUnit, capacity>;
     HUnit primary{};
-    std::array<HUnit, 12> units{};
+    HItem item{};
+    Units units{};
     unsigned count{};
-    // Subgroups partition units in native order. Each end is exclusive.
-    std::array<unsigned, 12> ends{};
+    // Subgroups partition the flat list in Tab order. Each end is exclusive.
+    Units grouped{};
+    std::array<unsigned, capacity> ends{};
     unsigned groups{};
     unsigned active{}; // one-based, zero for no active group
   };

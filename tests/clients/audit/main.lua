@@ -6,22 +6,23 @@ return function(ctx)
     local selected
     local function measure(id, hp)
         local unit = assert(J("CreateUnit", J("Player", 0), id, 0, 0, 0))
-        local weapon = assert(war3.weapon1(unit))
+        local weapon = assert(unit.attack.weapons[1])
         local life = math.floor(J("GetWidgetLife", unit) + 0.5)
         game.log(string.format("sample %08x %d %d", id, life, weapon.base_damage))
         assert(life == hp and weapon.base_damage == 25)
-        war3.set_weapon1_base_damage(unit, 37)
-        war3.set_weapon1_cooldown(unit, 1.75)
-        local after = assert(war3.weapon1(unit))
+        weapon:add_base_damage(37 - weapon.base_damage)
+        weapon.cooldown = 1.75
+        local after = assert(unit.attack.weapons[1])
         assert(after.base_damage == 37 and math.abs(after.cooldown - 1.75) < 0.001)
         J("RemoveUnit", unit)
     end
     ctx.session.every(2, function()
         if checked then return end
         checked = true
-        assert(selection.primary() == selected and selection.count() == 1)
-        assert(selection.contains(selected) and selection.units()[1] == selected)
-        local groups, active = selection.subgroups()
+        assert(selection.focus() == selected and #selection.units() == 1)
+        assert(selection.units()[1] == selected)
+        local s = selection.snapshot()
+        local groups, active = s.subgroups, s.active
         assert(#groups == 1 and active == 1 and #groups[1] == 1)
         assert(groups[1][1] == selected and selection.subgroup()[1] == selected)
         J("ClearSelection")

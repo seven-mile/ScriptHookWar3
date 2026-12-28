@@ -7,6 +7,7 @@
 #include "engine/classic/state_store.h"
 #include "lua/lua_mods.h"
 #include <charconv>
+#include <algorithm>
 
 namespace {
   constexpr std::string_view marker = "@shw3/table/1/";
@@ -128,6 +129,11 @@ static bool prepared{};
 static std::vector<ModRuntime*> ordered;
 static std::vector<std::string> pending;
 
+bool mods::HasSavedModule(std::string_view id) {
+  auto prefix = std::format("{}{}/", marker, id);
+  return std::ranges::any_of(pending, [&](auto& name) { return name.starts_with(prefix); });
+}
+
 void mods::ObserveSlot(std::string_view name) {
   if (name.starts_with(marker) || name.starts_with(action)) pending.emplace_back(name);
 }
@@ -184,7 +190,7 @@ static void Prepare() {
   }
   for (auto& [_, mod] : Modules())
     ordered.push_back(&mod);
-  for (auto& spec : DiscoverLuaMods()) {
+  for (auto& spec : DiscoverSessionMods()) {
     auto id = spec.id;
     if (!AddSpec(std::move(spec), true))
       OutputDebugStringA("ScriptHookWar3: rejected invalid or conflicting Lua descriptor\n");
@@ -216,6 +222,18 @@ void mods::Frame() {
   for (auto* mod : ordered)
     if (mod->phase == ModRuntime::Running)
       mod->Invoke(mod->spec.onFrame);
+}
+
+bool mods::HasUI() {
+  for (auto* mod : ordered)
+    if (mod->phase == ModRuntime::Running && mod->spec.onUI) return true;
+  return false;
+}
+
+void mods::UI() {
+  for (auto* mod : ordered)
+    if (mod->phase == ModRuntime::Running && mod->spec.onUI)
+      mod->Invoke(mod->spec.onUI);
 }
 
 void mods::End() {

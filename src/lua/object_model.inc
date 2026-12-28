@@ -1,9 +1,9 @@
 R"LUA(
 -- Descriptors are private to this VM. Public catalog queries return copies.
-local families = {units="Unit", abilities="Ability", buffs="AbilityBuff",
-                  upgrades="Upgrade", destructables="Destructable", doodads="Doodad"}
+local refs = {units=0, abilities=1, items=2, upgrades=3}
+local families = {units=refs.units, abilities=refs.abilities, items=refs.items, buffs="AbilityBuff",
+                  upgrades=refs.upgrades, upgrade_effects="UpgradeEffect", destructables="Destructable", doodads="Doodad"}
 local schema = {}
-local refs = {units=0, abilities=1}
 
 local function copy(t)
     local result = {}
@@ -18,12 +18,12 @@ local function load(family)
         ids[#ids+1]=id
         m.levelled=(tonumber(m["repeat"]) or 0)>0
         m.column=tonumber(m.data) or 0
-        if m.field and (family~="Unit" or m.useitem~="1" or m.useunit=="1" or m.usehero=="1" or m.usebuilding=="1") then
+        if m.field then
             local key=m.field:lower()
-            if family=="Ability" and m.column>0 and m.column<=26 then
+            if family==refs.abilities and m.column>0 and m.column<=26 then
                 local name=key..string.char(96+m.column)
-                columns[name]=columns[name] or {}
-                table.insert(columns[name],id)
+                columns[name]=columns[name] or {ids={},byBase={}}
+                table.insert(columns[name].ids,id)
             end
             if names[key]==nil then names[key]=id else names[key]=false end
         end
@@ -48,39 +48,73 @@ end
 
 -- Domain names deliberately kept separate from the WE storage vocabulary.
 local unitAliases={
-    life={max="uhpm"}, abilities="uabi", hero_abilities="uhab",
+    upgrades="upgr", researches="ures",
+    life={max="uhpm"}, abilities="uabi", hero_abilities="uhab", sells="usei",
     strength={base="ustr",growth="ustp"}, agility={base="uagi",growth="uagp"},
     intelligence={base="uint",growth="uinp"}, model="umdl",
     attacks={{base_damage="ua1b",dice="ua1d",sides="ua1s",cooldown="ua1c"},
              {base_damage="ua2b",dice="ua2d",sides="ua2s",cooldown="ua2c"}}
 }
-local spellAliases={cast_range="aran",cooldown="acdn",mana_cost="amcs",level_count="alev"}
-local cache={[0]={},[1]={}}
-local state={}
+local spellAliases={cast_range="aran",cooldown="acdn",mana_cost="amcs",level_count="alev",
+    capacity="inv1",drop_on_death="inv2",can_use="inv3",can_pick_up="inv4",can_drop="inv5"}
+local itemAliases={abilities="iabi", gold_cost="igol", lumber_cost="ilum", model="ifil",
+                   stock={max="isto",start="isst",regen="istr"}}
+local upgradeAliases={level_count="glvl",gold_cost="gglb",lumber_cost="glmb",time="gtib"}
+local aliases={[refs.upgrades]=upgradeAliases,[refs.units]=unitAliases,[refs.abilities]=spellAliases,[refs.items]=itemAliases}
+local cache={}
+for _,kind in pairs(refs) do cache[kind]={} end
+local state=instance and setmetatable({}, {__mode="k"}) or {}
 local object
 local function encode(kind,v)
     local target=state[v]
     assert(target and target.kind==kind and target.root==v,"wrong reference target")
     return target.id
 end
-local function listView(m,read,write)
+local function read(s,m)
+    return call("get",s.kind,s.id,m.id,s.level,m.column)
+end
+-- Both the typed API and Data Stage's raw setter write through here.
+local function set(kind,id,field,level,column,wire,v)
+    call("set",kind,id,field,level,column,wire,v)
+    local root=cache[kind][id]
+    local lists=root and state[root].lists
+    if lists then lists[field..level]=nil end
+end
+local function write(s,m,v)
+    assert(m.wire,"no verified encoding for "..m.type)
+    if m.wire=="string" then assert(type(v)=="string","string required") end
+    set(s.kind,s.id,m.id,s.level,m.column,m.wire,v)
+end
+local function listView(s,m)
+    -- Share parsed IDs across aliases and repeated field access, not across transactions.
+    local root=state[s.root]
+    root.lists=root.lists or {}
+    local key=m.id..s.level
     local function ids()
+        local cached=root.lists[key]
+        if cached then
+            call("check") -- A retained list must still expire with its transaction.
+            return cached
+        end
         local t={}
-        for id in (read() or ""):gmatch("[^,]+") do
+        for id in (read(s,m) or ""):gmatch("[^,]+") do
             if id~="_" and id~="-" then t[#t+1]=id end
         end
+        root.lists[key]=t
         return t
     end
     local methods={}
     function methods:append(v)
         local t=ids()
-        t[#t+1]=encode(refs[m.target],v)
-        write(table.concat(t,","))
+        local id=encode(refs[m.target],v)
+        write(s,m,#t==0 and id or table.concat(t,",")..","..id)
     end
     function methods:remove(v)
-        local t,needle=ids(),encode(refs[m.target],v)
-        for i=#t,1,-1 do if t[i]==needle then table.remove(t,i) end end
-        write(table.concat(t,","))
+        local kept,needle={},encode(refs[m.target],v)
+        for _,id in ipairs(ids()) do
+            if id~=needle then kept[#kept+1]=id end
+        end
+        write(s,m,table.concat(kept,","))
     end
     return setmetatable({},{
         __len=function() return #ids() end,
@@ -92,41 +126,40 @@ local function listView(m,read,write)
         __newindex=function() error("use append/remove or assign the whole list") end
     })
 end
+local function applicable(s,m)
+    if not m.usespecific or m.usespecific=="" or m.usespecific=="_" then return true end
+    local allowed=","..m.usespecific..","
+    return allowed:find(","..s.base..",",1,true) or (s.code and allowed:find(","..s.code..",",1,true))
+end
+local function resolveColumn(s,rows,column,key)
+    if not column then return end
+    -- The immutable AbilityData row for this base also fixes its code.
+    -- Cache only a unique field ID, never a level, proxy or value.
+    local id=column.byBase[s.base]
+    if id then return id end
+    for _,candidate in ipairs(column.ids) do
+        if applicable(s,rows[candidate]) then
+            assert(not id,"ambiguous column "..key)
+            id=candidate
+        end
+    end
+    if id then column.byBase[s.base]=id end
+    return id
+end
 local function resolve(s,key)
-    local t=load(s.kind==0 and "Unit" or "Ability")
+    local t=load(s.kind)
     local alias=s.alias and s.alias[key]
     if type(alias)=="table" then return nil,alias end
-    local id=alias or (t.rows[key] and key) or (type(key)=="string" and t.names[key:lower()])
-    local function applicable(m)
-        if not m.usespecific or m.usespecific=="" or m.usespecific=="_" then return true end
-        local allowed=","..m.usespecific..","
-        local function matches(x) return x and allowed:find(","..x..",",1,true) end
-        return matches(s.base) or matches(s.code)
-    end
+    local id=alias or (t.rows[key] and key)
     if not id and type(key)=="string" then
-        for _,candidate in ipairs(t.columns[key:lower()] or {}) do
-            if applicable(t.rows[candidate]) then
-                assert(not id,"ambiguous column "..key)
-                id=candidate
-            end
-        end
+        local name=key:lower()
+        id=t.names[name] or resolveColumn(s,t.rows,t.columns[name],key)
     end
     local m=assert(t.rows[id],"unknown or ambiguous field "..tostring(key))
     assert(#id==4,"metadata only: "..id)
     assert(m.levelled==(s.level>0),"wrong level for "..id)
-    assert(applicable(m),"inapplicable "..id)
-    if s.kind==0 and m.useitem=="1" and m.useunit~="1" and m.usebuilding~="1" and m.usehero~="1" then
-        error("item field "..id)
-    end
+    assert(applicable(s,m),"inapplicable "..id)
     return m
-end
-local function read(s,m)
-    return call("get",s.kind,s.id,m.id,s.level,m.column)
-end
-local function write(s,m,v)
-    assert(m.wire,"no verified encoding for "..m.type)
-    if m.wire=="string" then assert(type(v)=="string","string required") end
-    call("set",s.kind,s.id,m.id,s.level,m.column,m.wire,v)
 end
 local ops={}
 function ops:derive(id)
@@ -139,6 +172,96 @@ function ops:clone(id)
     id=call("clone",s.kind,s.id,id)
     return object(s.kind,id)
 end
+local privateOps={}
+function privateOps:edit(fn)
+    assert(state[self] and self==state[self].root,"expected this definition")
+    return call("edit",fn,self)
+end
+function privateOps:reset()
+    assert(state[self] and self==state[self].root,"expected this definition")
+    return call("reset")
+end
+-- Four stable positions. Only the meaning of each parameter depends on
+-- the selected effect. Its W3Q representation still comes from UpgradeMetaData.
+local effectFields={kind="gef",base="gba",increment="gmo",code="gco"}
+local parameters={base="Base",increment="Mod",code="Code"}
+local function effects(s)
+    if s.effects then return s.effects end
+    local rows=load(refs.upgrades).rows
+    local meta=load("UpgradeEffect")
+    if not meta.parameters then
+        local types={}
+        for _,m in pairs(meta.rows) do
+            if m.effectid and m.datatype then
+                types[m.effectid]=types[m.effectid] or {}
+                types[m.effectid][m.datatype]=m
+            end
+        end
+        meta.parameters=types
+    end
+    local function slot(i)
+        local function kind()
+            local id=read(s,rows["gef"..i])
+            if id and #id==4 then return id end
+        end
+        local function parameter(id,k)
+            local t=meta.parameters[id]
+            return t and t[parameters[k]]
+        end
+        local function convert(id,k,v)
+            local m=assert(parameter(id,k),"inapplicable effect parameter "..tostring(k))
+            if m.target then return encode(refs[m.target],v) end
+            assert(type(v)=="number" and (m.type=="unreal" or m.type=="real" or math.tointeger(v)),
+                   "invalid effect parameter")
+            return v
+        end
+        local function replace(t)
+            assert(type(t)=="table","expected effect table")
+            local id=t.kind
+            assert(id==nil or (type(id)=="string" and id:match("^%w%w%w%w$")),"invalid effect kind")
+            local values={kind=id or "_",base=0,increment=0,code="_"}
+            for k,v in pairs(t) do
+                if k~="kind" then values[k]=convert(id,k,v) end
+            end
+            for k,v in pairs(values) do write(s,rows[effectFields[k]..i],v) end
+        end
+        return setmetatable({},{
+            __index=function(_,k)
+                if k=="kind" then return kind() end
+                assert(parameters[k],"unknown effect parameter")
+                local m=parameter(kind(),k)
+                if not m then return nil end
+                local v=read(s,rows[effectFields[k]..i])
+                if m.target then
+                    if v and #v==4 then return object(refs[m.target],v) end
+                    return nil
+                end
+                if v and m.type=="int" then return math.tointeger(v) or v end
+                return v
+            end,
+            __newindex=function(_,k,v)
+                local id=kind()
+                if k=="kind" then
+                    if id~=v then replace({kind=v}) end
+                else
+                    local value=convert(id,k,v)
+                    write(s,rows[effectFields[k]..i],value)
+                end
+            end
+        }),replace
+    end
+    local slots,replace={},{}
+    for i=1,4 do slots[i],replace[i]=slot(i) end
+    s.effects=setmetatable({},{
+        __len=function() return 4 end,
+        __index=slots,
+        __newindex=function(_,i,t)
+            if t==nil then t={} end
+            assert(replace[i],"invalid effect index")(t)
+        end
+    })
+    return s.effects
+end
 local mt={}
 local function view(s,alias,level)
     local o=setmetatable({},mt)
@@ -149,12 +272,15 @@ function mt:__index(key)
     local s=state[self]
     if self==s.root then
         if key=="id" then return s.id end
-        if ops[key] then return ops[key] end
-        if key=="levels" and s.kind==1 then
+        if instance then
+            if privateOps[key] then return privateOps[key] end
+        elseif ops[key] then return ops[key] end
+        if key=="effects" and s.kind==refs.upgrades then return effects(s) end
+        if key=="levels" and (s.kind==refs.abilities or s.kind==refs.upgrades) then
             return setmetatable({},{
                 __index=function(_,n)
                     assert(math.type(n)=="integer" and n>0 and n<=255,"invalid level")
-                    return view(s,spellAliases,n)
+                    return view(s,aliases[s.kind],n)
                 end,
                 __newindex=function() error("assign a level field") end
             })
@@ -162,18 +288,24 @@ function mt:__index(key)
     end
     local m,nested=resolve(s,key)
     if nested then return view(s,nested,s.level) end
+    if instance and m.references then error("definition references are not editable") end
     if m.references then
-        return listView(m,function() return read(s,m) end,function(v) write(s,m,v) end)
+        return listView(s,m)
     end
     local value=read(s,m)
     if value==nil then return nil end
     if m.type=="bool" then return value~=0 end
-    if refs[m.target] then return object(refs[m.target],value) end
+    if not instance and refs[m.target] then return object(refs[m.target],value) end
     return value
 end
 function mt:__newindex(key,v)
     local s=state[self]
     local m=assert(resolve(s,key),"assign a field")
+    if instance then
+        assert(s.level>0 and m.slk=="AbilityData" and
+               (m.wire=="int" or m.wire=="real" or m.wire=="unreal"),"expected numeric ability level field")
+        if v==nil then return call("unset",s.kind,s.id,m.id,s.level,m.column) end
+    end
     if m.references then
         assert(type(v)=="table" and not state[v],"expected reference list")
         local ids={}
@@ -191,13 +323,21 @@ object=function(kind,id)
     if not t[id] then
         local base,code=call("identity",kind,id)
         if not base then return nil end
-        t[id]=view({kind=kind,id=id,base=base,code=code},kind==0 and unitAliases or spellAliases,0)
+        t[id]=view({kind=kind,id=id,base=base,code=code},aliases[kind],0)
     end
     return t[id]
 end
+local instanceKind = {[refs.units]="unit", [refs.abilities]="ability", [refs.items]="item"}
 local function collection(kind)
     return setmetatable({},{
-        __index=function(_,id) return object(kind,id) end,
+        __index=function(_,id)
+            if type(id)=="userdata" then
+                local expected=instanceKind[kind]
+                assert(expected and id:is_a(expected),"unexpected instance for collection")
+                id=id.type_id
+            end
+            return object(kind,id)
+        end,
         __newindex=function() error("use derive or clone") end,
         __pairs=function()
             local ids,i=call("ids",kind),0
@@ -209,5 +349,6 @@ local function collection(kind)
         end
     })
 end
-data={units=collection(0),abilities=collection(1),schema=schema}
+data={schema=schema}
+for name,kind in pairs(refs) do data[name]=collection(kind) end
 )LUA"

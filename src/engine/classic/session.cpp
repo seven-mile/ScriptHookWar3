@@ -1,4 +1,7 @@
 #include "pch.h"
+#include "engine/classic/appearance.h"
+#include "engine/classic/objects/variant_native.h"
+#include "engine/classic/objects/objects.h"
 #include "engine/classic/adapter.h"
 #include "engine/classic/build.h"
 #include "engine/classic/memory.h"
@@ -7,7 +10,7 @@
 #include "engine/classic/jass/call.h"
 #include "engine/classic/jass/callback_session.h"
 #include "runtime/mod_session.h"
-#include "engine/classic/objects/objects.h"
+#include "ui/host.h"
 
 #include <detours/detours.h>
 
@@ -75,20 +78,25 @@ namespace {
       active = true;
       SessionTrace("start");
       mods::Start();
+      StartSessionUI();
       OutputDebugStringW(L"ScriptHookWar3: session started\n");
     }
     mods::Frame();
+    ui::update(mods::UI);
     return result;
   }
 
   DWORD __cdecl OnReset() {
     // Game destroys every remaining VM, clears instance 5 and releases
     // JASS globals. No native calls are valid in the cleanup handlers.
+    ui::stop();
     SessionTrace("reset");
+    classic::releaseVariants();
     classic::restoreSource();
     const auto result = reset();
     // A load can build slots before the first frame, then reset again.
     failedProbe = false;
+    classic::resetCompiledScripts();
     ResetCallbacks();
     mods::End();
     if (active) {
@@ -114,6 +122,9 @@ bool InstallSessionHooks(size_t base, const GameBuild& build) {
   }
   if (DetourUpdateThread(GetCurrentThread()) != NO_ERROR ||
       !AttachCallbackHooks(base, build) ||
+      !classic::attachAppearance(base, build) ||
+      !classic::attachVariants(base, build) || !classic::attachAbilityFactory(base, build) ||
+      !classic::attachGrants(base, build) ||
       (build.objects.load && !AttachObjectLoader(base, build)) ||
       DetourAttach(reinterpret_cast<PVOID*>(&internString),
                    reinterpret_cast<PVOID>(OnInternString)) != NO_ERROR ||

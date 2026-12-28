@@ -8,8 +8,13 @@
 #include "engine/classic/objects/assets.h"
 #include "engine/classic/jass/call.h"
 #include "lua/jass.h"
+#include "lua/script.h"
+#include "engine/classic/jass/vm.h"
+#include "runtime/mod_session.h"
 #include "engine/classic/selection.h"
-#include "engine/classic/weapon.h"
+#include "lua/components.h"
+#include "lua/unit.h"
+#include "ui/frame.h"
 #include <deque>
 #include <memory>
 #include <set>
@@ -34,14 +39,11 @@ namespace {
     };
     std::deque<Completion> completions;
 
-    struct PlayerRef { HObject handle{}; };
-
     explicit Vm(std::string name) : id(std::move(name)) {}
     ~Vm() { if (L) lua_close(L); }
 
     void Log(const char* message) const {
       SessionTrace(message);
-      OutputDebugStringA(std::format("Lua [{}] {}\n", id, message).c_str());
     }
     static Vm& Self(lua_State* l) { return **static_cast<Vm**>(lua_getextraspace(l)); }
 
@@ -102,28 +104,144 @@ namespace {
       if (id < 0 || id > 15) return luaL_error(l, "player id outside 0..15");
       auto player = CallFn<HObject>("Player", static_cast<int>(id));
       if (!player) return luaL_error(l, "Player returned a null handle");
-      auto* out = static_cast<PlayerRef*>(lua_newuserdatauv(l, sizeof(PlayerRef), 0));
-      out->handle = player;
-      luaL_getmetatable(l, "shw3.player");
-      lua_setmetatable(l, -2);
+      jass::PushHandle(l, reinterpret_cast<size_t>(player), "player");
       return 1;
     }
 
-    static PlayerRef& CheckPlayer(lua_State* l) {
+    static HPlayer CheckPlayer(lua_State* l) {
       if (Self(l).ending) luaL_error(l, "world has ended");
-      return *static_cast<PlayerRef*>(luaL_checkudata(l, 1, "shw3.player"));
+      const auto& h = jass::CheckHandle(l, 1);
+      if (h.type != "player") luaL_argerror(l, 1, "player expected");
+      return reinterpret_cast<HPlayer>(h.value);
     }
     static int PlayerId(lua_State* l) {
-      lua_pushinteger(l, CallFn<int>("GetPlayerId", CheckPlayer(l).handle));
+      lua_pushinteger(l, CallFn<int>("GetPlayerId", CheckPlayer(l)));
       return 1;
     }
     static int PlayerGold(lua_State* l) {
-      lua_pushinteger(l, CallFn<int>("GetPlayerState", CheckPlayer(l).handle, 1));
+      lua_pushinteger(l, CallFn<int>("GetPlayerState", CheckPlayer(l), 1));
       return 1;
     }
     static int PlayerUnits(lua_State* l) {
-      lua_pushinteger(l, CallFn<int>("GetPlayerUnitCount", CheckPlayer(l).handle, true));
+      lua_pushinteger(l, CallFn<int>("GetPlayerUnitCount", CheckPlayer(l), true));
       return 1;
+    }
+
+    static int Kind(lua_State* l) {
+      const auto name = jass::HandleAt(l, 1).type;
+      lua_pushlstring(l, name.data(), name.size());
+      return 1;
+    }
+
+    static int IsA(lua_State* l) {
+      const auto& h = jass::HandleAt(l, 1);
+      luaL_checktype(l, 2, LUA_TSTRING);
+      size_t n;
+      const auto* type = luaL_checklstring(l, 2, &n);
+      lua_pushboolean(l, jass::Accepts({type, n}, h.type));
+      return 1;
+    }
+
+    static int IsValid(lua_State* l) {
+      const auto& h = jass::HandleAt(l, 1);
+      if (!h.identity) return luaL_argerror(l, 1, "agent expected");
+      lua_pushboolean(l, !Self(l).ending && jass::Valid(h));
+      return 1;
+    }
+
+    static int Life(lua_State* l) {
+      State(l);
+      const auto& h = jass::CheckHandle(l, 1);
+      lua_pushnumber(l, CallFn<float>("GetWidgetLife", reinterpret_cast<HWidget>(h.value)));
+      return 1;
+    }
+
+    static int ItemTypeId(lua_State* l) {
+      State(l);
+      const auto& h = jass::CheckHandle(l, 1);
+      const auto id = objects::rawcode::fromEngine(CallFn<int>("GetItemTypeId", h.value));
+      lua_pushlstring(l, id.data(), objects::rawcode::width);
+      return 1;
+    }
+
+    static int HandleIndex(lua_State* l) {
+      const auto& h = jass::HandleAt(l, 1);
+      size_t n;
+      const auto* name = luaL_checklstring(l, 2, &n);
+      const std::string_view key{name, n};
+      struct Member {
+        std::string_view type, name;
+        lua_CFunction function;
+        bool method;
+      };
+      static constexpr Member members[] = {
+        {"handle", "kind", Kind, false},
+        {"handle", "is_a", IsA, true},
+        {"agent", "is_valid", IsValid, true},
+        {"player", "id", PlayerId, true},
+        {"player", "gold", PlayerGold, true},
+        {"player", "unit_count", PlayerUnits, true},
+        {"widget", "current_life", Life, false},
+        {"unit", "inventory", components::Get<components::View::Inventory>, false},
+        {"item", "add_grant", objects::addGrant, true},
+        {"item", "grants", equipment::Grants, false},
+        {"item", "carrier", equipment::Carrier<false>, false},
+        {"item", "slot", equipment::Carrier<true>, false},
+        {"item", "charges", equipment::Charges, false},
+        {"ability", "grant", equipment::Source<true>, false},
+        {"ability", "item", equipment::Source<false>, false},
+        {"item", "type_id", ItemTypeId, false},
+        {"unit", "type_id", units::TypeId, false},
+        {"unit", "change_type", units::ChangeType, true},
+        {"unit", "add_ability", abilities::Add, true},
+        {"effect", "target", components::Target, false},
+        {"effect", "reattach", components::Reattach, true},
+        {"effect", "attach", components::Attach<true>, true},
+        {"effect", "has_attachment", components::Attach<false>, true},
+        {"ability", "remove", abilities::Modify<abilities::Edit::Remove>, true},
+        {"ability", "level", abilities::GetStat<abilities::Stat::Level>, false},
+        {"ability", "definition", objects::abilityDefinition, false},
+        {"ability", "mana_cost", abilities::GetStat<abilities::Stat::Mana>, false},
+        {"ability", "cooldown", abilities::GetStat<abilities::Stat::Duration>, false},
+        {"ability", "cooldown_remaining", abilities::GetStat<abilities::Stat::Remaining>, false},
+        {"ability", "set_level", abilities::Apply<abilities::Operation::Level>, true},
+        {"ability", "start_cooldown", abilities::Apply<abilities::Operation::Start>, true},
+        {"ability", "end_cooldown", abilities::Apply<abilities::Operation::End>, true},
+        {"ability", "permanence_count", abilities::Permanence, false},
+        {"ability", "add_permanence", abilities::Modify<abilities::Edit::AddPermanence>, true},
+        {"ability", "remove_permanence", abilities::Modify<abilities::Edit::RemovePermanence>, true},
+        {"unit", "ability", abilities::List<abilities::Query::First>, true},
+        {"unit", "abilities", abilities::List<abilities::Query::All>, true},
+        {"unit", "abilities_of_class", abilities::List<abilities::Query::Class>, true},
+        {"ability", "type_id", abilities::Code<false>, false},
+        {"ability", "class", abilities::Code<true>, false},
+        {"ability", "disabled", abilities::Read<abilities::Field::Disabled>, false},
+        {"ability", "hidden", abilities::Read<abilities::Field::Hidden>, false},
+        {"ability", "disable_count", abilities::Read<abilities::Field::DisableCount>, false},
+        {"ability", "hide_count", abilities::Read<abilities::Field::HideCount>, false},
+        {"ability", "disable", abilities::Change<true>, true},
+        {"ability", "enable", abilities::Change<false>, true},
+        {"ability", "hide", abilities::Visibility<true>, true},
+        {"ability", "show", abilities::Visibility<false>, true},
+        {"ability", "unit", abilities::Unit, false},
+        {"ability", "is_attached", abilities::Attached, true},
+        {"unit", "appearance", components::Get<components::View::Appearance>, false},
+        {"item", "appearance", components::Get<components::View::Appearance>, false},
+        {"unit", "dead", units::Dead, false},
+        {"unit", "hero", components::Get<components::View::Hero>, false},
+        {"unit", "life", components::Get<components::View::Life>, false},
+        {"unit", "mana", components::Get<components::View::Mana>, false},
+        {"unit", "movement", components::Get<components::View::Movement>, false},
+        {"unit", "attack", components::Get<components::View::Attack>, false},
+        {"unit", "defense", components::Get<components::View::Defense>, false},
+      };
+      for (const auto& m : members) {
+        if (key != m.name || !jass::Accepts(m.type, h.type)) continue;
+        if (!m.method) return m.function(l);
+        lua_pushcfunction(l, m.function);
+        return 1;
+      }
+      return luaL_error(l, "unknown handle member '%s'", name);
     }
 
     static int SessionEvery(lua_State* l) {
@@ -151,108 +269,56 @@ namespace {
       return selected;
     }
 
-    static int SelectionCount(lua_State* l) {
-      lua_pushinteger(l, Selection(l, classic::SelectionQuery::Count).count);
-      return 1;
-    }
-
-    static int SelectionContains(lua_State* l) {
-      const auto u = Unit(l);
-      const auto selected = Selection(l, classic::SelectionQuery::Units);
-      for (unsigned i = 0; i < selected.count; ++i) {
-        if (selected.units[i] == u) {
-          lua_pushboolean(l, true);
-          return 1;
-        }
-      }
-      lua_pushboolean(l, false);
-      return 1;
-    }
-
-    static int Primary(lua_State* l) {
-      const auto selected = Selection(l, classic::SelectionQuery::Primary);
-      if (selected.primary) jass::PushHandle(l, reinterpret_cast<size_t>(selected.primary), "unit");
+    static void PushFocus(lua_State* l, const classic::Selection& s) {
+      if (s.primary) jass::PushHandle(l, reinterpret_cast<size_t>(s.primary), "unit");
+      else if (s.item) jass::PushHandle(l, reinterpret_cast<size_t>(s.item), "item");
       else lua_pushnil(l);
+    }
+
+    static int Focus(lua_State* l) {
+      PushFocus(l, Selection(l, classic::SelectionQuery::Focus));
       return 1;
     }
 
-    static int SelectedUnits(lua_State* l) {
-      const auto selected = Selection(l, classic::SelectionQuery::Units);
-      PushUnits(l, selected, 0, selected.count);
-      return 1;
-    }
-
-    static void PushUnits(lua_State* l, const classic::Selection& selected, unsigned begin, unsigned end) {
+    static void PushUnits(lua_State* l, const classic::Selection::Units& units, unsigned begin, unsigned end) {
       lua_createtable(l, end - begin, 0);
       for (unsigned i = begin; i < end; ++i) {
-        jass::PushHandle(l, reinterpret_cast<size_t>(selected.units[i]), "unit");
+        jass::PushHandle(l, reinterpret_cast<size_t>(units[i]), "unit");
         lua_rawseti(l, -2, i - begin + 1);
       }
     }
 
-    static int Subgroup(lua_State* l) {
-      const auto s = Selection(l, classic::SelectionQuery::Subgroups);
-      if (!s.active) lua_newtable(l);
-      else PushUnits(l, s, s.active == 1 ? 0 : s.ends[s.active - 2], s.ends[s.active - 1]);
+    static int SelectedUnits(lua_State* l) {
+      const auto s = Selection(l, classic::SelectionQuery::Units);
+      PushUnits(l, s.units, 0, s.count);
       return 1;
     }
 
-    static int Subgroups(lua_State* l) {
-      const auto s = Selection(l, classic::SelectionQuery::Subgroups);
+    static int Subgroup(lua_State* l) {
+      const auto s = Selection(l, classic::SelectionQuery::Snapshot);
+      if (!s.active) lua_newtable(l);
+      else PushUnits(l, s.grouped, s.active == 1 ? 0 : s.ends[s.active - 2], s.ends[s.active - 1]);
+      return 1;
+    }
+
+    static int Snapshot(lua_State* l) {
+      const auto s = Selection(l, classic::SelectionQuery::Snapshot);
+      lua_createtable(l, 0, 4);
+      PushFocus(l, s);
+      lua_setfield(l, -2, "focus");
+      PushUnits(l, s.units, 0, s.count);
+      lua_setfield(l, -2, "units");
       lua_createtable(l, s.groups, 0);
       for (unsigned i = 0; i < s.groups; ++i) {
-        PushUnits(l, s, i ? s.ends[i - 1] : 0, s.ends[i]);
+        PushUnits(l, s.grouped, i ? s.ends[i - 1] : 0, s.ends[i]);
         lua_rawseti(l, -2, i + 1);
       }
-      if (s.active) lua_pushinteger(l, s.active);
-      else lua_pushnil(l);
-      return 2;
-    }
-
-    static HUnit Unit(lua_State* l) {
-      auto* h = static_cast<jass::Handle*>(luaL_checkudata(l, 1, jass::handleMeta));
-      if (h->type != "unit") luaL_argerror(l, 1, "unit expected");
-      return reinterpret_cast<HUnit>(h->value);
-    }
-
-    static int Weapon(lua_State* l) {
-      auto stats = weapon::Primary(Unit(l));
-      if (!stats) {
-        lua_pushnil(l);
-        return 1;
+      lua_setfield(l, -2, "subgroups");
+      if (s.active) {
+        lua_pushinteger(l, s.active);
+        lua_setfield(l, -2, "active");
       }
-      lua_createtable(l, 0, 6);
-      if (stats->modifiers) {
-        lua_pushinteger(l, stats->modifiers->bonusDamage);
-        lua_setfield(l, -2, "bonus_damage");
-        lua_pushnumber(l, stats->modifiers->speed);
-        lua_setfield(l, -2, "attack_speed_multiplier");
-      }
-      lua_pushinteger(l, stats->base);
-      lua_setfield(l, -2, "base_damage");
-      lua_pushinteger(l, stats->diceCount);
-      lua_setfield(l, -2, "dice");
-      lua_pushinteger(l, stats->dieSides);
-      lua_setfield(l, -2, "sides");
-      lua_pushnumber(l, stats->seconds);
-      lua_setfield(l, -2, "cooldown");
       return 1;
-    }
-
-    static int SetDamage(lua_State* l) {
-      const auto n = luaL_checkinteger(l, 2);
-      if (lua_type(l, 2) != LUA_TNUMBER || n < 0 || n > 1000000)
-        return luaL_argerror(l, 2, "expected base damage in [0, 1000000]");
-      if (!weapon::SetDamage(Unit(l), static_cast<int>(n))) return luaL_error(l, "weapon unavailable");
-      return 0;
-    }
-
-    static int SetCooldown(lua_State* l) {
-      const auto n = luaL_checknumber(l, 2);
-      if (lua_type(l, 2) != LUA_TNUMBER || !(n >= 0.1 && n <= 3600))
-        return luaL_argerror(l, 2, "expected seconds in [0.1, 3600]");
-      if (!weapon::SetCooldown(Unit(l), static_cast<float>(n))) return luaL_error(l, "weapon unavailable");
-      return 0;
     }
 
     static int RawCode(lua_State* l) {
@@ -284,23 +350,23 @@ namespace {
       return fn(l);
     }
 
-    bool Protected(int results, int nargs = 0) {
+    [[nodiscard]] bool Protected(int results, int nargs = 0) {
       const auto outer = lua_gethook(L);
       lua_sethook(L, [](lua_State* l, lua_Debug*) { luaL_error(l, "instruction limit"); },
                   LUA_MASKCOUNT, 200000);
       const auto status = lua_pcall(L, nargs, results, 0);
       lua_sethook(L, outer, outer ? LUA_MASKCOUNT : 0, outer ? 200000 : 0);
       if (status == LUA_OK) return true;
-      failed = true;
       const char* error = lua_type(L, -1) == LUA_TSTRING ? lua_tostring(L, -1) : nullptr;
       Log(error ? error : "script error");
       lua_pop(L, 1);
       return false;
     }
 
-    enum Phase { Create, Restore, Frame, Action, End };
+    enum Phase { Create, Restore, Frame, UI, Action, End };
+    bool uiFailed{};
     void Call(int ref, Phase phase, ModState* state) {
-      if (failed) return;
+      if (failed || (phase == UI && uiFailed)) return;
       auto* previous = current;
       const auto wasCreating = creating, wasAction = inAction;
       ending = phase == End;
@@ -308,7 +374,17 @@ namespace {
       creating = phase == Create;
       inAction = phase == Action;
       lua_rawgeti(L, LUA_REGISTRYINDEX, ref);
-      Protected(0);
+      auto outer = ui::active;
+      ui::active = phase == UI ? ui::Dispatch{L, id.c_str(), outer.frame} : ui::Dispatch{};
+      if (!Protected(0)) {
+        if (phase == UI) {
+          uiFailed = true;
+          Log(("on_ui disabled for " + id).c_str());
+        } else {
+          failed = true;
+        }
+      }
+      ui::active = outer;
       current = previous;
       creating = wasCreating;
       inAction = wasAction;
@@ -355,7 +431,7 @@ namespace {
         luaL_unref(L, LUA_REGISTRYINDEX, item.callback);
         luaL_unref(L, LUA_REGISTRYINDEX, item.value);
         current = &state;
-        Protected(0, 2);
+        if (!Protected(0, 2)) failed = true;
         current = nullptr;
       }
     }
@@ -380,7 +456,7 @@ namespace {
         if (simulationTime < timer.next) continue;
         do { timer.next += timer.seconds; } while (timer.next <= simulationTime);
         lua_rawgeti(L, LUA_REGISTRYINDEX, timer.ref);
-        Protected(0);
+        if (!Protected(0)) failed = true;
         if (failed) break;
       }
       current = nullptr;
@@ -394,7 +470,13 @@ namespace {
     bool Load(const packages::Package& package) {
       const auto& source = package.main;
       if (!L) return false;
+      if (!classic::AgentBindingsMatch()) {
+        Log("agent resolver does not match the registered native");
+        return false;
+      }
       *static_cast<Vm**>(lua_getextraspace(L)) = this;
+      lua_newtable(L);
+      lua_setfield(L, LUA_REGISTRYINDEX, jass::handles);
       luaL_requiref(L, "_G", luaopen_base, 1);
       lua_pop(L, 1);
       for (auto name : {"dofile", "loadfile", "load", "pcall", "xpcall", "collectgarbage",
@@ -428,16 +510,28 @@ namespace {
         lua_setfield(L, -2, timer ? "every" : "on_loaded");
       }
       lua_setglobal(L, "game");
-      luaL_newmetatable(L, "shw3.player");
       lua_newtable(L);
-      lua_pushcfunction(L, PlayerId); lua_setfield(L, -2, "id");
-      lua_pushcfunction(L, PlayerGold); lua_setfield(L, -2, "gold");
-      lua_pushcfunction(L, PlayerUnits); lua_setfield(L, -2, "unit_count");
+      lua_pushcfunction(L, ui::window); lua_setfield(L, -2, "window");
+      lua_pushcfunction(L, ui::id); lua_setfield(L, -2, "id");
+      lua_pushcfunction(L, ui::text); lua_setfield(L, -2, "text");
+      lua_pushcfunction(L, ui::button); lua_setfield(L, -2, "button");
+      lua_pushcfunction(L, ui::checkbox); lua_setfield(L, -2, "checkbox");
+      lua_setglobal(L, "ui");
+      luaL_newmetatable(L, equipment::meta);
+      lua_pushcfunction(L, equipment::ReadGrant);
+      lua_setfield(L, -2, "__index");
+      lua_pop(L, 1);
+      luaL_newmetatable(L, components::meta);
+      lua_pushcfunction(L, components::Write);
+      lua_setfield(L, -2, "__newindex");
+      lua_pushcfunction(L, components::Length);
+      lua_setfield(L, -2, "__len");
+      lua_pushcfunction(L, components::Index);
       lua_setfield(L, -2, "__index");
       lua_pop(L, 1);
       luaL_newmetatable(L, jass::handleMeta);
-      lua_pushcfunction(L, jass::Equal);
-      lua_setfield(L, -2, "__eq");
+      lua_pushcfunction(L, HandleIndex);
+      lua_setfield(L, -2, "__index");
       lua_pop(L, 1);
       luaL_newmetatable(L, jass::codeMeta);
       lua_pop(L, 1);
@@ -448,23 +542,15 @@ namespace {
       lua_setfield(L, -2, "signature");
       lua_pushcfunction(L, RawCode);
       lua_setfield(L, -2, "code");
+      script::PushVM(L);
+      lua_setfield(L, -2, "vm");
       lua_setglobal(L, "jass");
       lua_newtable(L);
-      lua_pushcfunction(L, Raw<Primary>); lua_setfield(L, -2, "primary");
+      lua_pushcfunction(L, Raw<Focus>); lua_setfield(L, -2, "focus");
       lua_pushcfunction(L, Raw<Subgroup>); lua_setfield(L, -2, "subgroup");
-      lua_pushcfunction(L, Raw<Subgroups>); lua_setfield(L, -2, "subgroups");
+      lua_pushcfunction(L, Raw<Snapshot>); lua_setfield(L, -2, "snapshot");
       lua_pushcfunction(L, Raw<SelectedUnits>); lua_setfield(L, -2, "units");
-      lua_pushcfunction(L, Raw<SelectionCount>); lua_setfield(L, -2, "count");
-      lua_pushcfunction(L, Raw<SelectionContains>); lua_setfield(L, -2, "contains");
       lua_setglobal(L, "selection");
-      lua_newtable(L);
-      lua_pushcfunction(L, Raw<SetDamage>);
-      lua_setfield(L, -2, "set_weapon1_base_damage");
-      lua_pushcfunction(L, Raw<SetCooldown>);
-      lua_setfield(L, -2, "set_weapon1_cooldown");
-      lua_pushcfunction(L, Raw<Weapon>);
-      lua_setfield(L, -2, "weapon1");
-      lua_setglobal(L, "war3");
       packages::install(L, classic::sessionPlan(), package, "main.lua");
       if (luaL_loadbufferx(L, source.data(), source.size(), ("@" + id + ".lua").c_str(), "t") != LUA_OK) {
         Log(lua_tostring(L, -1));
@@ -537,13 +623,14 @@ namespace {
     };
     if (!bind("on_create", Vm::Create, spec.onCreate) ||
         !bind("on_restore", Vm::Restore, spec.onRestore) ||
+        !bind("on_ui", Vm::UI, spec.onUI) ||
         !bind("on_frame", Vm::Frame, spec.onFrame)) return false;
     // Factories and actions can register timers without an on_frame handler.
     auto frame = std::move(spec.onFrame);
-    spec.onFrame = [vm, frame = std::move(frame)](ModState& state) {
+    spec.onFrame = [vm, frame = std::move(frame), hasUI = bool(spec.onUI)](ModState& state) {
       vm->Deliver(state);
       if (frame) frame(state);
-      if (frame || !vm->sessionTimers.empty()) vm->SessionFrame(&state);
+      if (frame || hasUI || !vm->sessionTimers.empty()) vm->SessionFrame(&state);
     };
 
     lua_getfield(L, 1, "on_end");
@@ -555,9 +642,14 @@ namespace {
   }
 }
 
-std::vector<ModSpec> DiscoverLuaMods() {
+void jass::RequireWorld(lua_State* L) {
+  Vm::State(L);
+}
+
+std::vector<ModSpec> DiscoverSessionMods() {
   std::vector<ModSpec> mods;
   std::set<std::string> failed;
+  auto included = classic::takeCompiledScripts();
   for (auto& package : classic::sessionPlan()) {
     if (std::any_of(package.imports.begin(), package.imports.end(),
                     [&](auto& name) { return failed.contains(name); })) {
@@ -565,14 +657,39 @@ std::vector<ModSpec> DiscoverLuaMods() {
       OutputDebugStringA(("SHW3 skipped dependent " + package.id + "\n").c_str());
       continue;
     }
-    if (package.main.empty())
-      continue;
-    auto vm = std::make_shared<Vm>(package.id);
-    ModSpec spec{};
-    if (!vm->Load(package) || !Describe(vm, spec)) {
+    if (package.main.empty() && package.compile.empty()) continue;
+    auto script = included.find(package.id);
+    // Restores can bypass compilation. A same-named map function alone
+    // must never arm an initializer or its companion Lua session.
+    if (!package.compile.empty() && script == included.end() && !mods::HasSavedModule(package.id)) {
       failed.insert(package.id);
-      vm->Log("package Session rejected");
       continue;
+    }
+    if (script != included.end() && !script->second.empty()) {
+      auto functions = classic::scriptFunctions();
+      auto signature = functions ? functions->signature(script->second) : std::nullopt;
+      if (!signature || signature->count || std::string_view(signature->returns) != "nothing") {
+        failed.insert(package.id);
+        SessionTrace(("invalid JASS initializer " + package.id + ": " + script->second).c_str());
+        continue;
+      }
+    }
+    ModSpec spec{package.id, 1};
+    if (!package.main.empty()) {
+      auto vm = std::make_shared<Vm>(package.id);
+      if (!vm->Load(package) || !Describe(vm, spec)) {
+        failed.insert(package.id);
+        vm->Log("package Session rejected");
+        continue;
+      }
+    }
+    if (script != included.end() && !script->second.empty()) {
+      // Share the package's existing saved marker. Restored Sessions never
+      // repeat trigger installation, even for a package with no Lua entry.
+      spec.onCreate = [init = script->second, create = std::move(spec.onCreate)](ModState& state) {
+        CallFn<int>("ExecuteFunc", init);
+        if (create) create(state);
+      };
     }
     mods.push_back(std::move(spec));
   }

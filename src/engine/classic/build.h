@@ -18,17 +18,42 @@ struct JassLayout {
   size_t nativeName = 0x18; // pointer-sized slots for name, function, uint32 argc and prototype
   size_t pool = 0x2874;
   size_t poolCount = 4;
+  size_t arrayCount = sizeof(size_t);
   bool byteBoolean{};
   size_t scriptInstance{}, scriptVtable{}, reverseKey{};
   std::variant<ReverseSymbols, IndexedSymbols> symbols{};
 };
-struct UnitLayout {
-  size_t typeNative, resolveCall, resolveUnit;
-  size_t attack, attackVtable;
-  // The older type native inlines the unit check around a manager lookup.
-  size_t game{}, manager{};
+struct InventoryLayout {
+  unsigned component, carrier, grants, capacity, first, stride;
+  unsigned declaredId; // Within each slot, zero for clients without per-item declarations.
+  size_t createItem{}, loadItem{}, wearText{}, removeGrant{};
 };
 
+struct HeroLayout {
+  unsigned component, strengthGrowth, agilityGrowth, intelligenceGrowth;
+};
+
+struct VitalLayout {
+  unsigned life, mana;
+  size_t addLife, addMana, addModifier, resolveProperty;
+  bool fast;
+  static constexpr size_t identity = 2 * sizeof(size_t);
+  static constexpr size_t rate = sizeof(size_t) == 8 ? 0xd4 : 0x7c;
+  static constexpr size_t references = sizeof(size_t);
+};
+
+struct MovementLayout {
+  size_t component, vtable, baseSpeed, multiplier, flatBonus, addSpeed;
+};
+struct WeaponLayout {
+  size_t dice, sides, base, bonus, cooldown, range, speed;
+};
+struct CombatLayout {
+  size_t attack, attackVtable, armor, armorType;
+  WeaponLayout weapon;
+  size_t addDice, addBase, addBonus, addSpeed, factorCall, speedFactor, addArmor;
+  static constexpr size_t flags = sizeof(size_t) == 8 ? 0x38 : 0x20;
+};
 enum class ReaderAbi { Fastcall, Stack, StackBool };
 enum class SourceApi { Fastcall, Cdecl, SharedDb };
 enum class EngineImage { Main, GameDll };
@@ -57,6 +82,10 @@ struct SourceBindings {
   size_t copyDb{}, retainSite{};
 };
 // Family columns follow objects::families. Table and owner offsets are bytes.
+// The item File and Reader are independent, but its Owner borrows UnitMetaData.
+constexpr objects::Kind metadataKind(objects::Kind kind) {
+  return kind == objects::Kind::Item ? objects::Kind::Unit : kind;
+}
 struct SourceViewLayout {
   size_t table;
   objects::ByKind<size_t> owner, readers, metadata, readerCtor, metadataCtor;
@@ -67,9 +96,24 @@ struct SourceViewLayout {
     size_t prefix[2], file, metadata;
   };
 };
+enum class ItemCall { Fastcall, EaxEsi, Cdecl };
+struct ItemLayout {
+  size_t init, row, drop, build, count;
+  ItemCall call;
+  size_t bindSlot;
+  static constexpr size_t storage = 0x238; // largest ItemData database, Win64
+  static constexpr size_t rowWords = 3;
+};
+// Upgrades have a Source like every other family. Their gameplay
+// records materialize per player, outside the global Definition pools.
+constexpr bool hasGlobalDefinition(objects::Kind kind) {
+  return kind != objects::Kind::Upgrade;
+}
 struct DefinitionLayout {
-  size_t tables[2], hash, init, bind, build, ability;
+  objects::ByKind<size_t> tables;
+  size_t hash, init, bind, build, ability;
   size_t listsWord, destructorSlot;
+  ItemLayout item;
   static constexpr size_t storage = 0xc28;
   static constexpr size_t maskWord = 9, bucketWords = 3, headWord = 2;
 };
@@ -93,7 +137,6 @@ struct PublicationLayout {
   size_t abilityProfileWord = 10;
   static constexpr size_t definitionLinkWord = 1, profileLinkWord = 2;
 };
-enum class WeaponAccess { Component, Blz };
 struct ObjectLayout {
   size_t caller, load, callback, readFile, streamVtable;
   objects::ByKind<size_t> files;
@@ -103,29 +146,123 @@ struct ObjectLayout {
   bool byteResult() const { return reader == ReaderAbi::StackBool; }
 };
 
-enum class PlayerApi { Manager, Fastcall, Stack };
-struct SelectionLayout {
-  PlayerApi playerApi;
-  size_t playerCall, resolvePlayer, selection;
+enum class ResolverApi { Manager, Fastcall, Stack };
+enum class ActivationAbi { Standard, ExtraFlag };
+struct SpellLayout {
+  // The remaining-time getter is shared by the CAbilitySpell family.
+  size_t remaining, remainingSlot, startSlot;
+  size_t durationSlot() const { return remainingSlot + 4; }
+  size_t endSlot() const { return startSlot + 1; }
+  size_t manaSlot() const { return startSlot + 12; }
+};
+struct AbilityLayout {
+  size_t head, resolveLink, resolveOwner;
+  size_t disable, enable, notifyOwner;
+  static constexpr size_t notifyOwnerCall = sizeof(size_t) == 8 ? 9 : 3;
+  ActivationAbi activation = ActivationAbi::Standard;
+  static constexpr size_t next = sizeof(size_t) == 8 ? 0x40 : 0x24;
+  static constexpr size_t owner = sizeof(size_t) == 8 ? 0x50 : 0x30;
+  static constexpr size_t id = owner + sizeof(size_t);
+  static constexpr size_t permanenceCount = id + 4;
+  static constexpr size_t disableCount = permanenceCount + 4;
+  static constexpr size_t hideCount = disableCount + 4;
+  static constexpr size_t level = sizeof(size_t) == 8 ? 0x74 : 0x50;
+};
+struct HandleLayout {
   size_t handleCall, toHandle;
-  size_t managerCall{}, manager{}, game{};
+  size_t managerCall{};
+};
+struct AgentLayout {
+  ResolverApi api;
+  size_t resolve, tag;
+  // Native -> optional helper -> resolver. The inline variant instead
+  // shares a checked agent cast with the standalone resolver.
+  size_t helperCall, helper, call;
+  size_t castCall{};
+  size_t manager{}, game{};
 };
 
+enum class ScriptReaderAbi { NextSource, NextBuffer };
 struct GameBuild {
   EngineImage image;
   DWORD timestamp, imageSize;
   size_t getInstance, lookupNative, lookupCall;
   size_t update, clockCall, clockSetter, reset;
+  struct Graphics {
+    enum class Callback { EndScene, Submit };
+    enum class Backend { D3D8, D3D9 };
+    size_t entry, device;
+    Callback callback;
+    Backend backend;
+    std::string_view prefix; // Exact entry instruction bytes for this build, checked before attaching.
+  } graphics;
   size_t internCode, codeName, resolveCode;
   size_t internCall, writeCodeCall, readCodeCall;
   size_t vmCode, vmSymbols;
   size_t internString, stringSite; // VM member and its call or tail jump
+  struct {
+    size_t entry;
+    ScriptReaderAbi abi;
+    size_t globals, path, cursor;
+    uint32_t prefix;
+  } scriptReader;
   bool hasTables;
-  UnitLayout units;
-  SelectionLayout selection;
+  CombatLayout combat;
+  MovementLayout movement;
+  VitalLayout vitals;
+  InventoryLayout inventory;
+  struct {
+    size_t detach, begin, end, canUse;
+  } grantOps;
+  HeroLayout hero;
+  AbilityLayout ability;
+  SpellLayout spell;
+  struct VariantLayout {
+    size_t build, insert;
+    bool stackId, taggedEnd, nativeCopy;
+    static constexpr size_t cached = sizeof(size_t) == 8 ? 0x78 : 0x54;
+  } variant;
+  struct AbilityFactoryLayout {
+    size_t create, definitionReturn;
+  } abilityFactory;
+  struct AppearanceLayout {
+    size_t itemRefresh, position, environment;
+    unsigned unitTint, itemType, itemTint, pathWord, modelSlot;
+    bool fastSample;
+    static constexpr unsigned sprite = sizeof(size_t) == 8 ? 0x48 : 0x28;
+    static constexpr size_t model = 8 * sizeof(size_t), pathText = 7 * sizeof(size_t);
+  } appearance;
+  struct AnimationLayout {
+    size_t count, describe, play;
+    unsigned unitRate;
+    struct Channel {
+      unsigned offset;
+      size_t callback, bind;
+      // Relative to the controller, shared across builds. Only its base moves.
+      static constexpr size_t function = 4 * sizeof(size_t), context = 5 * sizeof(size_t),
+                              time = 6 * sizeof(size_t);
+    } position, rotation;
+    static constexpr unsigned positionId = 1, rotationId = 4;
+    bool fast;
+  } animation;
+  struct AttachmentLayout {
+    size_t resolve, create, rebind;
+    bool fast;
+    // Child Sprite fields, distinct from the saved CEffectImage labels below.
+    static constexpr size_t parentSprite = 9 * sizeof(size_t), pointIndex = 10 * sizeof(size_t) + 6;
+    static constexpr unsigned capacity = 10, tags = sizeof(size_t) == 8 ? 0x88 : 0x50;
+    static constexpr unsigned target = tags + capacity * sizeof(uint32_t);
+  } attachment;
+  size_t changeType;
+  size_t selection;
+  HandleLayout handles;
+  AgentLayout agents;
   struct Assembly {
     size_t entry, layer, firstCall, secondCall;
-    ::objects::ByKind<unsigned> category{0, 4};
+    // The native File factory dispatches on the low 32 bits of Owner word 1.
+    // Values are shared by all Classic builds, independent of Kind ordinals.
+    static constexpr ::objects::ByKind<unsigned> category{
+        /* Unit */ 0, /* Ability */ 4, /* Item */ 1, /* Upgrade */ 6};
   } assembly;
   ObjectLayout objects;
   std::string_view framePrefix;
@@ -139,8 +276,6 @@ struct GameBuild {
   size_t vmCount = 0x8c;
   bool stackGlobals{};
   JassLayout jass{};
-  WeaponAccess weapon = WeaponAccess::Component;
-  unsigned weaponIndex{};
   const SourceBindings* source;
   std::optional<SourceViewLayout> view;
   std::optional<DefinitionLayout> definitions;
@@ -154,3 +289,4 @@ struct GameBuild {
 inline size_t g_engineBase{};
 inline const GameBuild* g_build{};
 bool InstallSessionHooks(size_t base, const GameBuild& build);
+void StartSessionUI();
