@@ -501,6 +501,7 @@
         "player": {"signature": "upgrade.player -> player", "summary": "研究所属的玩家。"},
         "type_id": {"signature": "upgrade.type_id -> string", "summary": "公开科技的四字节 rawcode。"},
         "level": {"signature": "upgrade.level -> integer", "summary": "当前已完成等级，只读。"},
+        "pending_count": {"signature": "upgrade.pending_count -> integer", "summary": "只读。原生账本中这项科技的预留数量，含等待和正在进行的研究。"},
         "max_allowed": {"signature": "upgrade.max_allowed -> integer", "summary": "可读写的玩家上限，-1 表示不另设限制。不取消在研项目。"},
         "set_level": {"signature": "upgrade:set_level(level: integer) -> boolean", "summary": "请求非负等级，返回是否达到。1.20e 至 1.27a 不能降级。"},
         "add_level": {"signature": "upgrade:add_level(amount: integer) -> boolean", "summary": "原生增加非负等级，返回是否完全达到目标。"}
@@ -1065,7 +1066,17 @@
       "list": {
         "[integer]": "object"
       },
+      "Requirement": {
+        "target": "UnitDefinition|UpgradeDefinition|string",
+        "amount": "integer?"
+      },
+      "Requirements": {
+        "[integer]": "Requirement",
+        "append": "fun(self: Requirements, entry: Requirement)",
+        "remove": "fun(self: Requirements, target: UnitDefinition|UpgradeDefinition|string)"
+      },
       "UnitDefinition": {
+        "requirements": "Requirements",
         "life": "LifeFields",
         "strength": "AttributeFields",
         "agility": "AttributeFields",
@@ -1112,6 +1123,7 @@
         "time": "integer?"
       },
       "UpgradeLevel": {
+        "requirements": "Requirements",
         "name": "string?",
         "tip": "string?",
         "ubertip": "string?",

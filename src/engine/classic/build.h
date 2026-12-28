@@ -255,6 +255,7 @@ struct GameBuild {
   } attachment;
   size_t changeType;
   size_t selection;
+  size_t playerTechCount;
   HandleLayout handles;
   AgentLayout agents;
   struct Assembly {

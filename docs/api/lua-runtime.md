@@ -228,6 +228,7 @@ unit、item 和 destructable 继承此只读属性。请在 Session 处理函数
 | `player` | `upgrade.player -> player` | 研究所属的玩家。 | `upgrades::Read` |
 | `type_id` | `upgrade.type_id -> string` | 公开科技的四字节 rawcode。 | `upgrades::Read` |
 | `level` | `upgrade.level -> integer` | 当前已完成等级，只读。 | `upgrades::Read` |
+| `pending_count` | `upgrade.pending_count -> integer` | 只读。原生账本中这项科技的预留数量，含等待和正在进行的研究。 | `upgrades::Read` |
 | `max_allowed` | `upgrade.max_allowed -> integer` | 可读写的玩家上限，-1 表示不另设限制。不取消在研项目。 | `upgrades::Read` |
 | `set_level` | `upgrade:set_level(level: integer) -> boolean` | 请求非负等级，返回是否达到。1.20e 至 1.27a 不能降级。 | `upgrades::Read` |
 | `add_level` | `upgrade:add_level(amount: integer) -> boolean` | 原生增加非负等级，返回是否完全达到目标。 | `upgrades::Read` |
@@ -448,6 +449,8 @@ local upgradeAliases={level_count="glvl",gold_cost="gglb",lumber_cost="glmb",tim
 | `ItemDefinition` | object | `model: string?`, `abilities: list`, `gold_cost: integer?`, `lumber_cost: integer?`, `stock: StockFields` |
 | `LifeFields` | — | `max: integer?` |
 | `Position` | — | `x: number`, `y: number`, `z: number` |
+| `Requirement` | — | `target: UnitDefinition\|UpgradeDefinition\|string`, `amount: integer?` |
+| `Requirements` | — | `[integer]: Requirement`, `append: fun(self: Requirements, entry: Requirement)`, `remove: fun(self: Requirements, target: UnitDefinition\|UpgradeDefinition\|string)` |
 | `Rotation` | — | `yaw: number`, `pitch: number`, `roll: number` |
 | `ScriptArray` | — | `[integer]: ScriptScalar?` |
 | `ScriptFunction` | — | `name: string`, `returns: ScriptReturn?`, `parameters: ScriptType[]?` |
@@ -456,10 +459,10 @@ local upgradeAliases={level_count="glvl",gold_cost="gglb",lumber_cost="glmb",tim
 | `SelectionSnapshot` | — | `focus: unit\|item\|nil`, `units: unit[]`, `subgroups: unit[][]`, `active: integer?` |
 | `Sequence` | — | `index: integer`, `name: string`, `duration: number` |
 | `StockFields` | — | `max: integer?`, `start: integer?`, `regen: integer?` |
-| `UnitDefinition` | object | `life: LifeFields`, `strength: AttributeFields`, `agility: AttributeFields`, `intelligence: AttributeFields`, `attacks: AttackFields[]`, `model: string?`, `abilities: list`, `hero_abilities: list`, `upgrades: list`, `researches: list`, `sells: list` |
+| `UnitDefinition` | object | `requirements: Requirements`, `life: LifeFields`, `strength: AttributeFields`, `agility: AttributeFields`, `intelligence: AttributeFields`, `attacks: AttackFields[]`, `model: string?`, `abilities: list`, `hero_abilities: list`, `upgrades: list`, `researches: list`, `sells: list` |
 | `UpgradeDefinition` | object | `levels: UpgradeLevel[]`, `effects: UpgradeEffect[]`, `level_count: integer?`, `gold_cost: integer?`, `lumber_cost: integer?`, `time: integer?` |
 | `UpgradeEffect` | — | `kind: string?`, `base: number?`, `increment: number?`, `code: AbilityDefinition\|UnitDefinition\|nil` |
-| `UpgradeLevel` | — | `name: string?`, `tip: string?`, `ubertip: string?`, `art: string?` |
+| `UpgradeLevel` | — | `requirements: Requirements`, `name: string?`, `tip: string?`, `ubertip: string?`, `art: string?` |
 | `WindowRect` | — | `x: number`, `y: number`, `width: number`, `height: number` |
 | `ability` | agent | — |
 | `agent` | handle | — |
