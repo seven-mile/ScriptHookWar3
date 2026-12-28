@@ -11,9 +11,23 @@ namespace classic {
     auto& changes = candidate.changes;
     auto keys = changes.modified;
     keys.insert(changes.added.begin(), changes.added.end());
-    keys.insert(changes.consumers.begin(), changes.consumers.end());
     constexpr std::array passes{Kind::Upgrade, Kind::Ability, Kind::Item, Kind::Unit};
     static_assert(std::ranges::is_permutation(passes, objects::families, {}, {}, &objects::Family::kind));
+    // Unit and Item builders can reject the stock parent after the source
+    // switch. Ability checks at attachment instead. Keep its row publishable.
+    for (const auto& key : keys) {
+      if (key.kind != Kind::Unit && key.kind != Kind::Item) continue;
+      const auto base = source.baseId(candidate.edits, key);
+      if (base.empty()) continue; // Profile-only rows such as HERO.
+      const auto& row = source.tables.at(objects::family(key.kind).data).at(base);
+      const auto version = row.find("version");
+      if (version == row.end()) continue;
+      if (version->second.size() != 1 || !acceptsVersion(version->second.front() - '0'))
+        return Publication::Rejected;
+    }
+    // A cold, unchanged consumer can be visible in the sheet without a
+    // live Definition. It must not veto edits to a referenced type.
+    keys.insert(changes.consumers.begin(), changes.consumers.end());
     if (!install())
       return Publication::Rejected;
     std::vector<Record> batch;

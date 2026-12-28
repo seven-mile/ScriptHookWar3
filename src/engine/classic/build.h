@@ -109,11 +109,14 @@ struct ItemLayout {
 constexpr bool hasGlobalDefinition(objects::Kind kind) {
   return kind != objects::Kind::Upgrade;
 }
+enum class RuleAbi { FastcallInt, CdeclInt, CdeclBool };
 struct DefinitionLayout {
   objects::ByKind<size_t> tables;
   size_t hash, init, bind, build, ability;
   size_t listsWord, destructorSlot;
   ItemLayout item;
+  size_t acceptsVersion;
+  RuleAbi ruleAbi;
   static constexpr size_t storage = 0xc28;
   static constexpr size_t maskWord = 9, bucketWords = 3, headWord = 2;
 };
