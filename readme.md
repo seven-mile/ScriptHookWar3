@@ -22,7 +22,8 @@ msbuild ScriptHookWar3.sln /p:Configuration=Release /p:Platform=x64
 | `Release/ScriptHookWar3.asi` | 1.20e、1.24e、1.27a、1.29.2、1.31.1 x86 |
 | `x64/Release/ScriptHookWar3.asi` | 1.31.1 x64 |
 
-3.0.1.24371 x64 的启动环境已接入这一份 ASI；它的引擎 ABI 尚未纳入 Adapter。
+3.0.1.24371 x64 的启动环境由 [Runtime Adapter](src/runtime/runtime_adapter.cpp) 按
+[版本表](src/runtime/builds.inc)匹配并接入这一份 ASI；它的引擎 ABI 尚未纳入 Classic Adapter。
 
 ## 安装与确认
 

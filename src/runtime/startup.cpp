@@ -6,18 +6,6 @@
 #include <atomic>
 #include <cstdint>
 
-namespace {
-
-constexpr LONG kIdle = 0;
-constexpr LONG kPreparing = 1;
-constexpr LONG kActive = 2;
-constexpr LONG kInactive = 3;
-constexpr LONG kFailed = 4;
-
-volatile LONG g_state = kIdle;
-
-}  // namespace
-
 #ifdef _M_X64
 
 extern "C" void ShwStartupInstrumentationCallbackStub();
@@ -37,23 +25,6 @@ struct InstrumentationInfo {
   PVOID callback;
 };
 
-// Warcraft III 3.0.1.24371 x86_64 and the loader distributed with it.
-constexpr ULONG kMainTimestamp = 0x6ad67f77;
-constexpr ULONG kMainImageSize = 0x0e1ee000;
-constexpr ULONG kLoaderTimestamp = 0x6a7e7497;
-constexpr ULONG kLoaderImageSize = 0x02620000;
-
-// The loader chooses its startup continuation at this exception checkpoint.
-// The accepted continuation is the state observed on its normal startup path
-// for the build above: stack frame offset and the flags restored by that path.
-// The clear mask only removes condition, direction, and overflow state; callers
-// retain unrelated processor flags supplied by the dispatch path.
-constexpr ULONG kStartupCheckpointRva = 0xaaba40;
-constexpr ULONG kReadyContinuationRva = 0xaad4b6;
-constexpr ULONG64 kReadyStackOffset = 0x458;
-constexpr ULONG kReadyFlagClearMask = 0x8d5;
-constexpr ULONG kReadyFlags = 0x246;
-
 volatile LONG g_internalCallDepth{};
 volatile LONG64 g_originalSlotHandler{};
 uintptr_t g_slotAddress{};
@@ -62,6 +33,7 @@ uintptr_t g_protectReturnPoint{};
 NtProtectVirtualMemoryFn g_ntProtectRaw{};
 PVOID g_veh{};
 std::atomic<uintptr_t> g_loaderBase{};
+std::atomic<const runtime::RuntimeBuild*> g_build{};
 
 bool ReadPe64Identity(HMODULE module, uintptr_t* base, ULONG* timestamp,
                       ULONG* imageSize) noexcept {
@@ -83,25 +55,20 @@ bool ReadPe64Identity(HMODULE module, uintptr_t* base, ULONG* timestamp,
   return true;
 }
 
-bool IsSupportedMainImage() noexcept {
-  uintptr_t base = 0;
-  ULONG timestamp = 0;
-  ULONG imageSize = 0;
-  return ReadPe64Identity(GetModuleHandleW(nullptr), &base, &timestamp,
-                          &imageSize) &&
-         timestamp == kMainTimestamp && imageSize == kMainImageSize;
-}
-
 uintptr_t VerifiedLoaderBase() noexcept {
   const uintptr_t cached = g_loaderBase.load(std::memory_order_acquire);
   if (cached) return cached;
+  const runtime::RuntimeBuild* build =
+      g_build.load(std::memory_order_acquire);
+  if (!build) return 0;
 
   uintptr_t base = 0;
   ULONG timestamp = 0;
   ULONG imageSize = 0;
-  if (!ReadPe64Identity(GetModuleHandleW(L"war3_loader.dll"), &base,
+  if (!ReadPe64Identity(GetModuleHandleW(build->loader.module), &base,
                         &timestamp, &imageSize) ||
-      timestamp != kLoaderTimestamp || imageSize != kLoaderImageSize)
+      timestamp != build->loader.timestamp ||
+      imageSize != build->loader.imageSize)
     return 0;
 
   uintptr_t expected = 0;
@@ -200,18 +167,22 @@ void NTAPI StartupDispatchBridge(PEXCEPTION_RECORD record,
                                  PCONTEXT context) noexcept {
   if (!record || !context) return;
 
+  const runtime::RuntimeBuild* build =
+      g_build.load(std::memory_order_acquire);
   const uintptr_t loader = VerifiedLoaderBase();
-  if (loader && record->ExceptionCode == EXCEPTION_BREAKPOINT &&
+  if (build && loader && record->ExceptionCode == EXCEPTION_BREAKPOINT &&
       static_cast<uintptr_t>(context->Rip) ==
-          loader + kStartupCheckpointRva) {
+          loader + build->startup.checkpointRva) {
+    const runtime::StartupAbi& abi = build->startup;
     context->Rsp =
-        static_cast<uintptr_t>(context->Rbp) + kReadyStackOffset;
-    context->Rip = loader + kReadyContinuationRva;
+        static_cast<uintptr_t>(context->Rbp) +
+        static_cast<uintptr_t>(abi.readyFrameOffset);
+    context->Rip = loader + abi.readyContinuationRva;
     record->ExceptionAddress =
         reinterpret_cast<PVOID>(static_cast<uintptr_t>(context->Rip));
     context->EFlags =
-        (context->EFlags & ~static_cast<DWORD>(kReadyFlagClearMask)) |
-        kReadyFlags;
+        (context->EFlags & ~static_cast<DWORD>(abi.flagClearMask)) |
+        abi.acceptedFlags;
   }
 
   const auto original = reinterpret_cast<ProcessInstrumentationCallback>(
@@ -251,16 +222,9 @@ extern "C" void ShwStartupInstrumentationCallbackCapture(
 
 #endif
 
-bool PrepareStartupEnvironment() noexcept {
+bool PrepareStartupEnvironment(const runtime::RuntimeBuild& build) noexcept {
 #ifdef _M_X64
-  const LONG prior =
-      InterlockedCompareExchange(&g_state, kPreparing, kIdle);
-  if (prior != kIdle) return prior == kActive;
-
-  if (!IsSupportedMainImage()) {
-    InterlockedExchange(&g_state, kInactive);
-    return false;
-  }
+  g_build.store(&build, std::memory_order_release);
 
   const HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
   g_ntProtectRaw = reinterpret_cast<NtProtectVirtualMemoryFn>(
@@ -272,14 +236,14 @@ bool PrepareStartupEnvironment() noexcept {
       g_ntProtectRaw ? LocateProtectReturnPoint(g_ntProtectRaw) : 0;
   if (!setProcessInformation || !protectReturnPoint ||
       !LocateExceptionDispatchSlot()) {
-    InterlockedExchange(&g_state, kFailed);
+    g_build.store(nullptr, std::memory_order_release);
     return false;
   }
   g_protectReturnPoint = protectReturnPoint;
 
   g_veh = AddVectoredExceptionHandler(1, StartupExceptionHandler);
   if (!g_veh) {
-    InterlockedExchange(&g_state, kFailed);
+    g_build.store(nullptr, std::memory_order_release);
     return false;
   }
 
@@ -291,19 +255,14 @@ bool PrepareStartupEnvironment() noexcept {
   if (status < 0) {
     RemoveVectoredExceptionHandler(g_veh);
     g_veh = nullptr;
-    InterlockedExchange(&g_state, kFailed);
+    g_build.store(nullptr, std::memory_order_release);
     return false;
   }
 
   VerifiedLoaderBase();
-  InterlockedExchange(&g_state, kActive);
   return true;
 #else
-  InterlockedExchange(&g_state, kInactive);
+  (void)build;
   return false;
 #endif
-}
-
-bool StartupEnvironmentActive() noexcept {
-  return InterlockedCompareExchange(&g_state, 0, 0) == kActive;
 }
