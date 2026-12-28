@@ -35,13 +35,13 @@
 
 | 名称 | 签名 | 说明 | C++ 实现 |
 | --- | --- | --- | --- |
-| `window` | `ui.window(title: string, draw: fun(), initial?: WindowRect)` | 显示当前包的窗口。展开时立即执行 draw，不可嵌套窗口。 | `ui::window` |
+| `window` | `ui.window(title: string, draw: fun(), initial?: WindowRect)` | 显示当前包的窗口。initial 使用逻辑坐标。展开时立即执行 draw，不可嵌套窗口。 | `ui::window` |
 | `id` | `ui.id(key: string\|integer, draw: fun())` | 在窗口内为同名控件划分 ID 作用域，立即执行 draw。整数 ID 按十进制字符串处理。 | `ui::id` |
-| `text` | `ui.text(text: string)` | 在窗口中显示纯文本，不解释格式码。 | `ui::text` |
+| `text` | `ui.text(text: string)` | 在窗口中显示 UTF-8 纯文本，不解释格式码。 | `ui::text` |
 | `same_line` | `ui.same_line()` | 把下一个控件放在与前一个控件相同的行。 | `ui::same_line` |
 | `separator` | `ui.separator()` | 在当前窗口添加分隔线。 | `ui::separator` |
-| `drag_int` | `ui.drag_int(label: string, value: integer, speed?: number, min?: integer, max?: integer) -> boolean, integer` | 水平拖动有符号 32 位整数，返回本次是否改变和新值。默认每像素 1，拖动时限幅。 | `ui::drag_int` |
-| `drag_float` | `ui.drag_float(label: string, value: number, speed?: number, min?: number, max?: number) -> boolean, number` | 水平拖动有限数值，返回本次是否改变和新值。默认每像素 0.1，显示三位小数，保留未改动的精度。 | `ui::drag_float` |
+| `drag_int` | `ui.drag_int(label: string, value: integer, speed?: number, min?: integer, max?: integer) -> boolean, integer` | 水平拖动有符号 32 位整数，返回本次是否改变和新值。默认每逻辑单位 1，拖动时限幅。 | `ui::drag_int` |
+| `drag_float` | `ui.drag_float(label: string, value: number, speed?: number, min?: number, max?: number) -> boolean, number` | 水平拖动有限数值，返回本次是否改变和新值。默认每逻辑单位 0.1，显示三位小数，保留未改动的精度。 | `ui::drag_float` |
 | `button` | `ui.button(label: string) -> boolean` | 按钮在本次界面更新中被点击时返回 true。 | `ui::button` |
 | `checkbox` | `ui.checkbox(label: string, value: boolean) -> boolean, boolean` | 依次返回值是否改变、操作后的布尔值。调用者保存新值。 | `ui::checkbox` |
 

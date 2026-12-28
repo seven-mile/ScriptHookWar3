@@ -1,5 +1,23 @@
 -- Only stable IDs, descriptor copies and plain numbers survive a read.
 local families = {"units", "items", "abilities", "upgrades"}
+local nameField = {units="unam", items="unam", abilities="anam", upgrades="gnam"}
+
+-- Keep map text out of ImGui IDs. Names may repeat, contain ## or carry color codes.
+local function displayName(data, family, id, level)
+    local row = data[family][id]
+    local field = nameField[family]
+    local meta = data.schema[family]:field(field)
+    if row and meta and meta.levelled then row = row.levels[math.max(level, 1)] end
+    local name = row and meta and row[field]
+    if (not name or name == "" or name == "_") and #id == 4 then
+        name = jass.call("GetObjectName", (string.unpack(">I4", id)))
+    end
+    if type(name) ~= "string" or not utf8.len(name) then return "(unnamed)" end
+    name = name:gsub("|[cC]%x%x%x%x%x%x%x%x", ""):gsub("|[rR]", ""):gsub("|[nN]", " "):gsub("%c", " ")
+    if name == "" or name == "_" or name == "-" then return "(unnamed)" end
+    return name
+end
+
 local function page(label, current, count, size)
     local pages = math.max(1, math.ceil(count / size))
     current = math.min(current, pages)
@@ -37,6 +55,7 @@ local function at(data, family, id, level)
 end
 
 return function(objects)
+    local pageNames, namedPage
     local family, ids, index = "units", nil, 1
     local id, level, fields, fieldPage = nil, 0, nil, 1
     local draft, pending, status = {}, false, ""
@@ -52,6 +71,7 @@ return function(objects)
         end
         family, id, level, fields, fieldPage = kind, code, 0, nil, 1
         ids, index, status = nil, 1, ""
+        namedPage = nil
     end
 
     local function publish()
@@ -84,16 +104,27 @@ return function(objects)
             ids = objects.read(function(data) return data[family]:ids() end)
         end
         ui.text(family .. "   /   " .. #ids .. " definitions")
-        local perPage = 32
+        local perPage = 12
         index = page("Page", index, #ids, perPage)
         local start = (index - 1) * perPage + 1
-        for i = start, math.min(start + perPage - 1, #ids) do
-            if (i - start) % 8 ~= 0 then ui.same_line() end
+        local last = math.min(start + perPage - 1, #ids)
+        if namedPage ~= index then
+            pageNames = objects.read(function(data)
+                local names = {}
+                for i = start, last do names[i] = displayName(data, family, ids[i], 0) end
+                return names
+            end)
+            namedPage = index
+        end
+        for i = start, last do
             local code = ids[i]
             if ui.button(code) then
                 id, level, fields, fieldPage, status = code, 0, nil, 1, ""
+                namedPage = nil
                 return
             end
+            ui.same_line()
+            ui.text(pageNames[i])
         end
     end
 
@@ -120,6 +151,7 @@ return function(objects)
             end
             row = at(data, family, id, level)
             if not row then ui.text("Level unavailable") return end
+            ui.text(displayName(data, family, id, level))
             if not fields then fields = numeric(data.schema[family], row) end
             if #fields == 0 then ui.text("No numeric fields") return end
             local perPage = 10
