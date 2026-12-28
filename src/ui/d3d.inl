@@ -15,21 +15,47 @@ namespace ui {
       return p.hFocusWindow;
     }
 
-    template<class Backend> IUnknown* upload(void* raw) {
+    template<class Backend> SIZE target(void* raw) {
       Backend backend{static_cast<typename Backend::Device*>(raw)};
-      unsigned char* pixels;
-      int w, h;
-      ImGui::GetIO().Fonts->GetTexDataAsRGBA32(&pixels, &w, &h);
-      typename Backend::Texture* atlas{};
-      if (FAILED(backend.create(w, h, &atlas))) return nullptr;
-      D3DLOCKED_RECT bits{};
-      if (SUCCEEDED(atlas->LockRect(0, &bits, nullptr, 0))) {
-        for (int y = 0; y < h; ++y)
-          memcpy(static_cast<char*>(bits.pBits) + y * bits.Pitch, pixels + y * w * 4, w * 4);
-        if (SUCCEEDED(atlas->UnlockRect(0))) return atlas;
+      typename Backend::Surface* surface{};
+      if (FAILED(backend.current(&surface))) return {};
+      D3DSURFACE_DESC desc{};
+      const auto hr = surface->GetDesc(&desc);
+      surface->Release();
+      if (FAILED(hr)) return {};
+      return {LONG(desc.Width), LONG(desc.Height)};
+    }
+
+    // ImGui 1.92 rasterizes glyphs on demand. Old and new atlases may both
+    // be referenced by commands in the frame in which an atlas grows.
+    template<class Backend> bool sync(Backend& backend, ImTextureData& tex) {
+      auto* gpu = reinterpret_cast<typename Backend::Texture*>(uintptr_t(tex.GetTexID()));
+      if (tex.Status == ImTextureStatus_WantDestroy) {
+        if (gpu) gpu->Release();
+        tex.SetTexID(ImTextureID_Invalid);
+        tex.SetStatus(ImTextureStatus_Destroyed);
+        return true;
       }
-      atlas->Release();
-      return nullptr;
+      const bool create = tex.Status == ImTextureStatus_WantCreate;
+      if (!create && tex.Status != ImTextureStatus_WantUpdates) return true;
+      if (tex.Format != ImTextureFormat_RGBA32) return false;
+      if (create && FAILED(backend.create(tex.Width, tex.Height, &gpu))) return false;
+      const auto r = tex.UpdateRect;
+      RECT rect{r.x, r.y, r.x + r.w, r.y + r.h};
+      if (create) rect = {0, 0, tex.Width, tex.Height};
+      D3DLOCKED_RECT bits{};
+      if (SUCCEEDED(gpu->LockRect(0, &bits, &rect, 0))) {
+        for (int y = rect.top; y < rect.bottom; ++y)
+          memcpy(static_cast<char*>(bits.pBits) + (y - rect.top) * bits.Pitch,
+                 tex.GetPixelsAt(rect.left, y), (rect.right - rect.left) * 4);
+        if (SUCCEEDED(gpu->UnlockRect(0))) {
+          tex.SetTexID(ImTextureID(uintptr_t(gpu)));
+          tex.SetStatus(ImTextureStatus_OK);
+          return true;
+        }
+      }
+      if (create) gpu->Release();
+      return false;
     }
 
     // D3D8 has no scissor rectangle. Map the clip rectangle to the complete
@@ -48,9 +74,14 @@ namespace ui {
       return SUCCEEDED(d->SetViewport(&view)) && SUCCEEDED(d->SetTransform(D3DTS_PROJECTION, &projection));
     }
 
-    template<class Backend> bool draw(void* raw, IUnknown* atlas, ImDrawData* data) {
+    template<class Backend> bool draw(void* raw, ImDrawData* data) {
       auto* d = static_cast<typename Backend::Device*>(raw);
       Backend backend{d};
+      if (data->Textures)
+        for (auto* tex : *data->Textures)
+          if (!sync(backend, *tex)) return false;
+      const auto scale = data->FramebufferScale;
+      const ImVec2 size{data->DisplaySize.x * scale.x, data->DisplaySize.y * scale.y};
       if (!backend.save()) return false;
       backend.setup();
       D3DMATRIX identity{};
@@ -72,7 +103,6 @@ namespace ui {
       d->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
       d->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
       d->SetRenderState(D3DRS_COLORWRITEENABLE, 15);
-      d->SetTexture(0, static_cast<typename Backend::Texture*>(atlas));
       d->SetTextureStageState(0, D3DTSS_TEXCOORDINDEX, 0);
       d->SetTextureStageState(0, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
       d->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_MODULATE);
@@ -90,11 +120,14 @@ namespace ui {
         vertices.reserve(list->VtxBuffer.Size);
         for (const auto& v : list->VtxBuffer) {
           DWORD c = v.col;
-          vertices.push_back({v.pos.x, v.pos.y, 0.5f, (c & 0xff00ff00) | ((c & 255) << 16) |
+          vertices.push_back({v.pos.x * scale.x, v.pos.y * scale.y, 0.5f, (c & 0xff00ff00) | ((c & 255) << 16) |
                               ((c >> 16) & 255), v.uv.x, v.uv.y});
         }
         for (const auto& cmd : list->CmdBuffer) {
-          if (!cmd.ElemCount || cmd.UserCallback || !clip(d, cmd.ClipRect, data->DisplaySize)) continue;
+          const auto r = cmd.ClipRect;
+          if (!cmd.ElemCount || cmd.UserCallback ||
+              !clip(d, {r.x * scale.x, r.y * scale.y, r.z * scale.x, r.w * scale.y}, size)) continue;
+          d->SetTexture(0, reinterpret_cast<typename Backend::Texture*>(uintptr_t(cmd.GetTexID())));
           if (FAILED(d->DrawIndexedPrimitiveUP(D3DPT_TRIANGLELIST, 0, UINT(vertices.size()) - cmd.VtxOffset,
                      cmd.ElemCount / 3, list->IdxBuffer.Data + cmd.IdxOffset, D3DFMT_INDEX16,
                      vertices.data() + cmd.VtxOffset, sizeof(Vertex)))) return false;

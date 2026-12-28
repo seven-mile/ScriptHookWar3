@@ -32,6 +32,28 @@ namespace {
     assert(lua_gettop(L) == 0 && !frame.inWindow);
   }
 
+  void coordinates() {
+    // A virtualized 96-DPI game and a per-monitor-aware 192-DPI game
+    // expose the same logical surface on a 200% desktop.
+    const auto legacy = ui::Metrics::from({1280,720}, {1280,720}, 96, 1);
+    const auto native = ui::Metrics::from({2560,1440}, {2560,1440}, 192, 1);
+    assert(legacy.display.x == native.display.x && legacy.display.y == native.display.y);
+    assert(legacy.density.x == 1 && native.density.y == 2);
+    const ui::Rect panel{{20,30}, {100,50}};
+    for (auto m : {legacy, native}) {
+      auto pos = m.logical(20 * m.scale, 30 * m.scale);
+      assert(panel.contains(pos.x, pos.y));
+      pos = m.logical(120 * m.scale, 30 * m.scale);
+      assert(!panel.contains(pos.x, pos.y));
+    }
+    // Window, logical layout and target can all have different sizes.
+    auto zoom = ui::Metrics::from({1200,900}, {1600,900}, 144, 1.25f);
+    auto p = zoom.logical(600,450);
+    assert(p.x == 320 && p.y == 240);
+    assert(p.x * zoom.density.x == 800 && p.y * zoom.density.y == 450);
+    assert(ui::Metrics::from({800,600}, {800,600}, 0, 1).scale == 1);
+  }
+
   void input() {
     ui::Pointer m;
     assert(!m.route(0, true, false) && !m.route(2, true, true));
@@ -46,6 +68,7 @@ namespace {
 }
 
 int main() {
+  coordinates();
   input();
   ImGui::CreateContext();
   auto& io = ImGui::GetIO();

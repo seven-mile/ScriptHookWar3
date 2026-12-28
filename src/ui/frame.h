@@ -7,6 +7,20 @@
 #include <vector>
 
 namespace ui {
+  // Windows messages use client coordinates. ImGui uses logical units.
+  // Only the renderer and the font rasterizer need the target pixel density.
+  struct Metrics {
+    float scale;
+    ImVec2 display, density;
+
+    static Metrics from(ImVec2 client, ImVec2 target, unsigned dpi, float zoom) {
+      const float scale = (dpi ? dpi : 96) / 96.f * zoom;
+      const ImVec2 size{client.x / scale, client.y / scale};
+      return {scale, size, {target.x / size.x, target.y / size.y}};
+    }
+    ImVec2 logical(float x, float y) const { return {x / scale, y / scale}; }
+  };
+
   struct Rect {
     ImVec2 pos, size;
     bool contains(float x, float y) const {
