@@ -893,6 +893,7 @@ local units = {}
 ---@field player shw3.player # 研究所属的玩家。
 ---@field type_id string # 公开科技的四字节 rawcode。
 ---@field level integer # 当前已完成等级，只读。
+---@field pending_count integer # 只读。原生账本中这项科技的预留数量，含等待和正在进行的研究。
 ---@field max_allowed integer # 可读写的玩家上限，-1 表示不另设限制。不取消在研项目。
 local upgrade = {}
 

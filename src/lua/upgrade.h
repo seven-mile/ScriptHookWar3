@@ -43,6 +43,7 @@ namespace upgrades {
     if (key == "kind") lua_pushliteral(L, "upgrade");
     else if (key == "type_id") lua_pushlstring(L, objects::rawcode::fromEngine(t.id).data(), objects::rawcode::width);
     else if (key == "level") lua_pushinteger(L, t.level());
+    else if (key == "pending_count") lua_pushinteger(L, classic::PendingResearch(t.player, t.id));
     else if (key == "max_allowed") lua_pushinteger(L, CallFn<int>("GetPlayerTechMaxAllowed", t.player, t.id));
     else if (key == "set_level") lua_pushcfunction(L, Level<false>);
     else if (key == "add_level") lua_pushcfunction(L, Level<true>);
