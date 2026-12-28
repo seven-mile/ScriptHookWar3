@@ -61,6 +61,22 @@
           "signature": "ui.text(text: string)",
           "summary": "在窗口中显示纯文本，不解释格式码。"
         },
+        "same_line": {
+          "signature": "ui.same_line()",
+          "summary": "把下一个控件放在与前一个控件相同的行。"
+        },
+        "separator": {
+          "signature": "ui.separator()",
+          "summary": "在当前窗口添加分隔线。"
+        },
+        "drag_int": {
+          "signature": "ui.drag_int(label: string, value: integer, speed?: number, min?: integer, max?: integer) -> boolean, integer",
+          "summary": "水平拖动有符号 32 位整数，返回本次是否改变和新值。默认每像素 1，拖动时限幅。"
+        },
+        "drag_float": {
+          "signature": "ui.drag_float(label: string, value: number, speed?: number, min?: number, max?: number) -> boolean, number",
+          "summary": "水平拖动有限数值，返回本次是否改变和新值。默认每像素 0.1，显示三位小数，保留未改动的精度。"
+        },
         "button": {
           "signature": "ui.button(label: string) -> boolean",
           "summary": "按钮在本次界面更新中被点击时返回 true。"
@@ -883,13 +899,17 @@
         "signature": "data.items[id | item] -> ItemDefinition?",
         "summary": "物品定义。支持载图和对局编辑。abilities 是技能列表。"
       },
+      "collection:ids": {
+        "signature": "collection:ids() -> string[]",
+        "summary": "按 ID 排序的对象列表快照，不创建行代理。可用于 data.units、data.abilities、data.items 和 data.upgrades。"
+      },
       "schema:field": {
         "signature": "schema:field(id: string) -> descriptor?",
         "summary": "按字段 ID 查询描述副本。"
       },
       "schema:fields": {
-        "signature": "schema:fields() -> descriptor[]",
-        "summary": "枚举该目录的字段描述副本。"
+        "signature": "schema:fields(row?: object | AbilityLevel | UpgradeLevel) -> descriptor[]",
+        "summary": "省略参数时枚举整个目录。传入同一视图中的定义或等级行时，按行的家族、等级维度和专用代码过滤，返回字段描述副本。"
       },
       "definition:edit": {
         "signature": "definition:edit(fn: EditDefinition)",
@@ -974,7 +994,11 @@
       "UnitDefinition": "object",
       "AbilityDefinition": "object",
       "UpgradeDefinition": "object",
-      "ItemDefinition": "object"
+      "ItemDefinition": "object",
+      "units": "collection",
+      "abilities": "collection",
+      "items": "collection",
+      "upgrades": "collection"
     },
     "aliases": {
       "ScriptType": "'integer'|'real'|'string'|'boolean'|'handle'|'code'|'unknown'",

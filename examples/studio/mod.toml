@@ -1,0 +1,5 @@
+id = "studio"
+version = "1.0.0"
+
+[modules]
+browser = "browser.lua"

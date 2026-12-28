@@ -222,7 +222,7 @@ local UpgradeLevel = {}
 local WindowRect = {}
 
 ---技能定义。支持载图和对局编辑。levels 从 1 开始。
----@class shw3.abilities
+---@class shw3.abilities: shw3.collection
 ---@field [string] shw3.AbilityDefinition?
 ---@field [shw3.ability] shw3.AbilityDefinition?
 local abilities = {}
@@ -408,6 +408,13 @@ local catalog = {}
 
 ---@class shw3.code
 local code = {}
+
+---@class shw3.collection
+local collection = {}
+
+---按 ID 排序的对象列表快照，不创建行代理。可用于 data.units、data.abilities、data.items 和 data.upgrades。
+---@return string[]
+function collection:ids() end
 
 ---main.lua 返回的 factory 函数在 Session 建立时收到的唯一参数，只能捕获闭包，不能读取已恢复的持久化 state。详见[行为、计时器与存档](../modding/session.md)。
 ---@class shw3.ctx
@@ -630,7 +637,7 @@ local item = {}
 function item:add_grant(type_id, initialize) end
 
 ---物品定义。支持载图和对局编辑。abilities 是技能列表。
----@class shw3.items
+---@class shw3.items: shw3.collection
 ---@field [string] shw3.ItemDefinition?
 ---@field [shw3.item] shw3.ItemDefinition?
 local items = {}
@@ -787,9 +794,10 @@ local schema = {}
 ---@return shw3.descriptor?
 function schema:field(id) end
 
----枚举该目录的字段描述副本。
+---省略参数时枚举整个目录。传入同一视图中的定义或等级行时，按行的家族、等级维度和专用代码过滤，返回字段描述副本。
+---@param row? shw3.object|shw3.AbilityLevel|shw3.UpgradeLevel
 ---@return shw3.descriptor[]
-function schema:fields() end
+function schema:fields(row) end
 
 ---只读查询本地 UI 的选集与 Tab 高亮子组，不创建 JASS group，也不能预测命令接收者。详见[本地选择与 Tab 焦点](../modding/selection.md)。
 ---@class shw3.selection
@@ -829,6 +837,30 @@ function ui.id(key, draw) end
 ---在窗口中显示纯文本，不解释格式码。
 ---@param text string
 function ui.text(text) end
+
+---把下一个控件放在与前一个控件相同的行。
+function ui.same_line() end
+
+---在当前窗口添加分隔线。
+function ui.separator() end
+
+---水平拖动有符号 32 位整数，返回本次是否改变和新值。默认每像素 1，拖动时限幅。
+---@param label string
+---@param value integer
+---@param speed? number
+---@param min? integer
+---@param max? integer
+---@return boolean, integer
+function ui.drag_int(label, value, speed, min, max) end
+
+---水平拖动有限数值，返回本次是否改变和新值。默认每像素 0.1，显示三位小数，保留未改动的精度。
+---@param label string
+---@param value number
+---@param speed? number
+---@param min? number
+---@param max? number
+---@return boolean, number
+function ui.drag_float(label, value, speed, min, max) end
 
 ---按钮在本次界面更新中被点击时返回 true。
 ---@param label string
@@ -882,7 +914,7 @@ function unit:abilities(id) end
 function unit:abilities_of_class(class) end
 
 ---单位定义。支持载图和对局编辑，sells 是物品列表。
----@class shw3.units
+---@class shw3.units: shw3.collection
 ---@field [string] shw3.UnitDefinition?
 ---@field [shw3.unit] shw3.UnitDefinition?
 local units = {}
@@ -908,7 +940,7 @@ function upgrade:set_level(level) end
 function upgrade:add_level(amount) end
 
 ---科技定义。等级从 1 开始，effects 为四个固定槽，修改定义不回算研究历史。
----@class shw3.upgrades
+---@class shw3.upgrades: shw3.collection
 ---@field [string] shw3.UpgradeDefinition?
 local upgrades = {}
 
