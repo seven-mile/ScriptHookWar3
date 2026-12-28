@@ -256,7 +256,7 @@ namespace ui {
       h.pixels = pixels;
       h.submitted = false;
     }
-    if (h.submitted && !graphics.draw(device, ImGui::GetDrawData())) h.detach();
+    if (h.submitted && !graphics.draw(device, pixels, ImGui::GetDrawData())) h.detach();
   }
 
   void stop() {

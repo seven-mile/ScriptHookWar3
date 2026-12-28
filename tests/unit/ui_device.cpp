@@ -30,7 +30,7 @@ void render(const ui::Graphics& backend, void* device, int width) {
   list->AddRectFilled({10,10}, {100,100}, IM_COL32(255,0,0,255));
   list->PopClipRect();
   ImGui::Render();
-  assert(backend.draw(device, ImGui::GetDrawData()));
+  assert(backend.draw(device, backend.target(device), ImGui::GetDrawData()));
 }
 
 void check(const D3DLOCKED_RECT& bits, UINT width) {

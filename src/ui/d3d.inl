@@ -60,28 +60,29 @@ namespace ui {
 
     // D3D8 has no scissor rectangle. Map the clip rectangle to the complete
     // projection volume and set the corresponding viewport on both backends.
-    template<class Device> bool clip(Device* d, ImVec4 r, ImVec2 size) {
-      int x = (int)std::max(0.f, r.x), y = (int)std::max(0.f, r.y);
-      int w = (int)std::min(size.x, r.z) - x, h = (int)std::min(size.y, r.w) - y;
+    // Keep vertices in logical units. Only the viewport and half-pixel
+    // correction use target pixels, including on non-uniformly scaled targets.
+    template<class Device> bool clip(Device* d, ImVec4 r, SIZE pixels, ImVec2 scale) {
+      int x = int(std::max(0.f, r.x * scale.x)), y = int(std::max(0.f, r.y * scale.y));
+      int w = int(std::min(float(pixels.cx), r.z * scale.x)) - x;
+      int h = int(std::min(float(pixels.cy), r.w * scale.y)) - y;
       if (w <= 0 || h <= 0) return false;
       Viewport view{DWORD(x), DWORD(y), DWORD(w), DWORD(h), 0.f, 1.f};
       D3DMATRIX projection{};
-      projection._11 = 2.f / w;
-      projection._22 = -2.f / h;
+      projection._11 = 2.f * scale.x / w;
+      projection._22 = -2.f * scale.y / h;
       projection._33 = projection._44 = 1.f;
       projection._41 = -1.f - (2.f * x + 1.f) / w;
       projection._42 = 1.f + (2.f * y + 1.f) / h;
       return SUCCEEDED(d->SetViewport(&view)) && SUCCEEDED(d->SetTransform(D3DTS_PROJECTION, &projection));
     }
 
-    template<class Backend> bool draw(void* raw, ImDrawData* data) {
+    template<class Backend> bool draw(void* raw, SIZE pixels, ImDrawData* data) {
       auto* d = static_cast<typename Backend::Device*>(raw);
       Backend backend{d};
       if (data->Textures)
         for (auto* tex : *data->Textures)
           if (!sync(backend, *tex)) return false;
-      const auto scale = data->FramebufferScale;
-      const ImVec2 size{data->DisplaySize.x * scale.x, data->DisplaySize.y * scale.y};
       if (!backend.save()) return false;
       backend.setup();
       D3DMATRIX identity{};
@@ -120,13 +121,12 @@ namespace ui {
         vertices.reserve(list->VtxBuffer.Size);
         for (const auto& v : list->VtxBuffer) {
           DWORD c = v.col;
-          vertices.push_back({v.pos.x * scale.x, v.pos.y * scale.y, 0.5f, (c & 0xff00ff00) | ((c & 255) << 16) |
+          vertices.push_back({v.pos.x, v.pos.y, 0.5f, (c & 0xff00ff00) | ((c & 255) << 16) |
                               ((c >> 16) & 255), v.uv.x, v.uv.y});
         }
         for (const auto& cmd : list->CmdBuffer) {
-          const auto r = cmd.ClipRect;
           if (!cmd.ElemCount || cmd.UserCallback ||
-              !clip(d, {r.x * scale.x, r.y * scale.y, r.z * scale.x, r.w * scale.y}, size)) continue;
+              !clip(d, cmd.ClipRect, pixels, data->FramebufferScale)) continue;
           d->SetTexture(0, reinterpret_cast<typename Backend::Texture*>(uintptr_t(cmd.GetTexID())));
           if (FAILED(d->DrawIndexedPrimitiveUP(D3DPT_TRIANGLELIST, 0, UINT(vertices.size()) - cmd.VtxOffset,
                      cmd.ElemCount / 3, list->IdxBuffer.Data + cmd.IdxOffset, D3DFMT_INDEX16,

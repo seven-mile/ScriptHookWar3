@@ -7,7 +7,7 @@ namespace ui {
   struct Graphics {
     HWND (*window)(void* device);
     SIZE (*target)(void* device);
-    bool (*draw)(void* device, ImDrawData*);
+    bool (*draw)(void* device, SIZE pixels, ImDrawData*);
   };
 #ifndef _M_X64
   extern const Graphics direct3D8;
