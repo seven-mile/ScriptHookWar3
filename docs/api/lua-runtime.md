@@ -111,6 +111,7 @@ unit、item 和 destructable 继承此只读属性。请在 Session 处理函数
 | `ability` | `unit:ability(id: string) -> ability \| nil` | 按四字节物编 ID 精确匹配，返回当前能力链上的第一个实例。 | `abilities::List<abilities::Query::First>` |
 | `abilities` | `unit:abilities(id?: string) -> ability[]` | 当前能力实例的数组快照，可按四字节 ID 过滤。允许重复 ID，顺序不保证稳定。 | `abilities::List<abilities::Query::All>` |
 | `abilities_of_class` | `unit:abilities_of_class(class: string) -> ability[]` | 按四字节原生类 ID 精确匹配全部实例。 | `abilities::List<abilities::Query::Class>` |
+| `queue` | `unit.queue -> queue \| nil` | 训练、研究和复活共用的生产队列。没有队列能力时为 nil。 | `components::Get<components::View::Queue>` |
 | `inventory` | `unit.inventory -> inventory \| nil` | 当前背包组件。存在时仍可能受科技限制。 | `components::Get<components::View::Inventory>` |
 
 ## appearance — 实例表现
@@ -339,6 +340,21 @@ main.lua 返回的 factory 函数在 Session 建立时收到的唯一参数，�
 | `item` | `ability.item -> item \| nil` | 授予此能力的物品。 | `equipment::Source<false>` |
 | `grant` | `ability.grant -> grant \| nil` | 通过实际能力链接定位来源，无法核对时为 nil。 | `equipment::Source<true>` |
 
+## queue — 生产队列
+
+跟随建筑的只读组件。第 1 项为当前订单，位置随完成和取消变化。见[生产队列](../modding/production.md)。
+
+| 名称 | 签名 | 说明 | C++ 实现 |
+| --- | --- | --- | --- |
+| `unit` | `queue.unit -> unit` | 队列所属单位。 | `components::ReadQueue` |
+| `capacity` | `queue.capacity -> integer` | 原生队列槽位数，包括当前订单。 | `components::ReadQueue` |
+| `count` | `queue.count -> integer` | 当前占用的槽位数。 | `components::ReadQueue` |
+| `cancel` | `queue:cancel(index: integer) -> boolean` | 取消调用时从 1 起算的指定位置。true 表示已调用原生取消。空位、未知条目、同一队列取消重入返回 false。 | `components::ReadQueue` |
+| `entries` | `queue.entries -> queue_entry[]` | 每次读取返回新的快照数组。每项有 kind 和 type_id。train 为训练，research 另有目标 level，revive 另有英雄单位 hero，未识别项为 unknown。 | `components::ReadQueue` |
+| `duration` | `queue.duration -> number` | 队首本次计时的总秒数，空队列为 0。 | `components::ReadQueue` |
+| `remaining` | `queue.remaining -> number` | 队首本次计时的剩余秒数，空队列为 0。 | `components::ReadQueue` |
+| `progress` | `queue.progress -> number` | 队首本次计时的进度，范围 0 到 1。空闲或无有效时长为 0，达到 1 不保证出兵。 | `components::ReadQueue` |
+
 ## inventory — 物品栏
 
 只读组件。用 inv[1] 到 inv[inv.capacity] 访问真实槽位，空位返回 nil。详见[装备检查](../modding/inventory.md)。
@@ -475,6 +491,7 @@ local upgradeAliases={level_count="glvl",gold_cost="gglb",lumber_cost="glmb",tim
 | `list` | — | `[integer]: object` |
 | `object` | — | `id: string`, `[string]: any` |
 | `player` | agent | — |
+| `queue_entry` | — | `kind: 'train' \| 'research' \| 'revive' \| 'unknown'`, `type_id: string`, `level: integer \| nil`, `hero: unit \| nil` |
 | `ref` | — | `id: string`, `kind: integer` |
 | `unit` | widget | — |
 | `widget` | agent | — |

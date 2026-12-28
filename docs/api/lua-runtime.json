@@ -221,6 +221,10 @@
           "signature": "unit:abilities_of_class(class: string) -> ability[]",
           "summary": "按四字节原生类 ID 精确匹配全部实例。"
         },
+        "queue": {
+          "signature": "unit.queue -> queue | nil",
+          "summary": "训练、研究和复活共用的生产队列。没有队列能力时为 nil。"
+        },
         "inventory": {
           "signature": "unit.inventory -> inventory | nil",
           "summary": "当前背包组件。存在时仍可能受科技限制。"
@@ -799,6 +803,44 @@
         }
       }
     },
+    "queue": {
+      "title": "queue — 生产队列",
+      "summary": "跟随建筑的只读组件。第 1 项为当前订单，位置随完成和取消变化。见[生产队列](../modding/production.md)。",
+      "entries": {
+        "unit": {
+          "signature": "queue.unit -> unit",
+          "summary": "队列所属单位。"
+        },
+        "capacity": {
+          "signature": "queue.capacity -> integer",
+          "summary": "原生队列槽位数，包括当前订单。"
+        },
+        "count": {
+          "signature": "queue.count -> integer",
+          "summary": "当前占用的槽位数。"
+        },
+        "cancel": {
+          "signature": "queue:cancel(index: integer) -> boolean",
+          "summary": "取消调用时从 1 起算的指定位置。true 表示已调用原生取消。空位、未知条目、同一队列取消重入返回 false。"
+        },
+        "entries": {
+          "signature": "queue.entries -> queue_entry[]",
+          "summary": "每次读取返回新的快照数组。每项有 kind 和 type_id。train 为训练，research 另有目标 level，revive 另有英雄单位 hero，未识别项为 unknown。"
+        },
+        "duration": {
+          "signature": "queue.duration -> number",
+          "summary": "队首本次计时的总秒数，空队列为 0。"
+        },
+        "remaining": {
+          "signature": "queue.remaining -> number",
+          "summary": "队首本次计时的剩余秒数，空队列为 0。"
+        },
+        "progress": {
+          "signature": "queue.progress -> number",
+          "summary": "队首本次计时的进度，范围 0 到 1。空闲或无有效时长为 0，达到 1 不保证出兵。"
+        }
+      }
+    },
     "inventory": {
       "title": "inventory — 物品栏",
       "summary": "只读组件。用 inv[1] 到 inv[inv.capacity] 访问真实槽位，空位返回 nil。详见[装备检查](../modding/inventory.md)。",
@@ -992,6 +1034,12 @@
       "Wire": "'int'|'real'|'unreal'|'string'"
     },
     "fields": {
+      "queue_entry": {
+        "kind": "'train' | 'research' | 'revive' | 'unknown'",
+        "type_id": "string",
+        "level": "integer | nil",
+        "hero": "unit | nil"
+      },
       "ScriptVM": {
         "globals": "table<string, ScriptGlobal>",
         "functions": "table<string, ScriptFunction>"
