@@ -3,6 +3,7 @@
 local dir = root .. "/examples/studio/"
 package.path = dir .. "lua/?.lua"
 local pressed, drag, value
+local shown = {}
 local function noop() end
 local function scope(_, draw) draw() end
 local function number(label, current)
@@ -10,7 +11,7 @@ local function number(label, current)
     return false, current
 end
 ui = {
-    window=scope, id=scope, text=noop, same_line=noop, separator=noop,
+    window=scope, id=scope, text=function(text) shown[text] = true end, same_line=noop, separator=noop,
     button=function(label)
         if pressed == label then pressed = nil return true end
         return false
@@ -22,7 +23,10 @@ local u = {kind="unit", type_id="hkni", life={current=415, max=835},
            mana={current=0, max=0}, defense={armor=2}}
 local focus = u
 selection = {focus=function() return focus end}
-jass = {}
+jass = {call=function(native, id)
+    assert(native == "GetObjectName")
+    if string.pack(">I4", id) == "rat6" then return "|cffff0000爪##6|r" end
+end}
 local complete
 local objects = {
     read=function(fn) return access(fn, false) end,
@@ -61,6 +65,7 @@ assert(hp() == 885)
 draw("Discard")
 draw("Back")
 draw("items")
+assert(shown["爪##6"] and shown["(unnamed)"])
 draw("rat6")
 draw(nil, "ihtp HP", 100)
 draw("Apply to type")

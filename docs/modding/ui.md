@@ -22,7 +22,7 @@ Lua 使用逻辑坐标，窗口、文字、裁剪和鼠标命中使用同一套�
 
 ## 用 Studio 比较实例和公开类型
 
-把 [Studio](../../examples/studio) 目录整体复制到 `mods/studio`，在单机 JASS 地图开新局。这个独立 Lua 包使用与其它 Mod 相同的公开接口。暂时只有鼠标操作，原始 ID 和字段名使用 ASCII 显示。请先备份存档。
+把 [Studio](../../examples/studio) 目录整体复制到 `mods/studio`，在单机 JASS 地图开新局。这个独立 Lua 包使用与其它 Mod 相同的公开接口。暂时只有鼠标操作，浏览列表把 rawcode 和名称并排显示，点击 rawcode 查看公开类型。科技列表使用第一级名称，详情随等级切换。其他 Mod 发布改动后点击 Refresh 重新读取列表。请先备份存档。
 
 1. 选中一个步兵，在 Selection Inspector 横向拖动 HP max，再选另一个步兵。只有刚才的单位改变。Pin 可以把左侧面板固定到当前实例。移除对象后会解除固定。
 2. 点击 Browse hfoo，右侧 Object Browser 切换到公开类型。用 Fields 翻页找到 `uhpm HP`，横向拖动数值。改动先留在面板内，Discard 放弃本次草稿，Apply to type 把本行多个字段放进一次物编事务。提交完成后再训练一个步兵，比较它与之前两个实例。公开定义不会自动迁移全部实例属性。
