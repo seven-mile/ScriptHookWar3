@@ -517,6 +517,10 @@ namespace {
       lua_pushcfunction(L, ui::window); lua_setfield(L, -2, "window");
       lua_pushcfunction(L, ui::id); lua_setfield(L, -2, "id");
       lua_pushcfunction(L, ui::text); lua_setfield(L, -2, "text");
+      lua_pushcfunction(L, ui::same_line); lua_setfield(L, -2, "same_line");
+      lua_pushcfunction(L, ui::separator); lua_setfield(L, -2, "separator");
+      lua_pushcfunction(L, ui::drag_int); lua_setfield(L, -2, "drag_int");
+      lua_pushcfunction(L, ui::drag_float); lua_setfield(L, -2, "drag_float");
       lua_pushcfunction(L, ui::button); lua_setfield(L, -2, "button");
       lua_pushcfunction(L, ui::checkbox); lua_setfield(L, -2, "checkbox");
       lua_setglobal(L, "ui");

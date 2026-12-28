@@ -10,6 +10,8 @@ namespace {
     luaL_openlibs(L);
     const luaL_Reg methods[] = {
       {"window", ui::window}, {"text", ui::text}, {"button", ui::button},
+      {"same_line", ui::same_line}, {"separator", ui::separator},
+      {"drag_int", ui::drag_int}, {"drag_float", ui::drag_float},
       {"id", ui::id}, {"checkbox", ui::checkbox}, {nullptr, nullptr}
     };
     luaL_newlib(L, methods);
@@ -112,8 +114,46 @@ int main() {
   click(1, 2);
   run(a, "assert(clicked == 2 and not enabled)");
   run(b, "assert(clicked == 1 and enabled)");
+  auto values = [&] {
+    frame.start();
+    ui::active = {a, "alpha", &frame};
+    run(a, R"(ui.window("Numbers", function()
+        local changed, value = ui.drag_int("Count", count or 7, 1, 0, 10)
+        assert(math.type(value) == "integer")
+        count = value
+        local set, x = ui.drag_float("Range", range or 1.12345678, 0.1, 0, 3)
+        range = x
+        ui.separator()
+        ui.text("A")
+        ui.same_line()
+        ui.text("B")
+      end, {x=40, y=40, width=360, height=190}))");
+    ui::active = {};
+    frame.finish(true);
+  };
+  auto drag = [&](int row) {
+    io.AddMousePosEvent(80, 40 + ImGui::GetFrameHeight() + ImGui::GetStyle().WindowPadding.y +
+                                 row * ImGui::GetFrameHeightWithSpacing() + 5);
+    values();
+    io.AddMouseButtonEvent(0, true);
+    values();
+    io.AddMousePosEvent(180, io.MousePos.y);
+    values();
+    io.AddMouseButtonEvent(0, false);
+    values();
+  };
+  values();
+  drag(0);
+  run(a, "assert(count == 10 and range == 1.12345678)");
+  drag(1);
+  run(a, "assert(range == 3)");
   frame.start();
   ui::active = {a, "alpha", &frame};
+  run(a, "ui.drag_int('bad', 0)", "expected ui.window");
+  run(a, "ui.window('bad', function() ui.drag_int('x', 2^32) end)", "signed 32-bit");
+  run(a, "ui.window('bad', function() ui.drag_float('x', 0/0) end)", "finite");
+  run(a, "ui.window('bad', function() ui.drag_int('x', 1, 0) end)", "positive");
+  run(a, "ui.window('bad', function() ui.drag_float('x', 1, 1, 4, 3) end)", "above");
   run(b, panel, "requires on_ui");
   run(a, "ui.window('bad', function() end, {x=1,y=1,width=0,height=4})", "positive size");
   run(a, "ui.window('###', function()end)", "expected 1..256");

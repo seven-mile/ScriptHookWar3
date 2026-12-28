@@ -138,6 +138,21 @@ units、abilities、items、upgrades 支持载图和对局编辑。buffs、upgra
 
 仅在 Data Stage 中，更底层的 `objects.unit("hfoo"):get("uhpm")` 和 `objects.ability("AHhb"):get("Hhb1", 2, 1)` 仍可用。需要显式选择编码时，使用 `:set(field, value, type, level, column)`。这个入口由作者自己负责物编类型和取值正确性。
 
+浏览列表只需要 ID 时，使用 `data.units:ids()` 取得排序后的快照。四个可编辑集合都支持此方法。它不会为每个 ID 创建对象代理。在当前事务继续添加对象不会改变已取出的 ID 列表。
+
+```lua
+local spell = data.abilities.AHhb
+local level = spell.levels[1]
+for _, m in ipairs(data.schema.abilities:fields(level)) do
+    if m.type == "real" then
+        local value = level[m.id]
+        -- value 仍可能为 nil
+    end
+end
+```
+
+`schema:fields(row)` 接收当前事务内同一家族的定义或等级行。它按普通字段和等级字段的区别、技能专用代码以及字段 ID 长度过滤。返回值是描述副本，不能保证该对象已有值或所有字段都能写入。跨帧只保留 ID、描述副本和普通 Lua 值。完整示例见 [Studio](ui.md#用-studio-比较实例和公开类型)。
+
 ## 在对局中读写
 
 [融合示例](../../examples/fusion)把步兵和火枪手合成新兵种，再让人族兵营可以训练它。配方与载图脚本使用同一套字段、引用和列表操作。后面这段代码适合写在 Session 的事件处理函数中。

@@ -1,4 +1,5 @@
 #include "ui/frame.h"
+#include <cfloat>
 #include <cmath>
 
 namespace ui {
@@ -80,6 +81,63 @@ namespace ui {
     require(L);
     ImGui::TextUnformatted(luaL_checkstring(L, 1));
     return 0;
+  }
+
+  int same_line(lua_State* L) {
+    require(L);
+    ImGui::SameLine();
+    return 0;
+  }
+
+  int separator(lua_State* L) {
+    require(L);
+    ImGui::Separator();
+    return 0;
+  }
+
+  // The host currently owns pointer gestures only. Ctrl-click must not
+  // activate ImGui's temporary text editor and leak typing into the game.
+  static constexpr auto dragFlags = ImGuiSliderFlags_NoInput | ImGuiSliderFlags_NoRoundToFormat;
+
+  static float speed(lua_State* L, float fallback) {
+    auto step = static_cast<float>(luaL_optnumber(L, 3, fallback));
+    if (!std::isfinite(step) || step <= 0) luaL_argerror(L, 3, "expected a positive finite speed");
+    return step;
+  }
+
+  int drag_int(lua_State* L) {
+    auto& f = require(L);
+    auto integer = [&](int index) {
+      auto n = luaL_checkinteger(L, index);
+      if (n < INT32_MIN || n > INT32_MAX) luaL_argerror(L, index, "expected a signed 32-bit integer");
+      return static_cast<int>(n);
+    };
+    int original = integer(2), value = original;
+    int lo = lua_isnoneornil(L, 4) ? INT32_MIN : integer(4);
+    int hi = lua_isnoneornil(L, 5) ? INT32_MAX : integer(5);
+    if (lo >= hi) return luaL_argerror(L, 5, "expected maximum above minimum");
+    bool changed = ImGui::DragInt(label(L), &value, speed(L, 1), lo, hi, "%d", dragFlags) && !f.pointer.cancelled;
+    lua_pushboolean(L, changed);
+    lua_pushinteger(L, changed ? value : original);
+    return 2;
+  }
+
+  int drag_float(lua_State* L) {
+    auto& f = require(L);
+    auto finite = [&](int index) {
+      auto n = luaL_checknumber(L, index);
+      if (!std::isfinite(n)) luaL_argerror(L, index, "expected a finite number");
+      return n;
+    };
+    double original = finite(2), value = original;
+    double lo = lua_isnoneornil(L, 4) ? -DBL_MAX : finite(4);
+    double hi = lua_isnoneornil(L, 5) ? DBL_MAX : finite(5);
+    if (lo >= hi) return luaL_argerror(L, 5, "expected maximum above minimum");
+    bool changed = ImGui::DragScalar(label(L), ImGuiDataType_Double, &value, speed(L, .1f),
+                                     &lo, &hi, "%.3f", dragFlags) && !f.pointer.cancelled;
+    lua_pushboolean(L, changed);
+    lua_pushnumber(L, changed ? value : original);
+    return 2;
   }
 
   int button(lua_State* L) {

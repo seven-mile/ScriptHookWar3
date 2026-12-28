@@ -81,6 +81,10 @@ namespace ui {
   int window(lua_State*);
   int id(lua_State*);
   int text(lua_State*);
+  int same_line(lua_State*);
+  int separator(lua_State*);
+  int drag_int(lua_State*);
+  int drag_float(lua_State*);
   int button(lua_State*);
   int checkbox(lua_State*);
 }
