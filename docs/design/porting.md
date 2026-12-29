@@ -66,6 +66,12 @@
 
 入口无返回值。调用前核对已发布类型，调用后重新解析 Agent 代次并检查 GetUnitTypeId。移植时对照[转换测试](../../tests/clients/change-type.lua)和正常新建单位，观察资源、技能移除、装备贡献及存读档。角鹰兽合体可产生第三个实例，不能用它推断原地转换契约。
 
+### 物编版本判定
+
+从 Ability Factory 的 Definition 查询返回点向后看，找到按能力类分派前读取版本值并检查的调用。沿交叉引用核对 Unit 和 Item 的 Definition Builder 也使用同一判定。将入口和 ABI 填入 `DefinitionLayout::acceptsVersion` 和 `ruleAbi`。检查函数读取当前 World 的模式，参数是对象的版本列。早期三端用 ECX 传参并返回整数，1.29 用栈传参并返回整数，1.31 返回布尔值。确认输入值域后再调用，原生函数不会完整检查下标。
+
+用[规则集对照包](../../tests/clients/ruleset)分别验证 RoC 和 TFT。以对局中的 `VersionGet` 记录模式，同一张地图在不同启动方式下可能有不同结果。
+
 ### 发布调用约定
 
 在 [builds.inc](../../src/engine/classic/builds.inc) 分开填写各项。核对调用点的寄存器、栈参数和清栈方。x64 使用统一调用约定，仍要核对参数个数。

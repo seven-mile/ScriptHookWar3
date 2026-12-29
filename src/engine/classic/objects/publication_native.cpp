@@ -201,6 +201,18 @@ namespace classic::publication {
     int profileColumn(Kind kind) { return profileKind(kind) == Kind::Ability ? 1 : 0; }
   } // namespace
 
+  bool acceptsVersion(int version) {
+    // The engine indexes a two-column compatibility table without bounds checks.
+    if (version != 0 && version != 1) return false;
+    const auto rva = definitions().acceptsVersion;
+    switch (definitions().ruleAbi) {
+    case RuleAbi::FastcallInt: return native<int(__fastcall*)(int)>(rva)(version) != 0;
+    case RuleAbi::CdeclInt: return native<int(__cdecl*)(int)>(rva)(version) != 0;
+    case RuleAbi::CdeclBool: return native<bool(__cdecl*)(int)>(rva)(version);
+    }
+    return false;
+  }
+
   static Ptr lookup(Ptr table, Ptr offset, int id) {
     auto t = g_engineBase + table;
     auto hash = native<unsigned(__thiscall*)(int*)>(definitions().hash)(&id);

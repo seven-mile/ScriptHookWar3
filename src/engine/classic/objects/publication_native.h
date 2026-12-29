@@ -10,6 +10,7 @@ namespace classic::publication {
   // Item names and tooltips live in the same keyed cache as units.
   constexpr Kind profileKind(Kind kind) { return kind == Kind::Item ? Kind::Unit : kind; }
   bool install();
+  bool acceptsVersion(int version);
   Ptr find(Kind kind, int id);
   Ptr peekProfile(Kind kind, int id);
   Ptr loadProfile(Kind kind, int id);

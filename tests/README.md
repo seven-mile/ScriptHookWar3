@@ -55,6 +55,12 @@ python tests/clients/check-six.py LOG120 LOG124 LOG127 LOG129 LOG131x86 LOG131x6
 
 每端等待 `fusion complete`。脚本选中两个单位，用触发器执行示例中的具名动作，无需键入聊天命令。第二次编辑在同帧对融合生命值连续执行乘二、加一，便于检查第一次的完成回调是否看见整批结果。回调随后发起一次故意缩减技能等级的非法发布，预期出现一次 `publication rejected`。确认回滚后从原有兵营训练新单位。六端日志按前述顺序传给 `python tests/clients/check-fusion.py LOG120 LOG124 LOG127 LOG129 LOG131x86 LOG131x64`。
 
+## 规则集与发布预检
+
+将 [ruleset](clients/ruleset) 作为唯一测试包。早期三版用 Booty Bay 和 `-window -loadfile`，按需另加 `-classic` 或 `-expansion`。后续三端分别用 Booty Bay 与 Plunder Isle。确认日志实际覆盖 `rules world RoC` 和 `rules world TFT`，不要从地图后缀推断。结束后恢复原先的游戏版本偏好。
+
+RoC 下混合发布应为 `rejected`，仍有避难权杖源行时物品事务也应为 `rejected`。TFT 下两笔均应为 `applied`。两种模式都应继续看到 `rules follow-up applied` 和 `rules complete`。脚本验证失败后没有遗留新行，后续能复用 ID、创建单位和物品，并将符咒定义的发布与实例挂载分开验证。
+
 ## 发布行定位
 
 将 [publication-rows.lua](clients/publication-rows.lua) 安装为独立单机包的 main.lua，mod.toml 设置 id 和 version。创建八座祭坛类型，修改两个目标并更换其中一个寻路纹理，插入排序靠前的类型，再混合修改原生和派生单位。创建实例核对 ID、生命上限，等待 `rows complete`。脚本不验证实际寻路格。
