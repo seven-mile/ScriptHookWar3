@@ -60,9 +60,22 @@ jobs:
           $triplet = "$env:ARCH-windows-static"
           ./tests/unit/run.ps1 -TripletDir "./vcpkg_installed/$triplet/$triplet"
 
+      - name: Package plugin and license notices
+        run: |
+          $release = if ($env:ARCH -eq "x64") { "x64/Release" } else { "Release" }
+          $triplet = "$env:ARCH-windows-static"
+          $share = "./vcpkg_installed/$triplet/$triplet/share"
+          New-Item -ItemType Directory -Path package/licenses -Force | Out-Null
+          Copy-Item "$release/ScriptHookWar3.asi", LICENSE, THIRD_PARTY_NOTICES.txt -Destination package
+          $notices = Get-ChildItem "$share/*/copyright" -File | Where-Object { $_.Directory.Name -notlike 'vcpkg-*' }
+          if (!$notices) { throw "No dependency licenses found in $share" }
+          foreach ($notice in $notices) {
+            Copy-Item $notice.FullName -Destination "package/licenses/$($notice.Directory.Name).txt"
+          }
+
       - uses: actions/upload-artifact@v6
         with:
           name: ScriptHookWar3-${{ matrix.arch }}
-          path: ${{ matrix.arch == 'x64' && 'x64/Release' || 'Release' }}/ScriptHookWar3.asi
+          path: package/
           if-no-files-found: error
           retention-days: 7
