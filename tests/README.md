@@ -202,6 +202,8 @@ visibility complete
 
 CI 中的 [UI 离线测试](unit/ui.cpp) 使用两个 Lua VM 和共享的 Dear ImGui 上下文，验证同名窗口、重复行、按钮、复选框、数字拖动、输入归属和错误恢复，不创建设备。[Studio 测试](unit/studio.lua) 通过合成输入和实际 Lua 物编桥验证实例即时编辑、公开类型草稿、提交前冲突以及物品编辑。它不会发布到真实游戏。
 
+[双 VM 测试](unit/ui.cpp) 覆盖同名 Modal 仲裁、抢占期间的快捷键归属和错误释放。搜索框通过实际物编桥检查中文、大小写和字面标点。[控制台测试](unit/console.lua) 从 Studio 的 main.lua 进入，验证草稿补全、执行时机、错误不重试、指令预算、表格式化和 Session 重建。下方真实设备测试还用窗口消息验证组合键、输入归属、历史草稿和控制台消失后的输入恢复。
+
 实机验收使用 [Studio 操作步骤](../docs/modding/ui.md#用-studio-比较实例和公开类型)，比较已有单位和新训练单位。另选地面物品、不能移动的建筑和死亡单位检查可用控件。选择技能 AHhb 的第一级，与基础行对照。拖动后先放弃，再应用并验证回读。
 
 将 [ui-scale](clients/ui-scale) 和 Studio 同时装入普通单机地图。检查中文按钮和新增字形，点击按钮确认计数只增加一次。等待日志出现 `scale check complete`，这表示 UI 跑了 90 帧且自定义单位名经 JASS 原样返回。可以在插件同名 ini 文件中设置 `[UI]` 下的 `Scale=125` 后重开地图对照。文字可读性和鼠标位置仍需人工核对。
@@ -209,11 +211,11 @@ CI 中的 [UI 离线测试](unit/ui.cpp) 使用两个 Lua VM 和共享的 Dear I
 [真实设备测试](unit/ui_device.cpp) 单独在有图形驱动的 Windows 桌面运行。使用对应架构的 Developer PowerShell 设置 $deps 为上文的 TripletDir，在仓库根目录执行。窗口隐藏，不改变桌面显示模式。
 
 ```powershell
-cl.exe /nologo /std:c++20 /EHsc /utf-8 /MT /UNDEBUG "/I$deps/include" /Isrc tests/unit/ui_device.cpp src/ui/d3d9.cpp src/ui/host.cpp /link "/LIBPATH:$deps/lib" imgui.lib d3d9.lib user32.lib
+cl.exe /nologo /std:c++20 /EHsc /utf-8 /MT /UNDEBUG "/I$deps/include" /Isrc tests/unit/ui_device.cpp src/ui/d3d9.cpp src/ui/host.cpp src/ui/frame.cpp /link "/LIBPATH:$deps/lib" imgui.lib lua.lib d3d9.lib user32.lib
 ./ui_device.exe
 
 # 仅 x86，另测 D3D8。两个版本的 SDK 头不能放进同一编译单元。
-cl.exe /nologo /std:c++20 /EHsc /utf-8 /MT /UNDEBUG /DTEST_D3D8 "/I$deps/include" /Isrc tests/unit/ui_device.cpp src/ui/d3d8.cpp src/ui/host.cpp /Fe:ui_device8.exe /link "/LIBPATH:$deps/lib" imgui.lib user32.lib
+cl.exe /nologo /std:c++20 /EHsc /utf-8 /MT /UNDEBUG /DTEST_D3D8 "/I$deps/include" /Isrc tests/unit/ui_device.cpp src/ui/d3d8.cpp src/ui/host.cpp src/ui/frame.cpp /Fe:ui_device8.exe /link "/LIBPATH:$deps/lib" imgui.lib lua.lib user32.lib
 ./ui_device8.exe
 ```
 

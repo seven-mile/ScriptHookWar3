@@ -1,4 +1,8 @@
+#define NOMINMAX
+#include <windows.h>
 #include "ui/frame.h"
+#include "ui/keyboard.h"
+#include "lua/evaluate.h"
 #include <cassert>
 #include <cstdio>
 
@@ -9,7 +13,8 @@ namespace {
     auto* L = luaL_newstate();
     luaL_openlibs(L);
     const luaL_Reg methods[] = {
-      {"window", ui::window}, {"text", ui::text}, {"button", ui::button},
+      {"shortcut", ui::shortcut}, {"modal", ui::modal}, {"child", ui::child},
+      {"input_text", ui::input_text}, {"window", ui::window}, {"text", ui::text}, {"button", ui::button},
       {"same_line", ui::same_line}, {"separator", ui::separator},
       {"drag_int", ui::drag_int}, {"drag_float", ui::drag_float},
       {"id", ui::id}, {"checkbox", ui::checkbox}, {nullptr, nullptr}
@@ -67,7 +72,14 @@ namespace {
   }
 }
 
-int main() {
+int main(int argc, char** argv) {
+  assert(argc == 2);
+  auto* repl = vm();
+  lua_register(repl, "evaluate", lua_eval::evaluate);
+  lua_pushstring(repl, argv[1]);
+  lua_setglobal(repl, "root");
+  run(repl, "dofile(root .. '/tests/unit/console.lua')");
+  lua_close(repl);
   coordinates();
   input();
   ImGui::CreateContext();
@@ -77,6 +89,22 @@ int main() {
   unsigned char* pixels;
   int width, height;
   io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
+  ui::Keyboard keys;
+  frame.bindings.push_back({ui::Keyboard::chord("Shift+Grave"), "test"});
+  assert(!keys.key(frame, WM_KEYDOWN, VK_SHIFT, 0));
+  assert(keys.key(frame, WM_KEYDOWN, VK_OEM_3, 0));
+  assert(frame.bindings.front().pressed);
+  frame.bindings.front().pressed = false;
+  assert(keys.key(frame, WM_KEYDOWN, VK_OEM_3, 1 << 30));
+  assert(!frame.bindings.front().pressed);
+  assert(keys.key(frame, WM_KEYUP, VK_OEM_3, 0));
+  assert(!keys.key(frame, WM_KILLFOCUS, 0, 0));
+  assert(!keys.key(frame, WM_KEYDOWN, VK_OEM_3, 0));
+  frame.editing = true;
+  assert(!keys.key(frame, WM_SYSKEYDOWN, VK_F4, 1 << 29));
+  assert(keys.key(frame, WM_SYSKEYDOWN, VK_F10, 0));
+  assert(keys.key(frame, WM_SYSKEYUP, VK_F10, 0));
+  assert(!keys.key(frame, WM_KILLFOCUS, 0, 0) && !frame.editing);
   auto* a = vm();
   auto* b = vm();
   const char* panel = R"(ui.window("Same", function()
@@ -193,6 +221,38 @@ int main() {
   frame.finish(true);
   assert(frame.visible.size() == 1);
   draw();
+  // One complete frame of requests determines the next frame's owner.
+  auto compete = [&](const char* first, const char* second, const char* error = nullptr) {
+    frame.start();
+    ui::active = {a, "alpha", &frame};
+    run(a, first, error);
+    ui::active = {b, "beta", &frame};
+    run(b, second);
+    ui::active = {};
+    frame.finish(true);
+  };
+  const char* bind = "won=ui.shortcut('F2')";
+  const char* request = "ui.modal('shared', function() hits=(hits or 0)+1 end)";
+  compete(bind, bind);
+  assert(frame.press(VK_F2));
+  compete(bind, bind);
+  run(a, "assert(won)");
+  run(b, "assert(not won)");
+  compete(request, request);
+  assert(frame.owner == "alpha" && frame.visible.empty());
+  compete(request, request);
+  run(a, "assert(hits==1)");
+  run(b, "assert(hits==nil)");
+  compete("ui.modal('shared', function() ui.child('out', function() error('oops') end) end)",
+          request, "oops");
+  assert(!frame.modal());
+  compete(bind, request);
+  compete(bind, request);
+  assert(frame.owner == "beta" && !frame.press(VK_F2));
+  run(b, "assert(hits==1)");
+  compete("", "");
+  assert(!frame.modal());
+  compete("ui.window('bad',function() ui.input_text('bad','x\\0') end)", "", "without NUL");
   lua_close(a);
   lua_close(b);
   ImGui::DestroyContext();

@@ -35,6 +35,12 @@
 
 | 名称 | 签名 | 说明 | C++ 实现 |
 | --- | --- | --- | --- |
+| `input_text` | `ui.input_text(label: string, value: string, options?: InputTextOptions) -> boolean, string, string?` | 单行编辑，返回是否改变、当前文本和可选事件 submit、previous、next 或 complete。值至多 4095 字节且无 NUL。 | `ui::input_text` |
+| `shortcut` | `ui.shortcut(chord: string) -> boolean` | 在窗口外每帧注册并读取按下事件。相同组合按包调用顺序优先，Modal 期间仅所属包能接收。 | `ui::shortcut` |
+| `modal` | `ui.modal(title: string, draw: fun(), rect?: WindowRect)` | 申请从下一帧独占本地界面。每帧用相同标题续用，获得独占时才执行 draw。rect 每帧生效。 | `ui::modal` |
+| `display_size` | `ui.display_size() -> number, number` | 在窗口外获取逻辑宽度和高度。 | `ui::display_size` |
+| `child` | `ui.child(id: string, draw: fun(), reserve_rows?: integer)` | 在窗口内绘制可滚动子区，底部可留出 0 到 64 行控件的高度。 | `ui::child` |
+| `scroll_to_bottom` | `ui.scroll_to_bottom()` | 在最后一项后调用，滚动到该项底部。 | `ui::scroll_to_bottom` |
 | `window` | `ui.window(title: string, draw: fun(), initial?: WindowRect)` | 显示当前包的窗口。initial 使用逻辑坐标。展开时立即执行 draw，不可嵌套窗口。 | `ui::window` |
 | `id` | `ui.id(key: string\|integer, draw: fun())` | 在窗口内为同名控件划分 ID 作用域，立即执行 draw。整数 ID 按十进制字符串处理。 | `ui::id` |
 | `text` | `ui.text(text: string)` | 在窗口中显示 UTF-8 纯文本，不解释格式码。 | `ui::text` |
@@ -256,6 +262,7 @@ main.lua 返回的 factory 函数在 Session 建立时收到的唯一参数，�
 | 名称 | 签名 | 说明 | C++ 实现 |
 | --- | --- | --- | --- |
 | `game.player` | `ctx.game.player(id: integer) -> player` | 取得 0 到 15 号玩家的引用；World 结束后调用会报错。 | `Player` |
+| `evaluate` | `ctx.evaluate(source: string, env: table) -> string, ...` | 仅在 on_frame 中执行至多 4096 字节的 Lua 文本。返回 ok 和至多 16 个结果，或 syntax / error 和错误对象。禁止嵌套，游戏调用不回滚。 | `Evaluate` |
 | `objects.read` | `ctx.objects.read(fn: ObjectCallback) -> any` | 同步读取包含待发布编辑的物编视图，返回 fn(data) 的第一个结果。 | `Objects<false>` |
 | `objects.edit` | `ctx.objects.edit(fn: ObjectCallback, done?: PublicationCallback) -> any` | 在活动处理函数中同步编辑物编并返回首个结果，发布后调用 done(status, value)。 | `Objects<true>` |
 | `session.every` | `ctx.session.every(seconds: number, fn: function)` | 注册跟随当前 Session 的计时闭包，使用模拟时间；Session 丢弃后失效，读档后重新计时。 | `SessionEvery` |
@@ -467,6 +474,7 @@ local upgradeAliases={level_count="glvl",gold_cost="gglb",lumber_cost="glmb",tim
 | `AttributeFields` | — | `base: integer?`, `growth: number?` |
 | `ChangeOptions` | — | `abilities?: 'update'\|'keep'`, `life?: ResourcePolicy`, `mana?: ResourcePolicy` |
 | `Color` | — | `r: integer`, `g: integer`, `b: integer` |
+| `InputTextOptions` | — | `focus?: boolean`, `fill?: boolean`, `history?: boolean`, `completion?: boolean` |
 | `ItemDefinition` | object | `model: string?`, `abilities: list`, `gold_cost: integer?`, `lumber_cost: integer?`, `stock: StockFields` |
 | `LifeFields` | — | `max: integer?` |
 | `Position` | — | `x: number`, `y: number`, `z: number` |

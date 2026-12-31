@@ -1,22 +1,6 @@
 -- Only stable IDs, descriptor copies and plain numbers survive a read.
 local families = {"units", "items", "abilities", "upgrades"}
-local nameField = {units="unam", items="unam", abilities="anam", upgrades="gnam"}
-
--- Keep map text out of ImGui IDs. Names may repeat, contain ## or carry color codes.
-local function displayName(data, family, id, level)
-    local row = data[family][id]
-    local field = nameField[family]
-    local meta = data.schema[family]:field(field)
-    if row and meta and meta.levelled then row = row.levels[math.max(level, 1)] end
-    local name = row and meta and row[field]
-    if (not name or name == "" or name == "_") and #id == 4 then
-        name = jass.call("GetObjectName", (string.unpack(">I4", id)))
-    end
-    if type(name) ~= "string" or not utf8.len(name) then return "(unnamed)" end
-    name = name:gsub("|[cC]%x%x%x%x%x%x%x%x", ""):gsub("|[rR]", ""):gsub("|[nN]", " "):gsub("%c", " ")
-    if name == "" or name == "_" or name == "-" then return "(unnamed)" end
-    return name
-end
+local displayName = require("display_name")
 
 local function page(label, current, count, size)
     local pages = math.max(1, math.ceil(count / size))
@@ -55,7 +39,7 @@ local function at(data, family, id, level)
 end
 
 return function(objects)
-    local pageNames, namedPage
+    local query, names, matches, scanned = "", {}, {}, 0
     local family, ids, index = "units", nil, 1
     local id, level, fields, fieldPage = nil, 0, nil, 1
     local draft, pending, status = {}, false, ""
@@ -69,9 +53,10 @@ return function(objects)
             status = pending and "Publishing..." or "Apply or discard edits first"
             return
         end
+        if family ~= kind then query = "" end
         family, id, level, fields, fieldPage = kind, code, 0, nil, 1
         ids, index, status = nil, 1, ""
-        namedPage = nil
+        names, matches, scanned = {}, {}, 0
     end
 
     local function publish()
@@ -103,28 +88,52 @@ return function(objects)
         if not ids then
             ids = objects.read(function(data) return data[family]:ids() end)
         end
-        ui.text(family .. "   /   " .. #ids .. " definitions")
+        local changed, text = ui.input_text("Search", query)
+        if changed then
+            query, matches, scanned, index = text, {}, 0, 1
+        end
+        -- Name lookup can cross the native boundary. Scan in bounded batches
+        -- and retain only plain strings until Refresh or a family change.
+        local rows = ids
+        if query ~= "" then
+            if scanned < #ids then
+                local needle = query:lower()
+                objects.read(function(data)
+                    for i = scanned + 1, math.min(scanned + 64, #ids) do
+                        local code = ids[i]
+                        local name = names[code] or displayName(data, family, code, 0)
+                        names[code] = name
+                        if code:lower():find(needle, 1, true) or name:lower():find(needle, 1, true) then
+                            matches[#matches+1] = code
+                        end
+                        scanned = i
+                    end
+                end)
+            end
+            rows = matches
+        end
+        local busy = query ~= "" and scanned < #ids
+        ui.text(family .. "   /   " .. #rows .. (busy and "   Searching..." or " definitions"))
         local perPage = 12
-        index = page("Page", index, #ids, perPage)
+        index = page("Page", index, #rows, perPage)
         local start = (index - 1) * perPage + 1
-        local last = math.min(start + perPage - 1, #ids)
-        if namedPage ~= index then
-            pageNames = objects.read(function(data)
-                local names = {}
-                for i = start, last do names[i] = displayName(data, family, ids[i], 0) end
-                return names
+        local last = math.min(start + perPage - 1, #rows)
+        if start <= last and not names[rows[last]] then
+            objects.read(function(data)
+                for i = start, last do
+                    local code = rows[i]
+                    names[code] = displayName(data, family, code, 0)
+                end
             end)
-            namedPage = index
         end
         for i = start, last do
-            local code = ids[i]
+            local code = rows[i]
             if ui.button(code) then
                 id, level, fields, fieldPage, status = code, 0, nil, 1, ""
-                namedPage = nil
                 return
             end
             ui.same_line()
-            ui.text(pageNames[i])
+            ui.text(names[code])
         end
     end
 

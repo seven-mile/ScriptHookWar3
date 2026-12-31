@@ -3,7 +3,7 @@
 local dir = root .. "/examples/studio/"
 package.path = dir .. "lua/?.lua"
 local pressed, drag, value
-local shown = {}
+local shown, search = {}, nil
 local function noop() end
 local function scope(_, draw) draw() end
 local function number(label, current)
@@ -11,6 +11,12 @@ local function number(label, current)
     return false, current
 end
 ui = {
+    shortcut=noop,
+    input_text=function(_, old)
+        local text = search or old
+        search = nil
+        return text ~= old, text
+    end,
     window=scope, id=scope, text=function(text) shown[text] = true end, same_line=noop, separator=noop,
     button=function(label)
         if pressed == label then pressed = nil return true end
@@ -66,6 +72,16 @@ draw("Discard")
 draw("Back")
 draw("items")
 assert(shown["爪##6"] and shown["(unnamed)"])
+shown, search = {}, "爪"
+draw()
+assert(shown["爪##6"] and not shown["(unnamed)"])
+shown, search = {}, "RAT6"
+draw()
+assert(shown["爪##6"] and not shown["(unnamed)"])
+shown, search = {}, "["
+draw()
+assert(shown["items   /   0 definitions"])
+search = ""
 draw("rat6")
 draw(nil, "ihtp HP", 100)
 draw("Apply to type")

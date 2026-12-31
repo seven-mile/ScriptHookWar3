@@ -22,7 +22,7 @@ Lua 使用逻辑坐标，窗口、文字、裁剪和鼠标命中使用同一套�
 
 ## 用 Studio 比较实例和公开类型
 
-把 [Studio](../../examples/studio) 目录整体复制到 `mods/studio`，在单机 JASS 地图开新局。这个独立 Lua 包使用与其它 Mod 相同的公开接口。暂时只有鼠标操作，浏览列表把 rawcode 和名称并排显示，点击 rawcode 查看公开类型。科技列表使用第一级名称，详情随等级切换。其他 Mod 发布改动后点击 Refresh 重新读取列表。请先备份存档。
+把 [Studio](../../examples/studio) 目录整体复制到 `mods/studio`，在单机 JASS 地图开新局。这个独立 Lua 包使用与其它 Mod 相同的公开接口。浏览列表把 rawcode 和名称并排显示，点击 rawcode 查看公开类型。科技列表使用第一级名称，详情随等级切换。其他 Mod 发布改动后点击 Refresh 重新读取列表。请先备份存档。
 
 1. 选中一个步兵，在 Selection Inspector 横向拖动 HP max，再选另一个步兵。只有刚才的单位改变。Pin 可以把左侧面板固定到当前实例。移除对象后会解除固定。
 2. 点击 Browse hfoo，右侧 Object Browser 切换到公开类型。用 Fields 翻页找到 `uhpm HP`，横向拖动数值。改动先留在面板内，Discard 放弃本次草稿，Apply to type 把本行多个字段放进一次物编事务。提交完成后再训练一个步兵，比较它与之前两个实例。公开定义不会自动迁移全部实例属性。
@@ -31,6 +31,76 @@ Lua 使用逻辑坐标，窗口、文字、裁剪和鼠标命中使用同一套�
 左侧面板只对有相应组件的存活单位提供生命、魔法、基础移速和武器参数编辑。地面物品可以查看授予列表、修改使用次数。左侧写入立即交给游戏，不能通过右侧的 Discard 撤销。右侧只编辑已有数值的 int、real、unreal 字段，等级数量只读。它直接操作公开物编数据，不会推断地图自定义规则、科技效果参数的业务约束或推荐数值范围。
 
 有草稿时请先应用或放弃，再切换对象或等级。若其他 Mod 在此期间改了同一字段，Studio 会拒绝覆盖，请放弃草稿后重试。`applied` 表示整批发布完成，回读值以后续视图为准。`rejected` 或 `fault` 见[事务边界](objects.md#事务和生命周期)。选中状态和草稿不随存档恢复，已发布物编遵循框架的存读档规则。
+
+在 Object Browser 的 Search 输入 rawcode 或名称的一部分。匹配忽略英文字母大小写，支持中文和字面标点。搜索按当前类别分批扫描，每次最多前进 64 条，显示 Searching 时结果还在增加。清空输入恢复全部列表。名称缓存只保存普通字符串，切换类别会清空搜索，Refresh 保留搜索词并重读数据。
+
+## Studio 控制台
+
+安装同一版本的 ASI 和完整的 Studio 包即可。若用过实验版，先移走旧的 `mods/console`。在单机地图按 **Shift + ~**（美式键盘 Esc 下方的键加 Shift）打开，按相同组合或 Esc 隐藏。游戏继续运行，控制台占用普通键鼠输入，其他面板暂时隐藏。Alt+Tab 等系统快捷键仍交给系统。
+
+选中一名存活的步兵，逐行输入，每行按 Enter。第一行把当前选择保存在变量里，之后改变选择也可以继续操作这名步兵。
+
+```lua
+u = selection.focus()
+u.type_id
+u.life.current, u.life.max
+u.life.current = u.life.max
+data.units.hfoo.life.max
+```
+
+最后一行读的是公开类型。输入 `data.units.hf` 时会显示至多五个 rawcode 和名称，在行尾按 Tab 补全第一项。以 `data.` 开头的表达式自动包在一次 `ctx.objects.read` 中。要写公开类型，显式提交[物编事务](objects.md)，遵循相同的延迟发布规则。
+
+```lua
+ctx.objects.edit(function(d) d.units.hfoo.life.max = 800 end)
+```
+
+表会自动展开，遇到循环或过大的结构会截断。试试下面几行。普通 Lua 表可以用 `keys` 看键，原生句柄的成员请查 [API 参考](../api/lua-runtime.md)。
+
+```lua
+t = {unit = u.type_id, stats = {life = u.life.current}}
+t
+keys(t)
+inspect(t, 1)
+```
+
+上下键回看最近 64 条命令，下移到底恢复输入草稿。隐藏保留草稿、变量和输出。读档或换图会重新开始，控制台历史不写入存档。输入和结果也会写进插件日志。
+
+[控制台模块](../../examples/studio/lua/console.lua) 在 `on_ui` 收集命令，交给下一次 `on_frame` 求值。先尝试表达式，只有语法不成立时才尝试语句。运行中报错不会重试，也不会撤销已发生的游戏操作。命令有 Lua 指令预算，但原生调用仍能改变甚至中断游戏，只执行自己信任的内容。
+
+## 文本框与独占窗口
+
+搜索和命令行都用 `ui.input_text`。普通输入框只在编辑时接管键盘，地图上的鼠标操作仍然可用。每帧传入当前字符串，取回新字符串，和数值控件一样。下面的例子把搜索词留在当前 Session 中。
+
+```lua
+local query = ""
+local function search()
+    local changed, text = ui.input_text("Search", query)
+    if changed then query = text end
+end
+```
+
+第三个返回值是事件。Enter 返回 `"submit"`，选择 `history=true` 后上下键返回 `"previous"`、`"next"`，选择 `completion=true` 后在行尾按 Tab 返回 `"complete"`。Mod 决定下一帧传入什么字符串。外部替换活动文本会把光标移到末尾。用 `focus=true` 请求一次焦点，同一帧优先保留先遇到的活动输入框或焦点请求，用 `fill=true` 填满余宽。
+
+如果需要独占游戏输入，在 `on_ui` 的窗口外调用 `ui.modal`。例如用 F3 打开独占搜索，Esc 隐藏。把下面的变量和函数与上面的 search 放在同一 Session 工厂中。
+
+```lua
+local open = false
+local function on_ui()
+    if ui.shortcut("F3") then open = not open end
+    if open and ui.shortcut("Escape") then open = false end
+    if open then
+        local w, h = ui.display_size()
+        ui.modal("Find", search, {x=w*0.25, y=h*0.3, width=w*0.5, height=120})
+    end
+end
+```
+
+- `ui.shortcut` 每帧声明并读取一次。支持 F1 到 F12、Grave、Escape，可加 Ctrl+ 和 Shift+ 前缀，字母 A 到 Z 需要 Ctrl+。同时使用两个修饰键时写 Ctrl+Shift+。正在编辑普通文本时，保留文本编辑组合键，功能键和 Grave 仍可触发。按住不重复触发。
+- 消息按上一完整帧的声明路由。同一组合键由最先声明的包接收。独占期间只有所属包的快捷键参与。按下和松开配对，即使中途切换窗口也不会把另一半手势送给游戏。
+- 空闲时第一个 Modal 请求从下一帧生效。持续调用同一包、同一标题的 `ui.modal` 即可保持独占。其他窗口暂停执行绘制闭包，其他包仍运行 `on_ui`。停止声明后在帧边界释放，等待的包需继续请求。Modal 不暂停模拟。
+- 需要滚动区域时用 `ui.child("log", draw, 1)` 在末尾为输入框留一行。追加内容时在 draw 末尾调用 `ui.scroll_to_bottom()`。完整例子见 [Console](../../examples/studio/lua/console.lua)。
+
+所有包都能在 `on_frame` 调用 `ctx.evaluate(source, env)`。只接受文本，显式提供变量环境。成功返回 `"ok"` 和最多 16 个结果，失败返回 `"syntax"` 或 `"error"` 和错误对象。环境中放入的函数保留原有权限。Lua 指令预算无法限制原生调用耗时。
 
 ## 每次更新都描述当前界面
 
@@ -98,6 +168,6 @@ end
 
 ## 输入和平台边界
 
-窗口区域内按下的左、中、右键由界面处理，拖出面板仍保持归属，直到松开或失去焦点。在游戏区开始拖动再经过面板，仍交给游戏。滚轮跟随手势或光标所在区域。游戏在面板下方绘制自己的光标。窗口处于前台时，面板上方和界面拖动过程中会额外绘制 ImGui 光标，不改变 Windows 光标的显示状态。当前不接管键盘。仅覆盖游戏窗口的标准鼠标消息。
+窗口区域内按下的左、中、右键由界面处理，拖出面板仍保持归属，直到松开或失去焦点。在游戏区开始拖动再经过面板，仍交给游戏。滚轮跟随手势或光标所在区域。游戏在面板下方绘制自己的光标。窗口处于前台时，面板上方和界面拖动过程中会额外绘制 ImGui 光标，不改变 Windows 光标的显示状态。普通面板不接管键盘。控制台打开期间另行处理游戏窗口的标准键鼠消息。
 
 适用 [客户端矩阵](clients.md) 中 D3D8 与 D3D9 路径。1.31 请选择 Direct3D9。OpenGL 和 D3D11 暂不支持。界面输入和选择属于本地玩家，示例里的游戏写入只适合单机，不能保证多人同步。

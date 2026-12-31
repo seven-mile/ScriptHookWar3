@@ -69,6 +69,13 @@ local ChangeOptions = {}
 ---@field b integer
 local Color = {}
 
+---@class shw3.InputTextOptions
+---@field focus? boolean
+---@field fill? boolean
+---@field history? boolean
+---@field completion? boolean
+local InputTextOptions = {}
+
 ---@class shw3.ItemDefinition: shw3.object
 ---@field model string?
 ---@field abilities shw3.list
@@ -422,6 +429,12 @@ function collection:ids() end
 ---@field objects shw3.ctx_objects
 ---@field session shw3.ctx_session
 local ctx = {}
+
+---仅在 on_frame 中执行至多 4096 字节的 Lua 文本。返回 ok 和至多 16 个结果，或 syntax / error 和错误对象。禁止嵌套，游戏调用不回滚。
+---@param source string
+---@param env table
+---@return string, ...
+function ctx.evaluate(source, env) end
 
 ---@class shw3.ctx_game
 local ctx_game = {}
@@ -845,6 +858,37 @@ function selection.units() end
 ---只在 Session 的 on_ui 回调中使用。窗口、控件作用域与单机输入示例见[即时界面](../modding/ui.md)。
 ---@class shw3.ui
 ui = {}
+
+---单行编辑，返回是否改变、当前文本和可选事件 submit、previous、next 或 complete。值至多 4095 字节且无 NUL。
+---@param label string
+---@param value string
+---@param options? shw3.InputTextOptions
+---@return boolean, string, string?
+function ui.input_text(label, value, options) end
+
+---在窗口外每帧注册并读取按下事件。相同组合按包调用顺序优先，Modal 期间仅所属包能接收。
+---@param chord string
+---@return boolean
+function ui.shortcut(chord) end
+
+---申请从下一帧独占本地界面。每帧用相同标题续用，获得独占时才执行 draw。rect 每帧生效。
+---@param title string
+---@param draw fun()
+---@param rect? shw3.WindowRect
+function ui.modal(title, draw, rect) end
+
+---在窗口外获取逻辑宽度和高度。
+---@return number, number
+function ui.display_size() end
+
+---在窗口内绘制可滚动子区，底部可留出 0 到 64 行控件的高度。
+---@param id string
+---@param draw fun()
+---@param reserve_rows? integer
+function ui.child(id, draw, reserve_rows) end
+
+---在最后一项后调用，滚动到该项底部。
+function ui.scroll_to_bottom() end
 
 ---显示当前包的窗口。initial 使用逻辑坐标。展开时立即执行 draw，不可嵌套窗口。
 ---@param title string

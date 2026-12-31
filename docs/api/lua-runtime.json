@@ -49,6 +49,30 @@
       "title": "ui — 本地即时界面",
       "summary": "只在 Session 的 on_ui 回调中使用。窗口、控件作用域与单机输入示例见[即时界面](../modding/ui.md)。",
       "entries": {
+        "input_text": {
+          "signature": "ui.input_text(label: string, value: string, options?: InputTextOptions) -> boolean, string, string?",
+          "summary": "单行编辑，返回是否改变、当前文本和可选事件 submit、previous、next 或 complete。值至多 4095 字节且无 NUL。"
+        },
+        "shortcut": {
+          "signature": "ui.shortcut(chord: string) -> boolean",
+          "summary": "在窗口外每帧注册并读取按下事件。相同组合按包调用顺序优先，Modal 期间仅所属包能接收。"
+        },
+        "modal": {
+          "signature": "ui.modal(title: string, draw: fun(), rect?: WindowRect)",
+          "summary": "申请从下一帧独占本地界面。每帧用相同标题续用，获得独占时才执行 draw。rect 每帧生效。"
+        },
+        "display_size": {
+          "signature": "ui.display_size() -> number, number",
+          "summary": "在窗口外获取逻辑宽度和高度。"
+        },
+        "child": {
+          "signature": "ui.child(id: string, draw: fun(), reserve_rows?: integer)",
+          "summary": "在窗口内绘制可滚动子区，底部可留出 0 到 64 行控件的高度。"
+        },
+        "scroll_to_bottom": {
+          "signature": "ui.scroll_to_bottom()",
+          "summary": "在最后一项后调用，滚动到该项底部。"
+        },
         "window": {
           "signature": "ui.window(title: string, draw: fun(), initial?: WindowRect)",
           "summary": "显示当前包的窗口。initial 使用逻辑坐标。展开时立即执行 draw，不可嵌套窗口。"
@@ -556,6 +580,10 @@
         "game.player": {
           "signature": "ctx.game.player(id: integer) -> player",
           "summary": "取得 0 到 15 号玩家的引用；World 结束后调用会报错。"
+        },
+        "evaluate": {
+          "signature": "ctx.evaluate(source: string, env: table) -> string, ...",
+          "summary": "仅在 on_frame 中执行至多 4096 字节的 Lua 文本。返回 ok 和至多 16 个结果，或 syntax / error 和错误对象。禁止嵌套，游戏调用不回滚。"
         },
         "objects.read": {
           "signature": "ctx.objects.read(fn: ObjectCallback) -> any",
@@ -1087,6 +1115,12 @@
         "units": "unit[]",
         "subgroups": "unit[][]",
         "active": "integer?"
+      },
+      "InputTextOptions": {
+        "focus?": "boolean",
+        "fill?": "boolean",
+        "history?": "boolean",
+        "completion?": "boolean"
       },
       "WindowRect": {
         "x": "number",

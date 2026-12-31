@@ -2,4 +2,6 @@ id = "studio"
 version = "1.0.0"
 
 [modules]
+console = "console.lua"
 browser = "browser.lua"
+display_name = "display_name.lua"

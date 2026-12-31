@@ -1,4 +1,6 @@
 #include "ui/frame.h"
+#include "ui/keyboard.h"
+#include <imgui_internal.h>
 #include <cfloat>
 #include <cmath>
 
@@ -30,24 +32,76 @@ namespace ui {
     }
   }
 
-  int window(lua_State* L) {
+  void Frame::start() {
+    pending.clear();
+    requests.clear();
+    nextOwner.clear();
+    nextTitle.clear();
+    nextEditing = false;
+    if (blur) {
+      ImGui::ClearActiveID();
+      blur = false;
+    }
+    ImGui::NewFrame();
+  }
+
+  int shortcut(lua_State* L) {
     auto& f = require(L, false);
+    const unsigned chord = Keyboard::chord(label(L));
+    if (!chord) return luaL_argerror(L, 1, "unknown shortcut");
+    f.requests.push_back({chord, active.package});
+    for (auto& b : f.bindings) {
+      if (b.chord == chord && b.package == active.package && b.pressed) {
+        b.pressed = false;
+        lua_pushboolean(L, true);
+        return 1;
+      }
+    }
+    lua_pushboolean(L, false);
+    return 1;
+  }
+
+  int display_size(lua_State* L) {
+    require(L, false);
+    auto size = ImGui::GetIO().DisplaySize;
+    lua_pushnumber(L, size.x);
+    lua_pushnumber(L, size.y);
+    return 2;
+  }
+
+  static int panel(lua_State* L, bool modal) {
+    auto& f = require(L, false);
+    if (!modal && f.modal()) return 0;
     const char* title = label(L);
     luaL_checktype(L, 2, LUA_TFUNCTION);
     const bool placed = !lua_isnoneornil(L, 3);
     // Package IDs cannot contain slash. Reserve ### for this suffix.
     const char* name = lua_pushfstring(L, "%s###%s/%s", title, active.package, title);
     luaL_checkstack(L, 2, "window");
+    ImVec2 pos{}, size{};
     if (placed) {
       luaL_checktype(L, 3, LUA_TTABLE);
-      ImVec2 pos{coordinate(L, "x"), coordinate(L, "y")};
-      ImVec2 size{coordinate(L, "width"), coordinate(L, "height")};
+      pos = {coordinate(L, "x"), coordinate(L, "y")};
+      size = {coordinate(L, "width"), coordinate(L, "height")};
       if (size.x <= 0 || size.y <= 0) return luaL_argerror(L, 3, "expected positive size");
-      ImGui::SetNextWindowPos(pos, ImGuiCond_Once);
-      ImGui::SetNextWindowSize(size, ImGuiCond_Once);
+    }
+    // Acquire on a frame boundary. Only the exact owner can renew the lease.
+    if (modal) {
+      if (!f.nextOwner.empty()) return 0;
+      if (!f.modal()) {
+        f.nextOwner = active.package;
+        f.nextTitle = title;
+        return 0;
+      }
+      if (f.owner != active.package || f.title != title) return 0;
+    }
+    if (placed) {
+      ImGui::SetNextWindowPos(pos, modal ? ImGuiCond_Always : ImGuiCond_Once);
+      ImGui::SetNextWindowSize(size, modal ? ImGuiCond_Always : ImGuiCond_Once);
     }
     int status = LUA_OK;
-    bool open = ImGui::Begin(name);
+    auto flags = modal ? ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize : 0;
+    bool open = ImGui::Begin(name, nullptr, flags);
     Rect rect{ImGui::GetWindowPos(), ImGui::GetWindowSize()};
     if (open) {
       f.inWindow = true;
@@ -58,8 +112,87 @@ namespace ui {
     // Lua errors can longjmp. Close the ImGui scope before propagating them.
     ImGui::End();
     if (status != LUA_OK) return lua_error(L);
+    if (modal) {
+      f.nextOwner = active.package;
+      f.nextTitle = title;
+    }
     f.pending.push_back(rect);
     return 0;
+  }
+
+  int window(lua_State* L) { return panel(L, false); }
+  int modal(lua_State* L) { return panel(L, true); }
+
+  int child(lua_State* L) {
+    require(L);
+    const char* name = label(L);
+    luaL_checktype(L, 2, LUA_TFUNCTION);
+    auto reserve = luaL_optinteger(L, 3, 0);
+    if (reserve < 0 || reserve > 64) return luaL_argerror(L, 3, "expected 0..64 rows");
+    int status = LUA_OK;
+    if (ImGui::BeginChild(name, {0, -float(reserve) * ImGui::GetFrameHeightWithSpacing()},
+                          0, ImGuiWindowFlags_HorizontalScrollbar)) {
+      lua_pushvalue(L, 2);
+      status = lua_pcall(L, 0, 0, 0);
+    }
+    ImGui::EndChild();
+    if (status != LUA_OK) return lua_error(L);
+    return 0;
+  }
+
+  int scroll_to_bottom(lua_State* L) {
+    require(L);
+    ImGui::SetScrollHereY(1);
+    return 0;
+  }
+
+  int input_text(lua_State* L) {
+    auto& f = require(L);
+    const char* name = label(L);
+    size_t n;
+    auto value = luaL_checklstring(L, 2, &n);
+    char buf[4096];
+    if (n >= sizeof(buf) || memchr(value, 0, n)) return luaL_argerror(L, 2, "expected up to 4095 bytes without NUL");
+    memcpy(buf, value, n + 1);
+    const bool options = !lua_isnoneornil(L, 3);
+    if (options) luaL_checktype(L, 3, LUA_TTABLE);
+    auto option = [&](const char* key) {
+      if (!options) return false;
+      lua_getfield(L, 3, key);
+      bool on = lua_toboolean(L, -1);
+      lua_pop(L, 1);
+      return on;
+    };
+    int flags = ImGuiInputTextFlags_EnterReturnsTrue;
+    if (option("history")) flags |= ImGuiInputTextFlags_CallbackHistory;
+    if (option("completion")) flags |= ImGuiInputTextFlags_CallbackCompletion;
+    bool focus = option("focus") && !f.nextEditing;
+    if (option("fill")) ImGui::SetNextItemWidth(-1);
+    if (focus) ImGui::SetKeyboardFocusHere();
+
+    // Lua owns the value. Only reload when it replaced the active text
+    // between frames (e.g. history), preserving native editing otherwise.
+    auto id = ImGui::GetID(name);
+    if (auto* state = ImGui::GetInputTextState(id); state && ImGui::GetActiveID() == id &&
+        std::string_view(state->TextA.Data, state->TextLen) != std::string_view(value, n))
+      state->ReloadUserBufAndMoveToEnd();
+
+    const char* event = nullptr;
+    auto callback = [](ImGuiInputTextCallbackData* data) {
+      auto& result = *static_cast<const char**>(data->UserData);
+      if (data->EventFlag == ImGuiInputTextFlags_CallbackCompletion) {
+        if (data->CursorPos == data->BufTextLen) result = "complete";
+      } else {
+        result = data->EventKey == ImGuiKey_UpArrow ? "previous" : "next";
+      }
+      return 0;
+    };
+    if (ImGui::InputText(name, buf, sizeof(buf), flags, callback, &event)) event = "submit";
+    if (ImGui::IsItemActive() || focus) f.nextEditing = true;
+    lua_pushboolean(L, std::string_view(buf) != std::string_view(value, n));
+    lua_pushstring(L, buf);
+    lua_pushstring(L, event);
+    return 3;
   }
 
   int id(lua_State* L) {
@@ -95,8 +228,7 @@ namespace ui {
     return 0;
   }
 
-  // The host currently owns pointer gestures only. Ctrl-click must not
-  // activate ImGui's temporary text editor and leak typing into the game.
+  // Numeric drags deliberately opt out of the temporary text editor.
   static constexpr auto dragFlags = ImGuiSliderFlags_NoInput | ImGuiSliderFlags_NoRoundToFormat;
 
   static float speed(lua_State* L, float fallback) {

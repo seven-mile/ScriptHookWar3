@@ -118,6 +118,7 @@
     <ClCompile Include="src\ui\d3d8.cpp" Condition="'$(Platform)'=='Win32'" />
     <None Include="src\ui\d3d.inl" />
     <ClInclude Include="src\ui\frame.h" />
+    <ClInclude Include="src\ui\keyboard.h" />
     <ClInclude Include="src\ui\graphics.h" />
     <ClInclude Include="src\ui\host.h" />
     <ClCompile Include="src\engine\classic\adapter.cpp" />
@@ -200,6 +201,7 @@
     <ClCompile Include="src\objects\source.cpp" />
     <ClInclude Include="src\objects\source.h" />
     <ClCompile Include="src\lua\compile.cpp" />
+    <ClInclude Include="src\lua\evaluate.h" />
     <ClInclude Include="src\lua\compile.h" />
     <ClCompile Include="src\packages\plan.cpp" />
     <ClInclude Include="src\packages\plan.h" />

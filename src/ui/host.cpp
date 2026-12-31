@@ -1,5 +1,6 @@
 #include "ui/host.h"
 #include "ui/frame.h"
+#include "ui/keyboard.h"
 #include <chrono>
 #include <filesystem>
 #include <cfloat>
@@ -65,6 +66,7 @@ namespace ui {
 
     struct Host {
       Frame frame;
+      Keyboard keyboard;
       HWND window{};
       void* device{}; // Compare only. The caller supplies a live pointer at each submission.
       Preferences prefs = preferences();
@@ -107,6 +109,7 @@ namespace ui {
             }
           }
           auto& io = ImGui::GetIO();
+          keyboard.reset();
           io.ClearEventsQueue();
           io.ClearInputMouse();
         }
@@ -163,6 +166,9 @@ namespace ui {
       if (!h || window != h->window) return DefSubclassProc(window, msg, wp, lp);
       auto& mouse = h->frame.pointer;
       auto& io = ImGui::GetIO();
+      if (h->keyboard.key(h->frame, msg, wp, lp)) {
+        return msg >= WM_XBUTTONDOWN && msg <= WM_XBUTTONDBLCLK ? TRUE : 0;
+      }
       if (msg == WM_NCDESTROY) {
         if (h->busy) {
           h->lostWindow = true;
@@ -181,20 +187,26 @@ namespace ui {
         bool wheel = msg == WM_MOUSEWHEEL || msg == WM_MOUSEHWHEEL;
         if (wheel) ScreenToClient(window, &pt);
         const auto pos = h->metrics.logical(float(pt.x), float(pt.y));
-        bool hit = h->frame.hit(pos.x, pos.y);
+        bool hit = h->frame.modal() || h->frame.hit(pos.x, pos.y);
         io.AddMousePosEvent(pos.x, pos.y);
         if (wheel) {
-          if (mouse.over(hit)) {
+          if (h->frame.modal() || mouse.over(hit)) {
             float step = float(GET_WHEEL_DELTA_WPARAM(wp)) / WHEEL_DELTA;
             io.AddMouseWheelEvent(msg == WM_MOUSEHWHEEL ? -step : 0, msg == WM_MOUSEWHEEL ? step : 0);
             return 0;
           }
         } else if (msg == WM_MOUSEMOVE) {
-          if (mouse.dragging()) return 0;
+          if (h->frame.modal() || mouse.dragging()) return 0;
         } else {
           // WM_LBUTTONDOWN through WM_MBUTTONDBLCLK are triples: down, up, double.
           unsigned button = (msg - WM_LBUTTONDOWN) / 3;
           bool down = (msg - WM_LBUTTONDOWN) % 3 != 1;
+          if (down && !hit && h->frame.editing) {
+            h->frame.editing = false;
+            h->frame.blur = true;
+          }
+          if (down && h->frame.modal() && mouse.held[button] == Pointer::Idle)
+            mouse.held[button] = Pointer::Panel;
           if (mouse.route(button, down, hit)) {
             io.AddMouseButtonEvent(button, down);
             if (down && !GetCapture()) {
@@ -238,11 +250,22 @@ namespace ui {
     auto now = Clock::now();
     io.DeltaTime = std::clamp(std::chrono::duration<float>(now - h.previous).count(), .001f, .1f);
     h.previous = now;
+    const bool wasModal = h.frame.modal();
     h.frame.start();
     active.frame = &h.frame;
     dispatch();
     active = {};
     h.frame.finish(h.window && GetForegroundWindow() == h.window);
+    if (wasModal != h.frame.modal()) {
+      auto held = h.frame.pointer.held;
+      h.cancel();
+      for (unsigned i = 0; i < held.size(); ++i)
+        if (held[i] == Pointer::Game) h.frame.pointer.held[i] = Pointer::Game;
+      io.ClearEventsQueue();
+      io.ClearInputKeys();
+      io.ClearInputMouse();
+      h.frame.blur = true;
+    }
     h.submitted = !h.frame.visible.empty();
   }
 
