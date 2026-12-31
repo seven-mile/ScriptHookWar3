@@ -689,9 +689,13 @@ std::vector<ModSpec> DiscoverSessionMods() {
     auto script = included.find(package.id);
     // Restores can bypass compilation. A same-named map function alone
     // must never arm an initializer or its companion Lua session.
-    if (!package.compile.empty() && script == included.end() && !mods::HasSavedModule(package.id)) {
-      failed.insert(package.id);
-      continue;
+    if (!package.compile.empty() && script == included.end()) {
+      if (!mods::HasSavedModule(package.id)) {
+        failed.insert(package.id);
+        SessionTrace(("JASS unavailable " + package.id + ": no active compilation or saved module").c_str());
+        continue;
+      }
+      SessionTrace(("JASS restored " + package.id).c_str());
     }
     if (script != included.end() && !script->second.empty()) {
       auto functions = classic::scriptFunctions();
@@ -702,6 +706,7 @@ std::vector<ModSpec> DiscoverSessionMods() {
         continue;
       }
     }
+    if (script != included.end()) SessionTrace(("JASS compiled " + package.id).c_str());
     ModSpec spec{package.id, 1};
     if (!package.main.empty()) {
       auto vm = std::make_shared<Vm>(package.id);

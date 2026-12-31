@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "engine/classic/adapter.h"
 #include "engine/classic/build.h"
 #include "engine/classic/memory.h"
 #include "engine/classic/jass/handles.h"
@@ -28,6 +29,7 @@ namespace {
   Name nameOf;
   Resolve resolve;
   size_t loadReturn;
+  bool observedCodeTable{};
   size_t selectedVM{};
 
   bool registrationClosed = false;
@@ -163,8 +165,13 @@ namespace {
 #endif
     // Only consume names from the VM code-table reader. Normal JASS lookups
     // keep their original semantics, including unresolved map symbols.
-    if (reinterpret_cast<size_t>(_ReturnAddress()) != loadReturn || !name ||
-        !std::string_view(name).starts_with("@shw3/")) return resolve(vm, name);
+    if (reinterpret_cast<size_t>(_ReturnAddress()) != loadReturn || !name) return resolve(vm, name);
+    // Even saves made without SHW3 restore map functions through this reader.
+    if (!observedCodeTable) {
+      observedCodeTable = true;
+      SessionTrace("JASS restoring saved code table");
+    }
+    if (!std::string_view(name).starts_with("@shw3/")) return resolve(vm, name);
 
     const bool object = std::string_view(name).starts_with(objectPrefix);
     if (!object) mods::ObserveSlot(name);
@@ -249,6 +256,7 @@ void SelectCallbackVM(size_t vm) { selectedVM = vm; }
 void ResetCallbacks() {
   classic::resetScriptSymbols();
   selectedVM = 0;
+  observedCodeTable = false;
   names.clear();
   objectSlots.clear();
   incoming.clear();
