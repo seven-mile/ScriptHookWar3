@@ -39,7 +39,7 @@ local function at(data, family, id, level)
 end
 
 return function(objects)
-    local pageNames, namedPage
+    local query, names, matches, scanned = "", {}, {}, 0
     local family, ids, index = "units", nil, 1
     local id, level, fields, fieldPage = nil, 0, nil, 1
     local draft, pending, status = {}, false, ""
@@ -53,9 +53,10 @@ return function(objects)
             status = pending and "Publishing..." or "Apply or discard edits first"
             return
         end
+        if family ~= kind then query = "" end
         family, id, level, fields, fieldPage = kind, code, 0, nil, 1
         ids, index, status = nil, 1, ""
-        namedPage = nil
+        names, matches, scanned = {}, {}, 0
     end
 
     local function publish()
@@ -87,28 +88,52 @@ return function(objects)
         if not ids then
             ids = objects.read(function(data) return data[family]:ids() end)
         end
-        ui.text(family .. "   /   " .. #ids .. " definitions")
+        local changed, text = ui.input_text("Search", query)
+        if changed then
+            query, matches, scanned, index = text, {}, 0, 1
+        end
+        -- Name lookup can cross the native boundary. Scan in bounded batches
+        -- and retain only plain strings until Refresh or a family change.
+        local rows = ids
+        if query ~= "" then
+            if scanned < #ids then
+                local needle = query:lower()
+                objects.read(function(data)
+                    for i = scanned + 1, math.min(scanned + 64, #ids) do
+                        local code = ids[i]
+                        local name = names[code] or displayName(data, family, code, 0)
+                        names[code] = name
+                        if code:lower():find(needle, 1, true) or name:lower():find(needle, 1, true) then
+                            matches[#matches+1] = code
+                        end
+                        scanned = i
+                    end
+                end)
+            end
+            rows = matches
+        end
+        local busy = query ~= "" and scanned < #ids
+        ui.text(family .. "   /   " .. #rows .. (busy and "   Searching..." or " definitions"))
         local perPage = 12
-        index = page("Page", index, #ids, perPage)
+        index = page("Page", index, #rows, perPage)
         local start = (index - 1) * perPage + 1
-        local last = math.min(start + perPage - 1, #ids)
-        if namedPage ~= index then
-            pageNames = objects.read(function(data)
-                local names = {}
-                for i = start, last do names[i] = displayName(data, family, ids[i], 0) end
-                return names
+        local last = math.min(start + perPage - 1, #rows)
+        if start <= last and not names[rows[last]] then
+            objects.read(function(data)
+                for i = start, last do
+                    local code = rows[i]
+                    names[code] = displayName(data, family, code, 0)
+                end
             end)
-            namedPage = index
         end
         for i = start, last do
-            local code = ids[i]
+            local code = rows[i]
             if ui.button(code) then
                 id, level, fields, fieldPage, status = code, 0, nil, 1, ""
-                namedPage = nil
                 return
             end
             ui.same_line()
-            ui.text(pageNames[i])
+            ui.text(names[code])
         end
     end
 
