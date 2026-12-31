@@ -81,16 +81,20 @@ return function(ctx)
         return out
     end
     local env = {}
-    for key, value in pairs(_G) do
-        -- Do not expose the Studio module cache or its persistent state.
-        if key ~= "ui" and key ~= "_G" and key ~= "require" and key ~= "state" then
-            env[key] = copy(value)
-        end
+    -- Do not walk arbitrary globals: a Mod can hold expired object proxies.
+    for _, key in ipairs({
+        "_VERSION", "assert", "error", "ipairs", "next", "pairs", "rawequal",
+        "rawget", "rawlen", "select", "tonumber", "tostring", "type",
+        "math", "string", "table", "utf8", "game", "jass", "selection",
+    }) do
+        env[key] = copy(_G[key])
     end
     env.print, env.inspect, env.keys = emit, inspect, keys
     env.ctx = {game=copy(ctx.game), objects=copy(ctx.objects), session=copy(ctx.session)}
     env._G = env
-    local draft, hint, suggestion = nil, "", nil
+    local line, draft, hint, suggestion = "", nil, "", nil
+    local history, index, saved = {}, 1, ""
+    local visible, focus, scroll = false, false, false
     local function complete(text)
         if text == draft then return end
         draft, hint, suggestion = text, "", nil
@@ -121,19 +125,56 @@ return function(ctx)
         if results[1] ~= "ok" then emit("!", results[2])
         elseif results.n > 1 then emit(table.unpack(results,2,results.n)) end
     end
+    local function draw()
+        if not output then output = table.concat(lines, "\n") end
+        ui.child("output", function()
+            ui.text(output)
+            if hint ~= "" then ui.text(hint) end
+            if scroll then ui.scroll_to_bottom() end
+        end, 1)
+        scroll = false
+        local _, text, event = ui.input_text("##prompt", line, {
+            focus=focus, fill=true, history=true, completion=true,
+        })
+        line, focus = text, false
+        if event == "submit" then
+            focus = true
+            if line ~= "" then
+                if #history >= 64 then table.remove(history, 1) end
+                history[#history+1] = line
+                pending, line, index = line, "", #history + 1
+            end
+        elseif event == "previous" or event == "next" then
+            if index > #history then saved = line end
+            local step = event == "previous" and -1 or 1
+            index = math.max(1, math.min(#history + 1, index + step))
+            line = history[index] or saved
+        elseif event == "complete" then
+            complete(line)
+            line = suggestion or line
+        end
+        if draft ~= line then scroll = true end
+        complete(line)
+    end
+
     return {
         on_frame = function()
             if not pending then return end
             local src = pending
             pending = nil
             run(src)
+            scroll = true
         end,
         on_ui = function()
-            if not output then output = table.concat(lines, "\n") end
-            local line, text = ui.console(output, suggestion, hint)
-            if line then pending = line end
-            complete(text)
-            return line ~= nil or text ~= nil
+            if ui.shortcut("Shift+Grave") then
+                visible = not visible
+                focus, scroll = visible, visible
+            end
+            if visible and ui.shortcut("Escape") then visible = false end
+            if not visible then return false end
+            local w, h = ui.display_size()
+            ui.modal("Lua Console", draw, {x=0, y=0, width=w, height=h * 0.45})
+            return true
         end,
     }
 end

@@ -55,7 +55,7 @@ end
 
 return function(ctx)
     local open, draw = browser(ctx.objects)
-    local prompt = ctx.evaluate and console(ctx)
+    local prompt = console(ctx)
     local pinned, previous, previousType
     local generation = 0
     local function inspector()
@@ -82,9 +82,9 @@ return function(ctx)
     end
     return {
         schema = 1,
-        on_frame = prompt and prompt.on_frame,
+        on_frame = prompt.on_frame,
         on_ui = function()
-            if prompt and prompt.on_ui() then return end
+            if prompt.on_ui() then return end
             ui.window("Selection Inspector", inspector, {x=12, y=42, width=280, height=390})
             ui.window("Object Browser", draw, {x=300, y=42, width=416, height=470})
         end

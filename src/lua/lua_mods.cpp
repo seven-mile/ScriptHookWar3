@@ -1,5 +1,5 @@
 #include "pch.h"
-#include "lua/console_eval.h"
+#include "lua/evaluate.h"
 #include "engine/classic/adapter.h"
 #include "engine/classic/jass/handles.h"
 #include "lua/lua_mods.h"
@@ -477,9 +477,9 @@ namespace {
 
     static int Evaluate(lua_State* l) {
       auto& vm = Self(l);
-      if (!vm.canEvaluate) return luaL_error(l, "console requires on_frame");
+      if (!vm.canEvaluate) return luaL_error(l, "ctx.evaluate requires on_frame");
       vm.canEvaluate = false;
-      const int results = console_eval::evaluate(l);
+      const int results = lua_eval::evaluate(l);
       vm.canEvaluate = true;
       return results;
     }
@@ -537,10 +537,12 @@ namespace {
       lua_pushcfunction(L, ui::drag_float); lua_setfield(L, -2, "drag_float");
       lua_pushcfunction(L, ui::button); lua_setfield(L, -2, "button");
       lua_pushcfunction(L, ui::checkbox); lua_setfield(L, -2, "checkbox");
-      if (package.console) {
-        lua_pushcfunction(L, ui::console);
-        lua_setfield(L, -2, "console");
-      }
+      lua_pushcfunction(L, ui::input_text); lua_setfield(L, -2, "input_text");
+      lua_pushcfunction(L, ui::shortcut); lua_setfield(L, -2, "shortcut");
+      lua_pushcfunction(L, ui::modal); lua_setfield(L, -2, "modal");
+      lua_pushcfunction(L, ui::display_size); lua_setfield(L, -2, "display_size");
+      lua_pushcfunction(L, ui::child); lua_setfield(L, -2, "child");
+      lua_pushcfunction(L, ui::scroll_to_bottom); lua_setfield(L, -2, "scroll_to_bottom");
       lua_setglobal(L, "ui");
       luaL_newmetatable(L, equipment::meta);
       lua_pushcfunction(L, equipment::ReadGrant);
@@ -599,10 +601,7 @@ namespace {
       lua_pushcfunction(L, Objects<false>); lua_setfield(L, -2, "read");
       lua_pushcfunction(L, Objects<true>); lua_setfield(L, -2, "edit");
       lua_setfield(L, -2, "objects");
-      if (package.console) {
-        lua_pushcfunction(L, Evaluate);
-        lua_setfield(L, -2, "evaluate");
-      }
+      lua_pushcfunction(L, Evaluate); lua_setfield(L, -2, "evaluate");
       return Protected(1, 1) && lua_istable(L, -1);
     }
   };

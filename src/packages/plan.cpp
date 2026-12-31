@@ -70,11 +70,6 @@ namespace packages {
         auto k = key.str();
         if (k == "id" || k == "version")
           continue;
-        if (k == "console") {
-          if (!val.is_boolean()) throw Error("console must be a boolean");
-          p.console = val.as_boolean()->get();
-          continue;
-        }
         if (k == "before" || k == "after") {
           auto a = val.as_array();
           if (!a)
@@ -149,7 +144,6 @@ namespace packages {
       }
       if (regular(dir / "main.lua"))
         p.main = read(dir / "main.lua");
-      if (p.console && p.main.empty()) throw Error("console requires main.lua");
       if (regular(dir / "objects.lua"))
         throw Error("use data.lua in a manifest package");
       return n;
@@ -188,12 +182,6 @@ namespace packages {
       } catch (const std::exception& e) {
         throw Error(dir.filename().string() + ": " + e.what());
       }
-    }
-    std::string owner;
-    for (const auto& [id, node] : nodes) {
-      if (!node.pkg.console) continue;
-      if (!owner.empty()) throw Error("console already claimed by " + owner + " and " + id);
-      owner = id;
     }
     std::map<std::string, std::set<std::string>> outgoing;
     std::map<std::string, size_t> degree;

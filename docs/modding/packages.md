@@ -4,8 +4,6 @@
 
 ## 清单与身份
 
-可选顶层字段 `console = true` 把本地控制台交给这个包，要求有 `main.lua`。同一加载计划最多一个包声明，多包争用会拒绝整个计划。只有该包获得 `ui.console` 和 `ctx.evaluate`。要保留 [Studio](ui.md#studio-控制台) 面板并关闭控制台，将 Studio 清单中的该项改为 `false`。
-
 下面是一份清单示意。每个声明的文件和必选包都必须存在。
 
 ```toml

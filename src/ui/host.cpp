@@ -1,6 +1,6 @@
 #include "ui/host.h"
 #include "ui/frame.h"
-#include "ui/console_input.h"
+#include "ui/keyboard.h"
 #include <chrono>
 #include <filesystem>
 #include <cfloat>
@@ -64,33 +64,9 @@ namespace ui {
       }
     }
 
-    // The editor and recall history live for one UI host (one World).
-    struct Console : ConsoleInput {
-      bool drawn{};
-      char line[2048]{};
-      std::vector<std::string> history;
-      int index{};
-      std::string suggestion, draft;
-
-      static int recall(ImGuiInputTextCallbackData* data) {
-        auto& c = *static_cast<Console*>(data->UserData);
-        if (data->EventFlag == ImGuiInputTextFlags_CallbackCompletion) {
-          if (data->CursorPos == data->BufTextLen && c.suggestion.starts_with(data->Buf))
-            data->InsertChars(data->CursorPos,c.suggestion.c_str() + data->BufTextLen);
-          return 0;
-        }
-        if (c.index == int(c.history.size())) c.draft.assign(data->Buf, data->BufTextLen);
-        c.index = std::clamp(c.index + (data->EventKey == ImGuiKey_UpArrow ? -1 : 1), 0, int(c.history.size()));
-        data->DeleteChars(0,data->BufTextLen);
-        const auto& text = c.index == int(c.history.size()) ? c.draft : c.history[c.index];
-        data->InsertChars(0, text.c_str());
-        return 0;
-      }
-    };
-
     struct Host {
       Frame frame;
-      Console console;
+      Keyboard keyboard;
       HWND window{};
       void* device{}; // Compare only. The caller supplies a live pointer at each submission.
       Preferences prefs = preferences();
@@ -133,7 +109,7 @@ namespace ui {
             }
           }
           auto& io = ImGui::GetIO();
-          console.reset();
+          keyboard.reset();
           io.ClearEventsQueue();
           io.ClearInputMouse();
         }
@@ -190,15 +166,7 @@ namespace ui {
       if (!h || window != h->window) return DefSubclassProc(window, msg, wp, lp);
       auto& mouse = h->frame.pointer;
       auto& io = ImGui::GetIO();
-      const bool wasOpen = h->console.open;
-      if (h->console.key(msg, wp, lp)) {
-        if (wasOpen != h->console.open) {
-          // Never orphan a drag that already belongs to the game.
-          auto held = mouse.held;
-          h->cancel();
-          for (unsigned i = 0; i < held.size(); ++i)
-            if (held[i] == Pointer::Game) mouse.held[i] = Pointer::Game;
-        }
+      if (h->keyboard.key(h->frame, msg, wp, lp)) {
         return msg >= WM_XBUTTONDOWN && msg <= WM_XBUTTONDBLCLK ? TRUE : 0;
       }
       if (msg == WM_NCDESTROY) {
@@ -219,21 +187,25 @@ namespace ui {
         bool wheel = msg == WM_MOUSEWHEEL || msg == WM_MOUSEHWHEEL;
         if (wheel) ScreenToClient(window, &pt);
         const auto pos = h->metrics.logical(float(pt.x), float(pt.y));
-        bool hit = h->console.open || h->frame.hit(pos.x, pos.y);
+        bool hit = h->frame.modal() || h->frame.hit(pos.x, pos.y);
         io.AddMousePosEvent(pos.x, pos.y);
         if (wheel) {
-          if (h->console.open || mouse.over(hit)) {
+          if (h->frame.modal() || mouse.over(hit)) {
             float step = float(GET_WHEEL_DELTA_WPARAM(wp)) / WHEEL_DELTA;
             io.AddMouseWheelEvent(msg == WM_MOUSEHWHEEL ? -step : 0, msg == WM_MOUSEWHEEL ? step : 0);
             return 0;
           }
         } else if (msg == WM_MOUSEMOVE) {
-          if (h->console.open || mouse.dragging()) return 0;
+          if (h->frame.modal() || mouse.dragging()) return 0;
         } else {
           // WM_LBUTTONDOWN through WM_MBUTTONDBLCLK are triples: down, up, double.
           unsigned button = (msg - WM_LBUTTONDOWN) / 3;
           bool down = (msg - WM_LBUTTONDOWN) % 3 != 1;
-          if (down && h->console.open && mouse.held[button] == Pointer::Idle)
+          if (down && !hit && h->frame.editing) {
+            h->frame.editing = false;
+            h->frame.blur = true;
+          }
+          if (down && h->frame.modal() && mouse.held[button] == Pointer::Idle)
             mouse.held[button] = Pointer::Panel;
           if (mouse.route(button, down, hit)) {
             io.AddMouseButtonEvent(button, down);
@@ -248,48 +220,6 @@ namespace ui {
       }
       return DefSubclassProc(window, msg, wp, lp);
     }
-  }
-
-  int console(lua_State* L) {
-    if (!host || active.vm != L || !active.frame) return luaL_error(L, "on_ui required");
-    auto& c = host->console;
-    if (active.frame->inWindow || c.drawn) return luaL_error(L, "call ui.console once outside windows");
-    const char* output = luaL_checkstring(L, 1);
-    const char* hint = luaL_optstring(L, 3, "");
-    c.suggestion = luaL_optstring(L, 2, "");
-    c.enabled = c.drawn = true;
-    if (!c.open) return 0;
-    auto size = ImGui::GetIO().DisplaySize;
-    size.y *= .45f;
-    ImGui::SetNextWindowPos({0,0});
-    ImGui::SetNextWindowSize(size);
-
-    ImGui::Begin("Lua Console", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove);
-    ImGui::BeginChild("log", {0, -ImGui::GetFrameHeightWithSpacing()}, 0, ImGuiWindowFlags_HorizontalScrollbar);
-    ImGui::TextUnformatted(output);
-    if (*hint) ImGui::TextUnformatted(hint);
-    if (c.focus) ImGui::SetScrollHereY(1);
-    ImGui::EndChild();
-    if (c.focus) ImGui::SetKeyboardFocusHere();
-    c.focus = false;
-    ImGui::SetNextItemWidth(-1);
-    bool sent = ImGui::InputText("##prompt", c.line, sizeof(c.line),
-        ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CallbackCompletion | ImGuiInputTextFlags_CallbackHistory, Console::recall, &c);
-    ImGui::End();
-    active.frame->pending.push_back({{0,0},size});
-    if (!sent) {
-      lua_pushnil(L);
-      lua_pushstring(L, c.line);
-      return 2;
-    }
-    c.focus = true;
-    if (!*c.line) { lua_pushnil(L); lua_pushliteral(L, ""); return 2; }
-    if (c.history.size() >= 64) c.history.erase(c.history.begin());
-    c.history.emplace_back(c.line);
-    c.index = int(c.history.size());
-    lua_pushstring(L, c.line);
-    c.line[0] = 0;
-    return 1;
   }
 
   void start() {
@@ -320,19 +250,22 @@ namespace ui {
     auto now = Clock::now();
     io.DeltaTime = std::clamp(std::chrono::duration<float>(now - h.previous).count(), .001f, .1f);
     h.previous = now;
-    h.frame.modal = h.console.open;
-    h.console.drawn = false;
+    const bool wasModal = h.frame.modal();
     h.frame.start();
     active.frame = &h.frame;
     dispatch();
     active = {};
-    if (h.console.enabled && !h.console.drawn) {
-      // A failed or unloaded UI must not leave the game locked out.
-      h.cancel();
-      h.console = {};
-      h.console.reset();
-    }
     h.frame.finish(h.window && GetForegroundWindow() == h.window);
+    if (wasModal != h.frame.modal()) {
+      auto held = h.frame.pointer.held;
+      h.cancel();
+      for (unsigned i = 0; i < held.size(); ++i)
+        if (held[i] == Pointer::Game) h.frame.pointer.held[i] = Pointer::Game;
+      io.ClearEventsQueue();
+      io.ClearInputKeys();
+      io.ClearInputMouse();
+      h.frame.blur = true;
+    }
     h.submitted = !h.frame.visible.empty();
   }
 

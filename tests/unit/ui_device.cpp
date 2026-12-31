@@ -144,16 +144,44 @@ void test(HWND window) {
   }
   // Observe the actual Win32 subclass boundary, without foreground input.
   static lua_State* L;
-  static std::string submitted, draft;
   L = luaL_newstate();
+  luaL_openlibs(L);
+  const luaL_Reg methods[] = {
+    {"modal", ui::modal}, {"shortcut", ui::shortcut}, {"window", ui::window},
+    {"input_text", ui::input_text}, {"child", ui::child}, {"text", ui::text},
+    {"display_size", ui::display_size}, {"scroll_to_bottom", ui::scroll_to_bottom},
+    {nullptr, nullptr}
+  };
+  luaL_newlib(L, methods);
+  lua_setglobal(L, "ui");
+  auto run = [](const char* script) {
+    if (luaL_dostring(L, script)) {
+      std::fprintf(stderr, "%s\n", lua_tostring(L, -1));
+      std::abort();
+    }
+  };
+  run(R"(
+    package.path = "examples/studio/lua/?.lua"
+    game = {log=function(text) output=text end}
+    local input = ui.input_text
+    ui.input_text = function(label, value, opts)
+        draft = value
+        return input(label, value, opts)
+    end
+    prompt = require("console")({evaluate=function() return "ok", 42 end})
+    function draw()
+        if prompt.on_ui() then return end
+        ui.window("Search", function()
+            local _, text = ui.input_text("Search", query or "", {focus=focus})
+            query, focus = text, false
+        end, {x=0,y=0,width=160,height=100})
+    end
+  )");
   auto draw = [] {
     ui::active.vm = L;
-    lua_pushcfunction(L, ui::console);
-    lua_pushliteral(L, "test");
-    assert(lua_pcall(L, 1, 2, 0) == LUA_OK);
-    if (lua_isstring(L, -2)) submitted = lua_tostring(L, -2);
-    if (lua_isstring(L, -1)) draft = lua_tostring(L, -1);
-    lua_pop(L, 2);
+    ui::active.package = "test";
+    lua_getglobal(L, "draw");
+    assert(lua_pcall(L, 0, 0, 0) == LUA_OK);
   };
   ui::update(draw);
   auto send = [window](UINT msg, WPARAM key) { return SendMessageW(window, msg, key, 0); };
@@ -169,20 +197,20 @@ void test(HWND window) {
   assert(send(WM_CHAR, '4') == 0);
   assert(send(WM_CHAR, '2') == 0);
   settle();
-  assert(draft == "42");
+  run("assert(draft == '42', draft)");
   auto press = [&](WPARAM key) {
     assert(send(WM_KEYDOWN, key) == 0);
     assert(send(WM_KEYUP, key) == 0);
     settle();
   };
   press(VK_RETURN);
-  assert(submitted == "42" && draft.empty());
+  run("prompt.on_frame() assert(output == 'REPL 42' and draft == '')");
   assert(send(WM_CHAR, '7') == 0);
   settle();
   press(VK_UP);
-  assert(draft == "42");
+  run("assert(draft == '42', draft)");
   press(VK_DOWN);
-  assert(draft == "7");
+  run("assert(draft == '7', draft)");
   assert(send(WM_XBUTTONDOWN, MAKEWPARAM(0, XBUTTON1)) == TRUE);
   assert(send(WM_KEYDOWN, 'A') == 0);
   assert(send(WM_CHAR, 'a') == 0);
@@ -190,17 +218,30 @@ void test(HWND window) {
   assert(send(WM_KEYUP, VK_ESCAPE) == 0);
   assert(send(WM_KEYUP, 'A') == 0);
   assert(send(WM_XBUTTONUP, MAKEWPARAM(0, XBUTTON1)) == TRUE);
+  settle();
   assert(send(WM_KEYDOWN, 'B') == 42);
   assert(send(WM_KEYUP, 'B') == 42);
   assert(send(WM_KEYDOWN, VK_SHIFT) == 42);
   assert(send(WM_KEYDOWN, VK_OEM_3) == 0);
   assert(send(WM_KEYUP, VK_OEM_3) == 0);
   assert(send(WM_KEYUP, VK_SHIFT) == 42);
-  draft.clear();
+  run("draft=nil");
   settle();
-  assert(draft == "7");
+  run("assert(draft == '7', draft)");
   ui::update([] {}); // Missing package must release modal input.
   assert(send(WM_KEYDOWN, 'C') == 42);
+  assert(send(WM_KEYUP, 'C') == 42);
+  run("focus=true; prompt.on_ui=function() return false end");
+  settle();
+  assert(send(WM_CHAR, 's') == 0);
+  settle();
+  run("assert(query == 's', query)");
+  assert(SendMessageW(window, WM_LBUTTONDOWN, 0, MAKELPARAM(900, 600)) == 42);
+  assert(SendMessageW(window, WM_LBUTTONUP, 0, MAKELPARAM(900, 600)) == 42);
+  assert(send(WM_KEYDOWN, 'B') == 42);
+  assert(send(WM_KEYUP, 'B') == 42);
+  settle();
+  assert(send(WM_CHAR, 'z') == 42);
   lua_close(L);
   ui::update([] {
     ui::stop(); // Synchronous session reset while the UI frame is open.

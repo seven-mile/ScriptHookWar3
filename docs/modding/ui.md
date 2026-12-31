@@ -32,6 +32,8 @@ Lua 使用逻辑坐标，窗口、文字、裁剪和鼠标命中使用同一套�
 
 有草稿时请先应用或放弃，再切换对象或等级。若其他 Mod 在此期间改了同一字段，Studio 会拒绝覆盖，请放弃草稿后重试。`applied` 表示整批发布完成，回读值以后续视图为准。`rejected` 或 `fault` 见[事务边界](objects.md#事务和生命周期)。选中状态和草稿不随存档恢复，已发布物编遵循框架的存读档规则。
 
+在 Object Browser 的 Search 输入 rawcode 或名称的一部分。匹配忽略英文字母大小写，支持中文和字面标点。搜索按当前类别分批扫描，每次最多前进 64 条，显示 Searching 时结果还在增加。清空输入恢复全部列表。名称缓存只保存普通字符串，切换类别会清空搜索，Refresh 保留搜索词并重读数据。
+
 ## Studio 控制台
 
 安装同一版本的 ASI 和完整的 Studio 包即可。若用过实验版，先移走旧的 `mods/console`。在单机地图按 **Shift + ~**（美式键盘 Esc 下方的键加 Shift）打开，按相同组合或 Esc 隐藏。游戏继续运行，控制台占用普通键鼠输入，其他面板暂时隐藏。Alt+Tab 等系统快捷键仍交给系统。
@@ -64,6 +66,41 @@ inspect(t, 1)
 上下键回看最近 64 条命令，下移到底恢复输入草稿。隐藏保留草稿、变量和输出。读档或换图会重新开始，控制台历史不写入存档。输入和结果也会写进插件日志。
 
 [控制台模块](../../examples/studio/lua/console.lua) 在 `on_ui` 收集命令，交给下一次 `on_frame` 求值。先尝试表达式，只有语法不成立时才尝试语句。运行中报错不会重试，也不会撤销已发生的游戏操作。命令有 Lua 指令预算，但原生调用仍能改变甚至中断游戏，只执行自己信任的内容。
+
+## 文本框与独占窗口
+
+搜索和命令行都用 `ui.input_text`。普通输入框只在编辑时接管键盘，地图上的鼠标操作仍然可用。每帧传入当前字符串，取回新字符串，和数值控件一样。下面的例子把搜索词留在当前 Session 中。
+
+```lua
+local query = ""
+local function search()
+    local changed, text = ui.input_text("Search", query)
+    if changed then query = text end
+end
+```
+
+第三个返回值是事件。Enter 返回 `"submit"`，选择 `history=true` 后上下键返回 `"previous"`、`"next"`，选择 `completion=true` 后在行尾按 Tab 返回 `"complete"`。Mod 决定下一帧传入什么字符串。外部替换活动文本会把光标移到末尾。用 `focus=true` 请求一次焦点，同一帧优先保留先遇到的活动输入框或焦点请求，用 `fill=true` 填满余宽。
+
+如果需要独占游戏输入，在 `on_ui` 的窗口外调用 `ui.modal`。例如用 F3 打开独占搜索，Esc 隐藏。把下面的变量和函数与上面的 search 放在同一 Session 工厂中。
+
+```lua
+local open = false
+local function on_ui()
+    if ui.shortcut("F3") then open = not open end
+    if open and ui.shortcut("Escape") then open = false end
+    if open then
+        local w, h = ui.display_size()
+        ui.modal("Find", search, {x=w*0.25, y=h*0.3, width=w*0.5, height=120})
+    end
+end
+```
+
+- `ui.shortcut` 每帧声明并读取一次。支持 F1 到 F12、Grave、Escape，可加 Ctrl+ 和 Shift+ 前缀，字母 A 到 Z 需要 Ctrl+。同时使用两个修饰键时写 Ctrl+Shift+。正在编辑普通文本时，保留文本编辑组合键，功能键和 Grave 仍可触发。按住不重复触发。
+- 消息按上一完整帧的声明路由。同一组合键由最先声明的包接收。独占期间只有所属包的快捷键参与。按下和松开配对，即使中途切换窗口也不会把另一半手势送给游戏。
+- 空闲时第一个 Modal 请求从下一帧生效。持续调用同一包、同一标题的 `ui.modal` 即可保持独占。其他窗口暂停执行绘制闭包，其他包仍运行 `on_ui`。停止声明后在帧边界释放，等待的包需继续请求。Modal 不暂停模拟。
+- 需要滚动区域时用 `ui.child("log", draw, 1)` 在末尾为输入框留一行。追加内容时在 draw 末尾调用 `ui.scroll_to_bottom()`。完整例子见 [Console](../../examples/studio/lua/console.lua)。
+
+所有包都能在 `on_frame` 调用 `ctx.evaluate(source, env)`。只接受文本，显式提供变量环境。成功返回 `"ok"` 和最多 16 个结果，失败返回 `"syntax"` 或 `"error"` 和错误对象。环境中放入的函数保留原有权限。Lua 指令预算无法限制原生调用耗时。
 
 ## 每次更新都描述当前界面
 

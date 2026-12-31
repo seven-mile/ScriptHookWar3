@@ -1,12 +1,23 @@
 local dir = root .. "/examples/studio/"
 package.path = dir .. "lua/?.lua"
-local input, output, draft, completion, hint
-game = {log = function(line) output = line end}
+local input, event, output, line, hint
+local key = "Shift+Grave"
+game = {log = function(text) output = text end}
 jass = {}
 ui.window = function() end
-ui.console = function(_, suggestion, label)
-    completion, hint = suggestion, label
-    return input, draft
+ui.shortcut = function(k)
+    if k == key then key = nil return true end
+end
+ui.display_size = function() return 1280, 720 end
+ui.modal = function(_, draw) draw() end
+ui.child = ui.modal
+ui.scroll_to_bottom = function() end
+ui.text = function(text) hint = text end
+ui.input_text = function(_, text)
+    line = text
+    local value, action = input or text, event
+    input, event = nil, nil
+    return value ~= text, value, action
 end
 local reads = 0
 local ctx = {evaluate=evaluate, objects={read=function(fn)
@@ -19,7 +30,7 @@ end}}
 local studio = dofile(dir .. "main.lua")
 local console = studio(ctx)
 local function submit(line, expected)
-    input, output = line, nil
+    input, output, event = line, nil, "submit"
     console.on_ui()
     assert(output == nil)
     console.on_frame()
@@ -32,7 +43,7 @@ submit("function bad(", "REPL !")
 submit("function bad() x=x+1 error('oops') end", "> function")
 submit("bad()", "oops")
 submit("x", "REPL 41")
-submit("while true do end", "console instruction limit")
+submit("while true do end", "evaluation instruction limit")
 submit("table.concat = nil", "> table")
 submit("x+1", "REPL 42")
 submit("for i=1,100 do print(i) end", "REPL 31")
@@ -50,12 +61,26 @@ submit('x+1','REPL 42')
 
 submit("nil,42,nil", "nil   42   nil")
 submit("data.units.hfoo.life.max", "REPL 420")
-input, draft = nil, "data.units.hf"
+input = "data.units.hf"
 console.on_ui()
 console.on_ui()
-assert(reads == 2 and completion == "data.units.hfoo" and hint == "Tab: hfoo 步兵")
-draft = nil
+assert(reads == 2 and hint == "Tab: hfoo 步兵")
+event = "complete"
 console.on_ui()
+console.on_ui()
+assert(line == "data.units.hfoo")
+event = "previous"
+console.on_ui()
+console.on_ui()
+assert(line == "data.units.hfoo.life.max")
+event = "next"
+console.on_ui()
+key = "Escape"
+console.on_ui()
+key = "Shift+Grave"
+console.on_ui()
+assert(line == "data.units.hfoo")
 submit("x", "REPL 41")
 console = studio(ctx)
+key = "Shift+Grave"
 submit("x", "REPL nil")
