@@ -35,6 +35,7 @@
 
 | 名称 | 签名 | 说明 | C++ 实现 |
 | --- | --- | --- | --- |
+| `console` | `ui.console(output: string, suggestion?: string, hint?: string) -> string?, string?` | 仅 console=true 的包在 on_ui 的窗口外每帧调用一次。关闭时无返回值，编辑时返回 nil 和草稿，提交时返回命令。suggestion 是 Tab 补全的完整文本。 | `ui::console` |
 | `window` | `ui.window(title: string, draw: fun(), initial?: WindowRect)` | 显示当前包的窗口。initial 使用逻辑坐标。展开时立即执行 draw，不可嵌套窗口。 | `ui::window` |
 | `id` | `ui.id(key: string\|integer, draw: fun())` | 在窗口内为同名控件划分 ID 作用域，立即执行 draw。整数 ID 按十进制字符串处理。 | `ui::id` |
 | `text` | `ui.text(text: string)` | 在窗口中显示 UTF-8 纯文本，不解释格式码。 | `ui::text` |
@@ -256,6 +257,7 @@ main.lua 返回的 factory 函数在 Session 建立时收到的唯一参数，�
 | 名称 | 签名 | 说明 | C++ 实现 |
 | --- | --- | --- | --- |
 | `game.player` | `ctx.game.player(id: integer) -> player` | 取得 0 到 15 号玩家的引用；World 结束后调用会报错。 | `Player` |
+| `evaluate` | `ctx.evaluate(source: string, env: table) -> string, ...` | 仅 console=true 的包在 on_frame 中执行 Lua 文本。返回 ok 和至多 16 个结果，或 syntax / error 和错误对象。禁止嵌套，游戏调用不回滚。 | `Evaluate` |
 | `objects.read` | `ctx.objects.read(fn: ObjectCallback) -> any` | 同步读取包含待发布编辑的物编视图，返回 fn(data) 的第一个结果。 | `Objects<false>` |
 | `objects.edit` | `ctx.objects.edit(fn: ObjectCallback, done?: PublicationCallback) -> any` | 在活动处理函数中同步编辑物编并返回首个结果，发布后调用 done(status, value)。 | `Objects<true>` |
 | `session.every` | `ctx.session.every(seconds: number, fn: function)` | 注册跟随当前 Session 的计时闭包，使用模拟时间；Session 丢弃后失效，读档后重新计时。 | `SessionEvery` |

@@ -62,7 +62,7 @@ namespace ui {
   struct Frame {
     Pointer pointer;
     std::vector<Rect> visible, pending;
-    bool inWindow{};
+    bool inWindow{}, modal{};
     bool hit(float x, float y) const {
       return std::ranges::any_of(visible, [=](auto r) { return r.contains(x, y); });
     }
@@ -92,6 +92,7 @@ namespace ui {
   };
   inline thread_local Dispatch active;
 
+  int console(lua_State*);
   int window(lua_State*);
   int id(lua_State*);
   int text(lua_State*);

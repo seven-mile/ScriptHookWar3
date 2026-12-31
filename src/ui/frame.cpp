@@ -32,6 +32,7 @@ namespace ui {
 
   int window(lua_State* L) {
     auto& f = require(L, false);
+    if (f.modal) return 0;
     const char* title = label(L);
     luaL_checktype(L, 2, LUA_TFUNCTION);
     const bool placed = !lua_isnoneornil(L, 3);

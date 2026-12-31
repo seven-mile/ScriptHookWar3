@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "lua/console_eval.h"
 #include "engine/classic/adapter.h"
 #include "engine/classic/jass/handles.h"
 #include "lua/lua_mods.h"
@@ -355,10 +356,11 @@ namespace {
 
     [[nodiscard]] bool Protected(int results, int nargs = 0) {
       const auto outer = lua_gethook(L);
+      const auto mask = lua_gethookmask(L), count = lua_gethookcount(L);
       lua_sethook(L, [](lua_State* l, lua_Debug*) { luaL_error(l, "instruction limit"); },
                   LUA_MASKCOUNT, 200000);
       const auto status = lua_pcall(L, nargs, results, 0);
-      lua_sethook(L, outer, outer ? LUA_MASKCOUNT : 0, outer ? 200000 : 0);
+      lua_sethook(L, outer, mask, count);
       if (status == LUA_OK) return true;
       const char* error = lua_type(L, -1) == LUA_TSTRING ? lua_tostring(L, -1) : nullptr;
       Log(error ? error : "script error");
@@ -367,10 +369,12 @@ namespace {
     }
 
     enum Phase { Create, Restore, Frame, UI, Action, End };
-    bool uiFailed{};
+    bool uiFailed{}, canEvaluate{};
     void Call(int ref, Phase phase, ModState* state) {
       if (failed || (phase == UI && uiFailed)) return;
       auto* previous = current;
+      const bool previousEval = canEvaluate;
+      canEvaluate = phase == Frame;
       const auto wasCreating = creating, wasAction = inAction;
       ending = phase == End;
       current = state;
@@ -389,6 +393,7 @@ namespace {
       }
       ui::active = outer;
       current = previous;
+      canEvaluate = previousEval;
       creating = wasCreating;
       inAction = wasAction;
     }
@@ -470,6 +475,15 @@ namespace {
       sessionTimers.clear();
     }
 
+    static int Evaluate(lua_State* l) {
+      auto& vm = Self(l);
+      if (!vm.canEvaluate) return luaL_error(l, "console requires on_frame");
+      vm.canEvaluate = false;
+      const int results = console_eval::evaluate(l);
+      vm.canEvaluate = true;
+      return results;
+    }
+
     bool Load(const packages::Package& package) {
       const auto& source = package.main;
       if (!L) return false;
@@ -523,6 +537,10 @@ namespace {
       lua_pushcfunction(L, ui::drag_float); lua_setfield(L, -2, "drag_float");
       lua_pushcfunction(L, ui::button); lua_setfield(L, -2, "button");
       lua_pushcfunction(L, ui::checkbox); lua_setfield(L, -2, "checkbox");
+      if (package.console) {
+        lua_pushcfunction(L, ui::console);
+        lua_setfield(L, -2, "console");
+      }
       lua_setglobal(L, "ui");
       luaL_newmetatable(L, equipment::meta);
       lua_pushcfunction(L, equipment::ReadGrant);
@@ -581,6 +599,10 @@ namespace {
       lua_pushcfunction(L, Objects<false>); lua_setfield(L, -2, "read");
       lua_pushcfunction(L, Objects<true>); lua_setfield(L, -2, "edit");
       lua_setfield(L, -2, "objects");
+      if (package.console) {
+        lua_pushcfunction(L, Evaluate);
+        lua_setfield(L, -2, "evaluate");
+      }
       return Protected(1, 1) && lua_istable(L, -1);
     }
   };

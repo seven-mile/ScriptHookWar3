@@ -91,6 +91,8 @@ def extract(source_text: str) -> dict[str, list[tuple[str, str]]]:
         # the next statement's fragment (e.g. "} lua_setglobal(L, \"game\")").
         # Drop it so the anchored regexes below still match that statement.
         stmt = re.sub(r"^\}+\s*", "", stmt)
+        # A manifest-gated binding has the same signature when available.
+        stmt = re.sub(r"^if \(package\.\w+\) \{ ", "", stmt)
         if not stmt:
             continue
 

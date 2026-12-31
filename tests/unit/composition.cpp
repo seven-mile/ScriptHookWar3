@@ -1,5 +1,6 @@
 #include "lua/compile.h"
 #include "lua/object_data.h"
+#include "packages/plan.h"
 #include <algorithm>
 #include <cassert>
 #include <chrono>
@@ -147,6 +148,15 @@ int main() {
   put("y/data.lua", "");
   put("y/main.lua", "return function(");
   reject("main.lua");
+  put("y/main.lua", "return {}");
+  put("y/mod.toml", manifest("addon", "console=1"));
+  reject("console must be a boolean");
+  put("y/mod.toml", manifest("addon", "console=true"));
+  assert(std::ranges::count(packages::discover(root), true, &packages::Package::console) == 1);
+  put("another/mod.toml", manifest("another", "console=true"));
+  reject("console requires main.lua");
+  put("another/main.lua", "return {}");
+  reject("console already claimed");
   fs::remove_all(root);
   std::cout << "Package plans, stages, module isolation, asset scope and rejection OK\n";
 }

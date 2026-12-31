@@ -18,6 +18,7 @@ namespace packages {
     std::map<std::string, Asset> assets;
     std::map<std::string, std::string> modules;
     std::set<std::string> imports;
+    bool console{};
   };
   using Plan = std::vector<Package>;
   bool present(const std::filesystem::path& root);

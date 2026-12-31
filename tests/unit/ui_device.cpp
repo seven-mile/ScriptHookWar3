@@ -4,6 +4,8 @@
 #include "ui/frame.h"
 #include <imgui.h>
 #include <cstdio>
+#include <string>
+#include <cstdlib>
 #ifdef TEST_D3D8
 #include "ui/d3d8.h"
 using Viewport = D3DVIEWPORT8;
@@ -140,6 +142,66 @@ void test(HWND window) {
     assert(!ImGui::GetIO().Fonts->TexData->GetTexID());
     ui::submit(backend, d);
   }
+  // Observe the actual Win32 subclass boundary, without foreground input.
+  static lua_State* L;
+  static std::string submitted, draft;
+  L = luaL_newstate();
+  auto draw = [] {
+    ui::active.vm = L;
+    lua_pushcfunction(L, ui::console);
+    lua_pushliteral(L, "test");
+    assert(lua_pcall(L, 1, 2, 0) == LUA_OK);
+    if (lua_isstring(L, -2)) submitted = lua_tostring(L, -2);
+    if (lua_isstring(L, -1)) draft = lua_tostring(L, -1);
+    lua_pop(L, 2);
+  };
+  ui::update(draw);
+  auto send = [window](UINT msg, WPARAM key) { return SendMessageW(window, msg, key, 0); };
+  assert(send(WM_KEYDOWN, VK_SHIFT) == 42);
+  assert(send(WM_KEYDOWN, VK_OEM_3) == 0);
+  assert(send(WM_KEYUP, VK_OEM_3) == 0);
+  assert(send(WM_KEYUP, VK_SHIFT) == 42);
+  ui::update(draw);
+  assert(send(WM_MOUSEWHEEL, 0) == 0);
+  assert(send(WM_MOUSEMOVE, 0) == 0);
+  auto settle = [&] { for (int i = 0; i < 4; ++i) ui::update(draw); };
+  settle();
+  assert(send(WM_CHAR, '4') == 0);
+  assert(send(WM_CHAR, '2') == 0);
+  settle();
+  assert(draft == "42");
+  auto press = [&](WPARAM key) {
+    assert(send(WM_KEYDOWN, key) == 0);
+    assert(send(WM_KEYUP, key) == 0);
+    settle();
+  };
+  press(VK_RETURN);
+  assert(submitted == "42" && draft.empty());
+  assert(send(WM_CHAR, '7') == 0);
+  settle();
+  press(VK_UP);
+  assert(draft == "42");
+  press(VK_DOWN);
+  assert(draft == "7");
+  assert(send(WM_XBUTTONDOWN, MAKEWPARAM(0, XBUTTON1)) == TRUE);
+  assert(send(WM_KEYDOWN, 'A') == 0);
+  assert(send(WM_CHAR, 'a') == 0);
+  assert(send(WM_KEYDOWN, VK_ESCAPE) == 0);
+  assert(send(WM_KEYUP, VK_ESCAPE) == 0);
+  assert(send(WM_KEYUP, 'A') == 0);
+  assert(send(WM_XBUTTONUP, MAKEWPARAM(0, XBUTTON1)) == TRUE);
+  assert(send(WM_KEYDOWN, 'B') == 42);
+  assert(send(WM_KEYUP, 'B') == 42);
+  assert(send(WM_KEYDOWN, VK_SHIFT) == 42);
+  assert(send(WM_KEYDOWN, VK_OEM_3) == 0);
+  assert(send(WM_KEYUP, VK_OEM_3) == 0);
+  assert(send(WM_KEYUP, VK_SHIFT) == 42);
+  draft.clear();
+  settle();
+  assert(draft == "7");
+  ui::update([] {}); // Missing package must release modal input.
+  assert(send(WM_KEYDOWN, 'C') == 42);
+  lua_close(L);
   ui::update([] {
     ui::stop(); // Synchronous session reset while the UI frame is open.
     assert(ImGui::GetCurrentContext());
@@ -155,8 +217,20 @@ void test(HWND window) {
   std::puts("Reset, viewport and matrix restore, clipped pixels and release passed");
 }
 
+LRESULT CALLBACK game(HWND window, UINT msg, WPARAM wp, LPARAM lp) {
+  if ((msg >= WM_KEYFIRST && msg <= WM_KEYLAST) ||
+      (msg >= WM_MOUSEFIRST && msg <= WM_MOUSELAST)) return 42;
+  return DefWindowProcW(window, msg, wp, lp);
+}
+
 int main() {
-  HWND window = CreateWindowExW(0, L"STATIC", L"UI test", WS_POPUP, 0, 0, 400, 240, nullptr, nullptr, nullptr, nullptr);
+  _set_error_mode(_OUT_TO_STDERR);
+  WNDCLASSW wc{};
+  wc.lpfnWndProc = game;
+  wc.lpszClassName = L"StudioTest";
+  wc.hInstance = GetModuleHandleW(nullptr);
+  assert(RegisterClassW(&wc));
+  HWND window = CreateWindowExW(0, wc.lpszClassName, L"UI test", WS_POPUP, 0, 0, 400, 240, nullptr, nullptr, wc.hInstance, nullptr);
   assert(window);
   ImGui::CreateContext();
   ImGui::GetIO().IniFilename = nullptr;

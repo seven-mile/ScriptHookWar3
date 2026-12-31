@@ -423,6 +423,12 @@ function collection:ids() end
 ---@field session shw3.ctx_session
 local ctx = {}
 
+---仅 console=true 的包在 on_frame 中执行 Lua 文本。返回 ok 和至多 16 个结果，或 syntax / error 和错误对象。禁止嵌套，游戏调用不回滚。
+---@param source string
+---@param env table
+---@return string, ...
+function ctx.evaluate(source, env) end
+
 ---@class shw3.ctx_game
 local ctx_game = {}
 
@@ -845,6 +851,13 @@ function selection.units() end
 ---只在 Session 的 on_ui 回调中使用。窗口、控件作用域与单机输入示例见[即时界面](../modding/ui.md)。
 ---@class shw3.ui
 ui = {}
+
+---仅 console=true 的包在 on_ui 的窗口外每帧调用一次。关闭时无返回值，编辑时返回 nil 和草稿，提交时返回命令。suggestion 是 Tab 补全的完整文本。
+---@param output string
+---@param suggestion? string
+---@param hint? string
+---@return string?, string?
+function ui.console(output, suggestion, hint) end
 
 ---显示当前包的窗口。initial 使用逻辑坐标。展开时立即执行 draw，不可嵌套窗口。
 ---@param title string
