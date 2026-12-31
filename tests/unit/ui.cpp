@@ -1,4 +1,8 @@
+#define NOMINMAX
+#include <windows.h>
 #include "ui/frame.h"
+#include "ui/console_input.h"
+#include "lua/console_eval.h"
 #include <cassert>
 #include <cstdio>
 
@@ -67,10 +71,38 @@ namespace {
   }
 }
 
-int main() {
+int main(int argc, char** argv) {
+  assert(argc == 2);
+  auto* repl = vm();
+  lua_register(repl, "evaluate", console_eval::evaluate);
+  lua_pushstring(repl, argv[1]);
+  lua_setglobal(repl, "root");
+  run(repl, "dofile(root .. '/tests/unit/console.lua')");
+  lua_close(repl);
   coordinates();
   input();
   ImGui::CreateContext();
+  ui::ConsoleInput prompt;
+  prompt.enabled = true;
+  assert(!prompt.key(WM_KEYDOWN, 'Q', 0));
+  assert(!prompt.key(WM_KEYDOWN, VK_SHIFT, 0));
+  assert(prompt.key(WM_KEYDOWN, VK_OEM_3, 0) && prompt.open);
+  assert(prompt.key(WM_KEYDOWN, VK_OEM_3, 1 << 30) && prompt.open);
+  assert(prompt.key(WM_CHAR, '~', 0));
+  assert(prompt.key(WM_KEYUP, VK_OEM_3, 0));
+  assert(!prompt.key(WM_KEYUP, VK_SHIFT, 0));
+  assert(!prompt.key(WM_KEYUP, 'Q', 0));
+  assert(!prompt.key(WM_SYSKEYDOWN, VK_F4, 1 << 29));
+  assert(prompt.key(WM_SYSKEYDOWN, VK_F10, 0));
+  assert(prompt.key(WM_SYSKEYUP, VK_F10, 0));
+  assert(prompt.key(WM_KEYDOWN, 'A', 0));
+  assert(prompt.key(WM_KEYDOWN, VK_ESCAPE, 0) && !prompt.open);
+  assert(prompt.key(WM_KEYUP, VK_ESCAPE, 0));
+  assert(prompt.key(WM_KEYUP, 'A', 0));
+  assert(!prompt.key(WM_KEYDOWN, VK_SHIFT, 0));
+  assert(!prompt.key(WM_KILLFOCUS, 0, 0));
+  assert(!prompt.key(WM_KEYDOWN, VK_OEM_3, 0));
+  ImGui::GetIO().ClearEventsQueue();
   auto& io = ImGui::GetIO();
   io.IniFilename = nullptr;
   io.DisplaySize = {1360, 720};

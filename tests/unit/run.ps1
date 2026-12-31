@@ -18,7 +18,7 @@ try {
     }
     cl.exe @common "$PSScriptRoot/ui.cpp" "$root/src/ui/frame.cpp" /link "/LIBPATH:$deps/lib" lua.lib imgui.lib
     if ($LASTEXITCODE) { throw "UI test compilation failed" }
-    & "$out/ui.exe"
+    & "$out/ui.exe" $root
     if ($LASTEXITCODE) { throw "UI test failed" }
     cl.exe @common "$PSScriptRoot/syntax.cpp" /link "/LIBPATH:$deps/lib" lua.lib
     if ($LASTEXITCODE) { throw "Lua syntax checker compilation failed" }
