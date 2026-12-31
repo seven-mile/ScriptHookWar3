@@ -311,3 +311,11 @@ x86 验证 D3D8 和 D3D9，x64 验证 D3D9。对同一设备执行三次 Reset�
 - 恢复正常地图和两个测试包。新局进入 Session 后只应出现一次 `JASS init pass`，然后出现 `JASS timer pass`。
 - 另测读档时保持地图、包和版本不变。等计时器运行后存档，再原地读档。预期出现 `JASS restore pass` 和新的 `JASS timer pass`。库的启动计数仍为 1，计时器在恢复的事件计数基础上继续增加。读档未必重新调用编译器。
 - 单独测试存读档也可使用常规地图。移除库 compile.lua 里对 VMResearchSum 的前置要求，将库的 FixtureInitial 改为常量 19088743，计时动作改用加法。驱动的 start.j 开头声明整数全局 FixtureResult，入口将其赋值为 FixtureStarts + 71，并在 Lua 校验 FixtureResult 代替 udg_VMResult。这样不依赖自建地图中的额外符号。
+
+### 自定义战役的 JASS 恢复对照
+
+[jass-chapter](clients/jass-chapter) 自带初始化计数器，无需修改地图。用同一客户端和同一章节对照。
+
+1. 未安装测试包时新开章节，另存为 A。安装测试包，重启客户端后从战役菜单重新开章，检查 `JASS compiled jass-chapter` 和 `chapter JASS create`。若有可独立运行的章节地图，也从地图直接启动对照。
+2. 正常切到下一章。新 VM 应再次出现 create，计数为 1。另存为 B，原地读档，再重启读 B。两次都应出现 `chapter JASS restore`，计数仍为 1。
+3. 保持安装，读 A。若原生直接恢复旧代码表，应出现 `JASS restoring saved code table` 和 `JASS unavailable jass-chapter`，该局不应出现测试包的 create 或 restore。再读 B，确认能恢复。
