@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "engine/classic/adapter.h"
+#include "runtime/image.h"
 #include "engine/classic/builds.inc"
 
 // Optional test log. Never assume that a debugger is attached.
@@ -117,7 +118,16 @@ namespace {
     KillTimer(nullptr, timer);
     SessionTrace("message loop");
     const auto [base, build] = FindEngine();
-    if (build && build->startup == Startup::MessageLoop) Install(base, *build);
+    if (build && build->startup == Startup::MessageLoop) {
+      if (build->image == EngineImage::Main) {
+        if (!ExecutableImageReady() || !FinishExecutableImage()) {
+          AbandonExecutableImage();
+          SessionTrace("image preparation incomplete");
+          return;
+        }
+      }
+      Install(base, *build);
+    }
   }
 }
 
@@ -130,6 +140,15 @@ bool StartAdapter() {
     return false;
   }
   if (build->startup == Startup::Attach) return Install(base, *build);
+  if (build->image == EngineImage::Main && !PrepareExecutableImage()) {
+    AbandonExecutableImage();
+    SessionTrace("image preparation failed");
+    return false;
+  }
   SessionTrace("attached");
-  return SetTimer(nullptr, 0, 1, OnStartup) != 0;
+  if (!SetTimer(nullptr, 0, 1, OnStartup)) {
+    AbandonExecutableImage();
+    return false;
+  }
+  return true;
 }

@@ -4,6 +4,7 @@
 
 | 边界 | 负责 | 入口 |
 |---|---|---|
+| [启动环境](startup.md) | 匹配运行宿主并保持启动派发与生命周期 | [Runtime Adapter](../../src/runtime/runtime_adapter.cpp) · [版本表](../../src/runtime/builds.inc) |
 | [Classic Adapter](classic.md) · [版本适配](porting.md) | 匹配客户端、校验原生入口、调用游戏 | [启动](../../src/dllmain.cpp) · [描述符](../../src/engine/classic/builds.inc) |
 | [包与资源](packages.md) | 发现、排序、模块权限、声明文件 | [计划器](../../src/packages/plan.cpp) |
 | [物编](objects.md) | 读取有效源、执行三阶段脚本、生成地图输入 | [逻辑模型](../../src/lua/object_model.inc) · [加载器](../../src/engine/classic/objects/loader.cpp) |

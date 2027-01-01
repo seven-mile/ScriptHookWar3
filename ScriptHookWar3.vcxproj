@@ -46,8 +46,6 @@
     <VcpkgTriplet Condition="'$(Platform)'=='x64'">x64-windows-static</VcpkgTriplet>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
-  <ImportGroup Label="ExtensionSettings">
-  </ImportGroup>
   <ImportGroup Label="Shared">
   </ImportGroup>
   <ImportGroup Label="PropertySheets" Condition="'$(Configuration)'=='Debug'">
@@ -206,9 +204,18 @@
     <ClCompile Include="src\packages\plan.cpp" />
     <ClInclude Include="src\packages\plan.h" />
     <ClInclude Include="src\pch.h" />
+    <ClCompile Include="src\runtime\runtime_adapter.cpp" />
+    <ClInclude Include="src\runtime\runtime_adapter.h" />
+    <ClInclude Include="src\runtime\build.h" />
+    <None Include="src\runtime\builds.inc" />
+    <ClCompile Include="src\runtime\image.cpp" />
+    <ClInclude Include="src\runtime\image.h" />
     <ClCompile Include="src\runtime\mod.cpp" />
     <ClInclude Include="src\runtime\mod.h" />
     <ClInclude Include="src\runtime\mod_session.h" />
+    <ClCompile Include="src\runtime\startup.cpp" />
+    <ClInclude Include="src\runtime\startup.h" />
+    <ResourceCompile Include="src\runtime\early.rc" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

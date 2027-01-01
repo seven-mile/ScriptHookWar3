@@ -26,9 +26,13 @@ msbuild ScriptHookWar3.sln /p:Configuration=Release /p:Platform=x64
 | `Release/ScriptHookWar3.asi` | 1.20e、1.24e、1.27a、1.29.2、1.31.1 x86 |
 | `x64/Release/ScriptHookWar3.asi` | 1.31.1 x64 |
 
+3.0.1.24371 x64 的启动环境由 [Runtime Adapter](src/runtime/runtime_adapter.cpp) 按
+[版本表](src/runtime/builds.inc)匹配；启动工作队列采用该构建的完成策略，不启用可选后台任务。
+它的引擎 ABI 尚未纳入 Classic Adapter。
+
 ## 安装与确认
 
-1. 使用独立的单机副本，备份存档。把对应位宽的一份 ASI 放进启动宿主的插件目录。早期版本要求 Game.dll 已经映射，1.29 在游戏主程序旁加载。插件识别引擎时不依赖 EXE 文件名，游戏和启动宿主可能另有命名要求。1.31 需要已有的兼容启动宿主，项目不分发宿主或游戏文件。
+1. 使用独立的单机副本，备份存档。把对应位宽的一份 ASI 放进启动宿主的插件目录。早期版本要求 Game.dll 已经映射，1.29 在游戏主程序旁加载。插件识别引擎时不依赖 EXE 文件名，游戏和启动宿主可能另有命名要求。1.31 通过 [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader) 的 `version.dll` 提前加载同一份 ASI；该 ASI 已带 `UAL_EARLY` 标记，不需要额外的 bootstrap ASI。项目不分发加载器或游戏文件。
 2. 在 ASI 旁创建 `mods`，将 [counter](examples/counter) 整个目录复制进去。检查 `mods/counter/mod.toml` 和 `mods/counter/main.lua` 都存在。首次安装包后重启客户端。
 3. 启动前可把环境变量 `SHW3_SESSION_LOG` 设为新日志文件的绝对路径，父目录需存在。进入普通单机地图，观察 counter 的输出。调试输出也可用 Windows 调试查看器读取。
 4. 试试[平衡包](examples/balance)、[黄金英雄](examples/golden)或[三个协作包](examples/packages)。一次只安装一套示例，避免重复 ID。修改脚本后重新载图验证。
