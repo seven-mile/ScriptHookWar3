@@ -1,5 +1,8 @@
 #pragma once
 #include "engine/classic/probe.h"
+#ifdef _M_X64
+#include "host/builds.inc"
+#endif
 
 namespace classic::catalog {
   using namespace std::string_view_literals;
@@ -75,6 +78,31 @@ namespace classic::catalog {
   using Backend = GameBuild::Graphics::Backend;
   inline constexpr GameBuild builds[] = {
 #ifdef _M_X64
+    {
+      .image = EngineImage::Main,
+      .timestamp = host::catalog::reforged301.host.timestamp,
+      .imageSize = host::catalog::reforged301.host.imageSize,
+      .getInstance = 0x198530, .lookupNative = 0x16c5e40, .lookupCall = 0x16c5e4e,
+      .update = 0xfeb9e0, .reset = 0x16c55f0,
+      .internCode = 0x16d0000, .codeName = 0x16d0160, .resolveCode = 0x16d8c10,
+      .internCall = 0x16d2c63, .writeCodeCall = 0x16d4233, .readCodeCall = 0x16d20e3,
+      .vmCode = 0x48d0, .vmSymbols = 0x4860, .internString = 0x16d4d80, .stringSite = 0x16c53cc,
+      .hasTables = true,
+      .handles = {.toHandle = 0xd22340},
+      .agents = {.api = ResolverApi::Stack, .resolve = 0x9222b0, .tag = 0x18,
+                 .classIdSlot = 8, .check = AgentLayout::Check::PlayerRoundTrip},
+      .framePrefix = "\x48\x8b\xc4\x48\x89\x58\x10\x55\x56\x57"sv,
+      .updateSlot = 0x27f0660 + 13 * sizeof(size_t),
+      .lookupPrefix = "\x40\x53\x48\x83\xec\x20\x48\x8b\xd9\xb9\x05"sv,
+      .internPrefix = "\x48\x89\x74\x24\x18\x57\x48\x83\xec\x20"sv,
+      .namePrefix = "\x4c\x8b\x89\xe8\x48\x00\x00"sv,
+      .resolvePrefix = "\x48\x83\xec\x28\x48\x8b\x89\xc8\x48\x00\x00"sv,
+      .vmCount = 0xe8, .stackGlobals = true,
+      .jass = {.nativeName = 0x28, .pool = 0x48a8, .poolCount = 0, .byteBoolean = true,
+               .scriptInstance = 0x4868, .scriptVtable = 0x2878890, .stackDepth = 0x20,
+               .symbols = IndexedSymbols{.table = 0x10, .count = 0, .nodes = 8, .key = 0x28}},
+      .instances = false, .startup = Startup::WorldFrame,
+    },
     {
       .image = EngineImage::Main,
       .timestamp = 0x5cf873d1, .imageSize = 0x2647000,
@@ -408,7 +436,11 @@ namespace classic::catalog {
   // A new editable family must not silently inherit null native routes.
   static_assert([] {
     for (const auto& build : builds) {
-      if (!build.inventory.capacity || build.inventory.capacity > InventoryLayout::maxGrantCount) return false;
+      if (build.instances && (!build.inventory.capacity || build.inventory.capacity > InventoryLayout::maxGrantCount)) return false;
+      if (!build.objects.load) {
+        if (build.source || build.view || build.definitions || build.publication) return false;
+        continue;
+      }
       if (build.definitions) {
         if (!build.definitions->acceptsVersion) return false;
         const auto& item = build.definitions->item;
