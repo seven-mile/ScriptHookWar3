@@ -57,11 +57,18 @@ namespace classic {
     // A lazily materialized SaveAgentHandle helper is not a reliable
     // call-site witness. Check two distinct engine-owned players instead.
     if (g_build->agents.check == AgentLayout::Check::PlayerRoundTrip) {
+      size_t previousObject = 0;
+      uint64_t previousTag = UINT64_MAX; // Player 0 can legitimately have tag zero.
       for (int i : {0, 1}) {
         const auto h = CallFn<unsigned>("Player", i);
         const auto a = BorrowAgent(h);
-        if (!a || AgentClassId(a) != '+ply' || AgentToHandle(a) != h || CallFn<int>("GetPlayerId", h) != i)
+        if (!a || a == previousObject || AgentClassId(a) != '+ply' ||
+            AgentToHandle(a) != h || CallFn<int>("GetPlayerId", h) != i)
           return false;
+        const auto tag = AgentIdentity(a);
+        if (tag == UINT64_MAX || tag == previousTag) return false;
+        previousObject = a;
+        previousTag = tag;
       }
       return true;
     }

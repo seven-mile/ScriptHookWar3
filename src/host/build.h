@@ -4,10 +4,9 @@
 
 namespace host {
 
-struct ImageIdentity {
+struct LoaderImage {
   const wchar_t* module;
-  std::uint32_t timestamp;
-  std::uint32_t imageSize;
+  client::ImageId identity;
 };
 
 struct StartupQueueAbi {
@@ -21,7 +20,7 @@ struct StartupQueueAbi {
 
 struct HostBuild {
   client::ImageId host;
-  ImageIdentity loader;
+  LoaderImage loader;
   StartupQueueAbi startup;
 };
 

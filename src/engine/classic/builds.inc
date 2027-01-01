@@ -443,7 +443,9 @@ namespace classic::catalog {
       }
       if (build.inventory.capacity > InventoryLayout::maxGrantCount) return false;
       if (!build.objects.load) {
-        if (build.source || build.view || build.definitions || build.publication) return false;
+        // The script compiler currently attaches through the map loader.
+        if (build.scriptReader.entry || build.source || build.view || build.definitions || build.publication)
+          return false;
         continue;
       }
       if (build.definitions) {

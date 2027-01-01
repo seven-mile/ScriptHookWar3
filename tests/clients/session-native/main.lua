@@ -2,11 +2,13 @@
 return function(ctx)
     local J = jass.call
     local player = ctx.game.player(0)
-    local identity = { [player] = true }
+    local other = ctx.game.player(1)
+    local identity = { [player] = 0, [other] = 1 }
     local calls = 0
 
     local function check()
-        assert(identity[J("Player", 0)] and player:id() == 0 and player:is_valid())
+        assert(identity[J("Player", 0)] == 0 and player:id() == 0 and player:is_valid())
+        assert(identity[J("Player", 1)] == 1 and other:id() == 1 and other:is_valid())
         assert(J("StringLength", "hello") == 5 and J("I2S", -987654) == "-987654")
         assert(J("R2I", 3.5) == 3 and J("I2R", 3) == 3)
         assert(J("IsPlayerAlly", player, player))

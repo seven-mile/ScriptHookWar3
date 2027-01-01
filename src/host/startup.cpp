@@ -33,26 +33,6 @@ struct QueueView {
 std::atomic<const host::HostBuild*> g_build{};
 std::atomic<bool> g_prepareStarted{false};
 
-bool ReadPe64Identity(HMODULE module, std::uintptr_t* base,
-                      ULONG* timestamp, ULONG* imageSize) noexcept {
-  if (!module || !base || !timestamp || !imageSize) return false;
-  const auto address = reinterpret_cast<std::uintptr_t>(module);
-  const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(address);
-  if (dos->e_magic != IMAGE_DOS_SIGNATURE || dos->e_lfanew <= 0 ||
-      dos->e_lfanew >= 0x1000)
-    return false;
-  const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(
-      address + static_cast<std::uintptr_t>(dos->e_lfanew));
-  if (nt->Signature != IMAGE_NT_SIGNATURE ||
-      nt->FileHeader.Machine != IMAGE_FILE_MACHINE_AMD64 ||
-      nt->OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC)
-    return false;
-  *base = address;
-  *timestamp = nt->FileHeader.TimeDateStamp;
-  *imageSize = nt->OptionalHeader.SizeOfImage;
-  return true;
-}
-
 bool ReadPointer(std::uintptr_t address, std::uintptr_t* value) noexcept {
   if (!address || !value) return false;
   SIZE_T copied = 0;
@@ -95,14 +75,8 @@ bool MatchLoader(const host::HostBuild& build,
                  std::uintptr_t* base) noexcept {
   if (!base) return false;
   const HMODULE module = GetModuleHandleW(build.loader.module);
-  std::uintptr_t address = 0;
-  ULONG timestamp = 0;
-  ULONG imageSize = 0;
-  if (!ReadPe64Identity(module, &address, &timestamp, &imageSize) ||
-      timestamp != build.loader.timestamp ||
-      imageSize != build.loader.imageSize)
-    return false;
-  *base = address;
+  if (client::identify(module) != build.loader.identity) return false;
+  *base = reinterpret_cast<std::uintptr_t>(module);
   return true;
 }
 
@@ -116,7 +90,7 @@ bool ValidateTemplate(std::uintptr_t candidate, std::uintptr_t loaderBase,
       abi.recordSize > kMaximumRecordSize)
     return false;
   const std::uintptr_t loaderEnd =
-      loaderBase + static_cast<std::uintptr_t>(build.loader.imageSize);
+      loaderBase + static_cast<std::uintptr_t>(build.loader.identity.imageSize);
   std::uintptr_t commonContext = 0;
   for (std::uint32_t index = 0; index < abi.recordCount; ++index) {
     const std::uintptr_t record =
@@ -244,7 +218,7 @@ bool ValidateActiveQueue(std::uintptr_t begin, std::uintptr_t context,
                          const host::HostBuild& build) noexcept {
   const auto& abi = build.startup;
   const std::uintptr_t loaderEnd =
-      loaderBase + static_cast<std::uintptr_t>(build.loader.imageSize);
+      loaderBase + static_cast<std::uintptr_t>(build.loader.identity.imageSize);
   for (std::uint32_t index = 0; index < abi.recordCount; ++index) {
     const std::uintptr_t record =
         begin + static_cast<std::uintptr_t>(index) * abi.recordSize;

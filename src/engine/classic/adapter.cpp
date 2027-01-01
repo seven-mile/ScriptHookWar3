@@ -82,7 +82,10 @@ namespace {
   }
 
   bool Install(size_t base, const GameBuild& build, UINT_PTR retryTimer = 0) {
-    if (g_build) return false;
+    if (g_build) {
+      if (retryTimer) KillTimer(nullptr, retryTimer);
+      return false;
+    }
     if (auto error = Mismatch(base, build)) {
       // A deferred image can expose the frame before its JASS callees.
       // Retry read-only checks, never a partially applied installation.
