@@ -122,9 +122,8 @@
     <ClCompile Include="src\engine\classic\adapter.cpp" />
     <ClInclude Include="src\engine\classic\adapter.h" />
     <ClInclude Include="src\engine\classic\build.h" />
+    <ClInclude Include="src\engine\classic\probe.h" />
     <None Include="src\engine\classic\builds.inc" />
-    <ClCompile Include="src\engine\classic\game_end_event.cpp" />
-    <ClInclude Include="src\engine\classic\game_end_event.h" />
     <ClCompile Include="src\engine\classic\jass\agent.cpp" />
     <ClInclude Include="src\engine\classic\jass\agent.h" />
     <ClInclude Include="src\engine\classic\jass\call.h" />

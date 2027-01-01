@@ -58,12 +58,15 @@ __declspec(noinline) inline size_t InvokeNative(PROC target, const size_t* words
   const size_t bytes = count * sizeof(size_t);
   __asm {
     mov ecx, count
+    test ecx, ecx
+    jz invoke_target
     mov edx, words
   push_word:
     dec ecx
     push dword ptr [edx + ecx * 4]
     test ecx, ecx
     jnz push_word
+  invoke_target:
     call target
     add esp, bytes
     mov result, eax
