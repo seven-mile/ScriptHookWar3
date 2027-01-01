@@ -21,6 +21,7 @@ struct JassLayout {
   size_t arrayCount = sizeof(size_t);
   bool byteBoolean{};
   size_t scriptInstance{}, scriptVtable{}, reverseKey{};
+  size_t stackDepth = 5 * sizeof(size_t);
   std::variant<ReverseSymbols, IndexedSymbols> symbols{};
 };
 struct InventoryLayout {
@@ -58,7 +59,7 @@ struct CombatLayout {
 enum class ReaderAbi { Fastcall, Stack, StackBool };
 enum class SourceApi { Fastcall, Cdecl, SharedDb };
 enum class EngineImage { Main, GameDll };
-enum class Startup { Attach, MessageLoop };
+enum class Startup { Attach, MessageLoop, WorldFrame };
 struct StormDll {};
 struct StormArchive {
   size_t open, close, clearLayers;
@@ -187,6 +188,8 @@ struct AgentLayout {
   size_t helperCall, helper, call;
   size_t castCall{};
   size_t manager{}, game{};
+  unsigned classIdSlot = 7;
+  enum class Check { NativeCalls, PlayerRoundTrip } check = Check::NativeCalls;
 };
 
 enum class ScriptReaderAbi { NextSource, NextBuffer };
@@ -276,6 +279,7 @@ struct GameBuild {
   ObjectLayout objects;
   std::string_view framePrefix;
   size_t frameHandler;
+  size_t updateSlot{}; // Alternative to a separate clock setter call.
   std::string_view lookupPrefix;
   std::string_view internPrefix;
   std::string_view namePrefix;
@@ -289,6 +293,9 @@ struct GameBuild {
   std::optional<SourceViewLayout> view;
   std::optional<DefinitionLayout> definitions;
   std::optional<PublicationLayout> publication;
+  // Instance extensions require the entire component ABI. Session-only
+  // clients still use the same VM, agent identities and native dispatch.
+  bool instances = true;
   Startup startup = Startup::Attach;
   bool (*verifyExtra)(size_t, const GameBuild&) = nullptr;
 };

@@ -80,7 +80,7 @@ size_t RunningScriptInstance() {
   if (!j.scriptInstance) return 0;
   const auto manager = GetInstance(5);
   if (!manager) return 0;
-  const auto depth = MemRead<uint32_t>(manager + 5 * sizeof(size_t));
+  const auto depth = MemRead<uint32_t>(manager + j.stackDepth);
   const auto stack = MemRead(manager + 2 * sizeof(size_t));
   if (!depth || !stack) return 0;
   const auto vm = MemRead(stack + (depth - 1) * sizeof(size_t));

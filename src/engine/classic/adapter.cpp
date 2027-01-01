@@ -21,7 +21,7 @@ namespace {
   using namespace std::string_view_literals;
   using classic::catalog::Probe;
 
-  bool Validate(size_t base, const GameBuild& b) {
+  bool ValidateInstances(size_t base, const GameBuild& b) {
     const Probe probe{base, b};
     const auto& c = b.combat;
     if (!probe.calls(c.addSpeed + c.factorCall, c.speedFactor) ||
@@ -39,6 +39,17 @@ namespace {
                        b.ability.resolveLink, b.ability.resolveOwner, b.ability.disable, b.ability.enable}) {
       if (!entry || !probe.readableCode(entry, 1)) return false;
     }
+    return true;
+  }
+
+  bool Validate(size_t base, const GameBuild& b) {
+    const Probe probe{base, b};
+    if (b.instances && !ValidateInstances(base, b)) return false;
+    if (b.agents.check == AgentLayout::Check::PlayerRoundTrip &&
+        (!probe.readableCode(b.agents.resolve, 1) || !probe.readableCode(b.handles.toHandle, 1))) {
+      SessionTrace("agent entry unavailable");
+      return false;
+    }
     const auto site = base + b.stringSite;
     if (!probe.readableCode(b.stringSite, 5) || !probe.readableCode(b.internString, 5) ||
         MemRead<BYTE>(site) != (sizeof(void*) == 8 ? 0xe9 : 0xe8) ||
@@ -47,7 +58,9 @@ namespace {
       return false;
     }
     auto handler = b.update + b.framePrefix.size();
-    if (!probe.matches(b.update, b.framePrefix) || !probe.calls(b.clockCall, b.clockSetter) ||
+    const bool frameAnchor = b.updateSlot ? MemRead(base + b.updateSlot) == base + b.update
+                                          : probe.calls(b.clockCall, b.clockSetter);
+    if (!frameAnchor || !probe.matches(b.update, b.framePrefix) ||
         (b.frameHandler && (!probe.readableCode(handler, 4) || MemRead(base + handler) != base + b.frameHandler))) {
       SessionTrace("frame mismatch");
       OutputDebugStringA("ScriptHookWar3: frame mismatch\n");
@@ -115,9 +128,18 @@ namespace {
   }
 
   void CALLBACK OnStartup(HWND, UINT, UINT_PTR timer, DWORD) {
+    const auto [base, build] = FindEngine();
+    // Some hosts make the world frame available only after entering a map.
+    // Stay on the message thread and wait for its actual implementation.
+    if (build && build->startup == Startup::WorldFrame) {
+      const Probe probe{base, *build};
+      if (!probe.matches(build->update, build->framePrefix)) return;
+      KillTimer(nullptr, timer);
+      Install(base, *build);
+      return;
+    }
     KillTimer(nullptr, timer);
     SessionTrace("message loop");
-    const auto [base, build] = FindEngine();
     if (build && build->startup == Startup::MessageLoop) {
       if (build->image == EngineImage::Main) {
         if (!ExecutableImageReady() || !FinishExecutableImage()) {
@@ -131,6 +153,12 @@ namespace {
   }
 }
 
+SessionFeatures SessionSupport() {
+  return {.instances = g_build->instances, .selection = g_build->selection != 0,
+          .ui = g_build->graphics.entry != 0, .objects = g_build->objects.load != 0,
+          .scripts = g_build->scriptReader.entry != 0};
+}
+
 bool StartAdapter() {
   SessionTrace("module");
   if (g_build) return false;
@@ -140,6 +168,8 @@ bool StartAdapter() {
     return false;
   }
   if (build->startup == Startup::Attach) return Install(base, *build);
+  if (build->startup == Startup::WorldFrame)
+    return SetTimer(nullptr, 0, 100, OnStartup) != 0;
   if (build->image == EngineImage::Main && !PrepareExecutableImage()) {
     AbandonExecutableImage();
     SessionTrace("image preparation failed");

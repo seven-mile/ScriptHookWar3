@@ -1,4 +1,5 @@
 #include "pch.h"
+#include <span>
 #include "lua/evaluate.h"
 #include "engine/classic/adapter.h"
 #include "engine/classic/jass/handles.h"
@@ -180,11 +181,13 @@ namespace {
         {"handle", "kind", Kind, false},
         {"handle", "is_a", IsA, true},
         {"agent", "is_valid", IsValid, true},
-        {"player", "upgrades", upgrades::Collection, false},
         {"player", "id", PlayerId, true},
         {"player", "gold", PlayerGold, true},
         {"player", "unit_count", PlayerUnits, true},
         {"widget", "current_life", Life, false},
+      };
+      static constexpr Member extensions[] = {
+        {"player", "upgrades", upgrades::Collection, false},
         {"unit", "queue", components::Get<components::View::Queue>, false},
         {"unit", "inventory", components::Get<components::View::Inventory>, false},
         {"item", "add_grant", objects::addGrant, true},
@@ -239,10 +242,17 @@ namespace {
         {"unit", "attack", components::Get<components::View::Attack>, false},
         {"unit", "defense", components::Get<components::View::Defense>, false},
       };
-      for (const auto& m : members) {
-        if (key != m.name || !jass::Accepts(m.type, h.type)) continue;
-        if (!m.method) return m.function(l);
-        lua_pushcfunction(l, m.function);
+      auto lookup = [&](std::span<const Member> list) -> const Member* {
+        for (const auto& m : list) {
+          if (key == m.name && jass::Accepts(m.type, h.type)) return &m;
+        }
+        return nullptr;
+      };
+      auto m = lookup(members);
+      if (!m && SessionSupport().instances) m = lookup(extensions);
+      if (m) {
+        if (!m->method) return m->function(l);
+        lua_pushcfunction(l, m->function);
         return 1;
       }
       return luaL_error(l, "unknown handle member '%s'", name);
@@ -527,23 +537,25 @@ namespace {
         lua_setfield(L, -2, timer ? "every" : "on_loaded");
       }
       lua_setglobal(L, "game");
-      lua_newtable(L);
-      lua_pushcfunction(L, ui::lua::window); lua_setfield(L, -2, "window");
-      lua_pushcfunction(L, ui::lua::id); lua_setfield(L, -2, "id");
-      lua_pushcfunction(L, ui::lua::text); lua_setfield(L, -2, "text");
-      lua_pushcfunction(L, ui::lua::same_line); lua_setfield(L, -2, "same_line");
-      lua_pushcfunction(L, ui::lua::separator); lua_setfield(L, -2, "separator");
-      lua_pushcfunction(L, ui::lua::drag_int); lua_setfield(L, -2, "drag_int");
-      lua_pushcfunction(L, ui::lua::drag_float); lua_setfield(L, -2, "drag_float");
-      lua_pushcfunction(L, ui::lua::button); lua_setfield(L, -2, "button");
-      lua_pushcfunction(L, ui::lua::checkbox); lua_setfield(L, -2, "checkbox");
-      lua_pushcfunction(L, ui::lua::input_text); lua_setfield(L, -2, "input_text");
-      lua_pushcfunction(L, ui::lua::shortcut); lua_setfield(L, -2, "shortcut");
-      lua_pushcfunction(L, ui::lua::modal); lua_setfield(L, -2, "modal");
-      lua_pushcfunction(L, ui::lua::display_size); lua_setfield(L, -2, "display_size");
-      lua_pushcfunction(L, ui::lua::child); lua_setfield(L, -2, "child");
-      lua_pushcfunction(L, ui::lua::scroll_to_bottom); lua_setfield(L, -2, "scroll_to_bottom");
-      lua_setglobal(L, "ui");
+      if (SessionSupport().ui) {
+        lua_newtable(L);
+        lua_pushcfunction(L, ui::lua::window); lua_setfield(L, -2, "window");
+        lua_pushcfunction(L, ui::lua::id); lua_setfield(L, -2, "id");
+        lua_pushcfunction(L, ui::lua::text); lua_setfield(L, -2, "text");
+        lua_pushcfunction(L, ui::lua::same_line); lua_setfield(L, -2, "same_line");
+        lua_pushcfunction(L, ui::lua::separator); lua_setfield(L, -2, "separator");
+        lua_pushcfunction(L, ui::lua::drag_int); lua_setfield(L, -2, "drag_int");
+        lua_pushcfunction(L, ui::lua::drag_float); lua_setfield(L, -2, "drag_float");
+        lua_pushcfunction(L, ui::lua::button); lua_setfield(L, -2, "button");
+        lua_pushcfunction(L, ui::lua::checkbox); lua_setfield(L, -2, "checkbox");
+        lua_pushcfunction(L, ui::lua::input_text); lua_setfield(L, -2, "input_text");
+        lua_pushcfunction(L, ui::lua::shortcut); lua_setfield(L, -2, "shortcut");
+        lua_pushcfunction(L, ui::lua::modal); lua_setfield(L, -2, "modal");
+        lua_pushcfunction(L, ui::lua::display_size); lua_setfield(L, -2, "display_size");
+        lua_pushcfunction(L, ui::lua::child); lua_setfield(L, -2, "child");
+        lua_pushcfunction(L, ui::lua::scroll_to_bottom); lua_setfield(L, -2, "scroll_to_bottom");
+        lua_setglobal(L, "ui");
+      }
       luaL_newmetatable(L, equipment::meta);
       lua_pushcfunction(L, equipment::ReadGrant);
       lua_setfield(L, -2, "__index");
@@ -572,12 +584,14 @@ namespace {
       script::PushVM(L);
       lua_setfield(L, -2, "vm");
       lua_setglobal(L, "jass");
-      lua_newtable(L);
-      lua_pushcfunction(L, Raw<Focus>); lua_setfield(L, -2, "focus");
-      lua_pushcfunction(L, Raw<Subgroup>); lua_setfield(L, -2, "subgroup");
-      lua_pushcfunction(L, Raw<Snapshot>); lua_setfield(L, -2, "snapshot");
-      lua_pushcfunction(L, Raw<SelectedUnits>); lua_setfield(L, -2, "units");
-      lua_setglobal(L, "selection");
+      if (SessionSupport().selection) {
+        lua_newtable(L);
+        lua_pushcfunction(L, Raw<Focus>); lua_setfield(L, -2, "focus");
+        lua_pushcfunction(L, Raw<Subgroup>); lua_setfield(L, -2, "subgroup");
+        lua_pushcfunction(L, Raw<Snapshot>); lua_setfield(L, -2, "snapshot");
+        lua_pushcfunction(L, Raw<SelectedUnits>); lua_setfield(L, -2, "units");
+        lua_setglobal(L, "selection");
+      }
       packages::install(L, classic::sessionPlan(), package, "main.lua");
       if (luaL_loadbufferx(L, source.data(), source.size(), ("@" + id + ".lua").c_str(), "t") != LUA_OK) {
         Log(lua_tostring(L, -1));
@@ -597,10 +611,12 @@ namespace {
       lua_pushcfunction(L, SessionEvery); lua_setfield(L, -2, "every");
       lua_pushcfunction(L, SessionTime); lua_setfield(L, -2, "time");
       lua_setfield(L, -2, "session");
-      lua_newtable(L);
-      lua_pushcfunction(L, Objects<false>); lua_setfield(L, -2, "read");
-      lua_pushcfunction(L, Objects<true>); lua_setfield(L, -2, "edit");
-      lua_setfield(L, -2, "objects");
+      if (SessionSupport().objects) {
+        lua_newtable(L);
+        lua_pushcfunction(L, Objects<false>); lua_setfield(L, -2, "read");
+        lua_pushcfunction(L, Objects<true>); lua_setfield(L, -2, "edit");
+        lua_setfield(L, -2, "objects");
+      }
       lua_pushcfunction(L, Evaluate); lua_setfield(L, -2, "evaluate");
       return Protected(1, 1) && lua_istable(L, -1);
     }
@@ -677,12 +693,20 @@ void jass::RequireWorld(lua_State* L) {
 std::vector<ModSpec> DiscoverSessionMods() {
   std::vector<ModSpec> mods;
   std::set<std::string> failed;
+  const auto features = SessionSupport();
   auto included = classic::takeCompiledScripts();
   for (auto& package : classic::sessionPlan()) {
     if (std::any_of(package.imports.begin(), package.imports.end(),
                     [&](auto& name) { return failed.contains(name); })) {
       failed.insert(package.id);
       OutputDebugStringA(("SHW3 skipped dependent " + package.id + "\n").c_str());
+      continue;
+    }
+    const bool needsData = !package.assets.empty() ||
+        std::ranges::any_of(package.scripts, [](const auto& script) { return !script.empty(); });
+    if ((!features.objects && needsData) || (!features.scripts && !package.compile.empty())) {
+      failed.insert(package.id);
+      SessionTrace(("skipped package requiring map loading: " + package.id).c_str());
       continue;
     }
     if (package.main.empty() && package.compile.empty()) continue;
@@ -710,7 +734,7 @@ std::vector<ModSpec> DiscoverSessionMods() {
     ModSpec spec{package.id, 1};
     if (!package.main.empty()) {
       auto vm = std::make_shared<Vm>(package.id);
-      if (!vm->Load(package) || !Describe(vm, spec)) {
+      if (!vm->Load(package) || !Describe(vm, spec) || (spec.onUI && !features.ui)) {
         failed.insert(package.id);
         vm->Log("package Session rejected");
         continue;
