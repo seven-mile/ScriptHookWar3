@@ -1,6 +1,6 @@
 #define NOMINMAX
 #include <windows.h>
-#include "ui/frame.h"
+#include "lua/ui_binding.h"
 #include "ui/keyboard.h"
 #include "lua/evaluate.h"
 #include <cassert>
@@ -121,12 +121,13 @@ int main(int argc, char** argv) {
   end, {x=left, y=80, width=360, height=190}))";
   run(a, "left=32");
   run(b, "left=404");
+  ui::currentFrame = &frame;
   run(a, panel, "requires on_ui");
   auto draw = [&](bool focused = true) {
     frame.start();
-    ui::active = {a, "alpha", &frame};
+    ui::active = {a, "alpha"};
     run(a, panel);
-    ui::active = {b, "beta", &frame};
+    ui::active = {b, "beta"};
     run(b, panel);
     ui::active = {};
     frame.finish(focused);
@@ -170,7 +171,7 @@ int main(int argc, char** argv) {
   run(b, "assert(clicked == 1 and enabled)");
   auto values = [&] {
     frame.start();
-    ui::active = {a, "alpha", &frame};
+    ui::active = {a, "alpha"};
     run(a, R"(ui.window("Numbers", function()
         local changed, value = ui.drag_int("Count", count or 7, 1, 0, 10)
         assert(math.type(value) == "integer")
@@ -202,7 +203,7 @@ int main(int argc, char** argv) {
   drag(1);
   run(a, "assert(range == 3)");
   frame.start();
-  ui::active = {a, "alpha", &frame};
+  ui::active = {a, "alpha"};
   run(a, "ui.drag_int('bad', 0)", "expected ui.window");
   run(a, "ui.window('bad', function() ui.drag_int('x', 2^32) end)", "signed 32-bit");
   run(a, "ui.window('bad', function() ui.drag_float('x', 0/0) end)", "finite");
@@ -218,7 +219,7 @@ int main(int argc, char** argv) {
   lua_sethook(a, [](lua_State* L, lua_Debug*) { luaL_error(L, "limit"); }, LUA_MASKCOUNT, 1000);
   run(a, "ui.window('bad', function() while true do end end)", "limit");
   lua_sethook(a, nullptr, 0, 0);
-  ui::active = {b, "beta", &frame};
+  ui::active = {b, "beta"};
   run(b, panel);
   ui::active = {};
   frame.finish(true);
@@ -227,9 +228,9 @@ int main(int argc, char** argv) {
   // One complete frame of requests determines the next frame's owner.
   auto compete = [&](const char* first, const char* second, const char* error = nullptr) {
     frame.start();
-    ui::active = {a, "alpha", &frame};
+    ui::active = {a, "alpha"};
     run(a, first, error);
-    ui::active = {b, "beta", &frame};
+    ui::active = {b, "beta"};
     run(b, second);
     ui::active = {};
     frame.finish(true);

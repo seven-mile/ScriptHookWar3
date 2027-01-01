@@ -16,7 +16,7 @@
 #include "lua/components.h"
 #include "lua/unit.h"
 #include "lua/upgrade.h"
-#include "ui/frame.h"
+#include "lua/ui_binding.h"
 #include <deque>
 #include <memory>
 #include <set>
@@ -382,7 +382,7 @@ namespace {
       inAction = phase == Action;
       lua_rawgeti(L, LUA_REGISTRYINDEX, ref);
       auto outer = ui::active;
-      ui::active = phase == UI ? ui::Dispatch{L, id.c_str(), outer.frame} : ui::Dispatch{};
+      ui::active = phase == UI ? ui::Dispatch{L, id.c_str()} : ui::Dispatch{};
       if (!Protected(0)) {
         if (phase == UI) {
           uiFailed = true;

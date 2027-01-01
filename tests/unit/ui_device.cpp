@@ -1,7 +1,7 @@
 // Optional desktop test. Does not require a Warcraft install or alter display settings.
 #include "ui/graphics.h"
 #include "ui/host.h"
-#include "ui/frame.h"
+#include "lua/ui_binding.h"
 #include <imgui.h>
 #include <cstdio>
 #include <string>
@@ -132,7 +132,7 @@ void test(HWND window) {
       ImGui::Begin("test");
       ImGui::TextUnformatted("Reset");
       ImGui::End();
-      ui::active.frame->pending.push_back({{0,0}, {100,100}});
+      ui::currentFrame->pending.push_back({{0,0}, {100,100}});
     });
     assert(SUCCEEDED(d->BeginScene()));
     ui::submit(backend, d);
@@ -178,10 +178,10 @@ void test(HWND window) {
     end
   )");
   auto draw = [] {
-    ui::active.vm = L;
-    ui::active.package = "test";
+    ui::active = {L, "test"};
     lua_getglobal(L, "draw");
     assert(lua_pcall(L, 0, 0, 0) == LUA_OK);
+    ui::active = {};
   };
   ui::update(draw);
   auto send = [window](UINT msg, WPARAM key) { return SendMessageW(window, msg, key, 0); };

@@ -17,7 +17,7 @@
 - [engine/classic/](../../src/engine/classic) 持有构建描述、原生入口和内存布局。接入新客户端从 [build.h](../../src/engine/classic/build.h) 和 [builds.inc](../../src/engine/classic/builds.inc) 开始。
 - [engine/classic/jass/](../../src/engine/classic/jass) 负责 VM、原生调用和回调槽。[runtime/](../../src/runtime) 负责 Mod 状态、动作身份和分发。跟踪一次读档时，从 [callback.cpp](../../src/engine/classic/jass/callback.cpp) 进入 [mod.cpp](../../src/runtime/mod.cpp)。
 - [engine/classic/objects/](../../src/engine/classic/objects) 接入地图加载和游戏文件系统。[objects/](../../src/objects) 处理源索引、字段和地图格式。改地图解析时机看前者，改字段编码看后者。
-- [ui/](../../src/ui) 在 Session 更新中运行 Lua 控件，在[图形入口](../../src/engine/classic/ui.cpp)消费已生成的绘制数据。图形绑定集中在各版 GameBuild.graphics。
+- [ui/](../../src/ui) 管理输入和帧生命周期。[Lua 控件绑定](../../src/lua/ui_binding.cpp) 在 Session 更新中生成界面，在[图形入口](../../src/engine/classic/ui.cpp)消费已生成的绘制数据。图形绑定集中在各版 GameBuild.graphics。
 - [packages/](../../src/packages) 计算包计划。[lua/](../../src/lua) 执行脚本，向作者提供 Data Stage 和 Session API。
 
 这些目录共享一个 ASI 目标。引擎入口可直接调用脚本分发器，Lua 绑定也可调用引擎操作。新增客户端特例应留在 Adapter 内。

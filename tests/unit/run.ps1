@@ -16,7 +16,7 @@ try {
         & "$out/$test.exe" $root
         if ($LASTEXITCODE) { throw "$test failed" }
     }
-    cl.exe @common "$PSScriptRoot/ui.cpp" "$root/src/ui/frame.cpp" /link "/LIBPATH:$deps/lib" lua-c++.lib imgui.lib
+    cl.exe @common "$PSScriptRoot/ui.cpp" "$root/src/ui/frame.cpp" "$root/src/lua/ui_binding.cpp" /link "/LIBPATH:$deps/lib" lua-c++.lib imgui.lib
     if ($LASTEXITCODE) { throw "UI test compilation failed" }
     & "$out/ui.exe" $root
     if ($LASTEXITCODE) { throw "UI test failed" }
