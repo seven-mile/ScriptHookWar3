@@ -1,5 +1,5 @@
 #include "pch.h"
-#include "host/runtime_adapter.h"
+#include "host/host_adapter.h"
 #include "host/startup.h"
 
 #include <atomic>
@@ -24,7 +24,7 @@ std::atomic<State> g_state{State::Idle};
 #ifdef _M_X64
 
 bool MatchesImageIdentity(HMODULE module,
-                          const runtime::ImageIdentity& identity) noexcept {
+                          const host::ImageIdentity& identity) noexcept {
   if (!module) return false;
   const auto address = reinterpret_cast<std::uintptr_t>(module);
   const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(address);
@@ -41,8 +41,8 @@ bool MatchesImageIdentity(HMODULE module,
          nt->OptionalHeader.SizeOfImage == identity.imageSize;
 }
 
-const runtime::RuntimeBuild* MatchRuntimeBuild() noexcept {
-  for (const auto& build : runtime::catalog::builds) {
+const host::HostBuild* MatchHostBuild() noexcept {
+  for (const auto& build : host::catalog::builds) {
     if (MatchesImageIdentity(GetModuleHandleW(build.host.module),
                              build.host))
       return &build;
@@ -54,14 +54,14 @@ const runtime::RuntimeBuild* MatchRuntimeBuild() noexcept {
 
 }  // namespace
 
-bool StartRuntimeAdapter() noexcept {
+bool StartHostAdapter() noexcept {
 #ifdef _M_X64
   State prior = State::Idle;
   if (!g_state.compare_exchange_strong(prior, State::Preparing,
                                        std::memory_order_acq_rel))
     return prior == State::Active;
 
-  const runtime::RuntimeBuild* build = MatchRuntimeBuild();
+  const host::HostBuild* build = MatchHostBuild();
   if (!build) {
     g_state.store(State::Inactive, std::memory_order_release);
     return false;
@@ -78,8 +78,4 @@ bool StartRuntimeAdapter() noexcept {
   g_state.store(State::Inactive, std::memory_order_release);
   return false;
 #endif
-}
-
-bool RuntimeAdapterActive() noexcept {
-  return g_state.load(std::memory_order_acquire) == State::Active;
 }

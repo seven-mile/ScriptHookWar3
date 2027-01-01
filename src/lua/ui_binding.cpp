@@ -1,10 +1,9 @@
 #include "lua/ui_binding.h"
 #include "ui/keyboard.h"
-#include <imgui_internal.h>
 #include <cfloat>
 #include <cmath>
 
-namespace ui {
+namespace ui::lua {
   namespace {
     Frame& require(lua_State* L, bool window = true) {
       if (active.vm != L || !currentFrame) luaL_error(L, "ui requires on_ui");
@@ -96,7 +95,7 @@ namespace ui {
       status = lua_pcall(L, 0, 0, 0);
       f.inWindow = false;
     }
-    // Lua errors can longjmp. Close the ImGui scope before propagating them.
+    // C++ unwinding does not pair Begin/End. Close the panel before rethrowing the Lua error.
     ImGui::End();
     if (status != LUA_OK) return lua_error(L);
     if (modal) {
@@ -157,12 +156,7 @@ namespace ui {
     if (option("fill")) ImGui::SetNextItemWidth(-1);
     if (focus) ImGui::SetKeyboardFocusHere();
 
-    // Lua owns the value. Only reload when it replaced the active text
-    // between frames (e.g. history), preserving native editing otherwise.
-    auto id = ImGui::GetID(name);
-    if (auto* state = ImGui::GetInputTextState(id); state && ImGui::GetActiveID() == id &&
-        std::string_view(state->TextA.Data, state->TextLen) != std::string_view(value, n))
-      state->ReloadUserBufAndMoveToEnd();
+    syncInputText(name, {value, n});
 
     const char* event = nullptr;
     auto callback = [](ImGuiInputTextCallbackData* data) {

@@ -107,7 +107,7 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="src\host\dllmain.cpp" />
+    <ClCompile Include="src\dllmain.cpp" />
     <ClCompile Include="src\engine\classic\ui.cpp" />
     <ClCompile Include="src\lua\ui_binding.cpp" />
     <ClCompile Include="src\ui\frame.cpp" />
@@ -175,6 +175,7 @@
     <ClInclude Include="src\engine\classic\state_store.h" />
     <ClInclude Include="src\engine\classic\ability.h" />
     <ClInclude Include="src\engine\classic\production.h" />
+    <ClInclude Include="src\engine\classic\upgrade.h" />
     <ClInclude Include="src\engine\classic\unit.h" />
     <ClInclude Include="src\lua\api.h" />
     <ClInclude Include="src\lua\ability.h" />
@@ -206,8 +207,8 @@
     <ClCompile Include="src\packages\plan.cpp" />
     <ClInclude Include="src\packages\plan.h" />
     <ClInclude Include="src\pch.h" />
-    <ClCompile Include="src\host\runtime_adapter.cpp" />
-    <ClInclude Include="src\host\runtime_adapter.h" />
+    <ClCompile Include="src\host\host_adapter.cpp" />
+    <ClInclude Include="src\host\host_adapter.h" />
     <ClInclude Include="src\host\build.h" />
     <None Include="src\host\builds.inc" />
     <ClCompile Include="src\host\image.cpp" />

@@ -101,5 +101,6 @@ namespace ui {
     }
   };
 
+  void syncInputText(const char* name, std::string_view value);
   inline thread_local Frame* currentFrame{};
 }

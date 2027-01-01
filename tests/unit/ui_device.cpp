@@ -147,9 +147,9 @@ void test(HWND window) {
   L = luaL_newstate();
   luaL_openlibs(L);
   const luaL_Reg methods[] = {
-    {"modal", ui::modal}, {"shortcut", ui::shortcut}, {"window", ui::window},
-    {"input_text", ui::input_text}, {"child", ui::child}, {"text", ui::text},
-    {"display_size", ui::display_size}, {"scroll_to_bottom", ui::scroll_to_bottom},
+    {"modal", ui::lua::modal}, {"shortcut", ui::lua::shortcut}, {"window", ui::lua::window},
+    {"input_text", ui::lua::input_text}, {"child", ui::lua::child}, {"text", ui::lua::text},
+    {"display_size", ui::lua::display_size}, {"scroll_to_bottom", ui::lua::scroll_to_bottom},
     {nullptr, nullptr}
   };
   luaL_newlib(L, methods);
@@ -178,12 +178,13 @@ void test(HWND window) {
     end
   )");
   auto draw = [] {
-    ui::active = {L, "test"};
+    ui::lua::active = {L, "test"};
     lua_getglobal(L, "draw");
     assert(lua_pcall(L, 0, 0, 0) == LUA_OK);
-    ui::active = {};
+    ui::lua::active = {};
   };
   ui::update(draw);
+  assert(!ui::currentFrame);
   auto send = [window](UINT msg, WPARAM key) { return SendMessageW(window, msg, key, 0); };
   assert(send(WM_KEYDOWN, VK_SHIFT) == 42);
   assert(send(WM_KEYDOWN, VK_OEM_3) == 0);
@@ -245,6 +246,7 @@ void test(HWND window) {
   lua_close(L);
   ui::update([] {
     ui::stop(); // Synchronous session reset while the UI frame is open.
+    assert(!ui::currentFrame);
     assert(ImGui::GetCurrentContext());
   });
   assert(!ImGui::GetCurrentContext());

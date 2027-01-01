@@ -2,7 +2,7 @@
 #include "lua/api.h"
 #include "ui/frame.h"
 
-namespace ui {
+namespace ui::lua {
   // Only the synchronous on_ui dispatch owns the UI. A reentrant action, even
   // in the same VM, temporarily masks its caller's access.
   struct Dispatch {

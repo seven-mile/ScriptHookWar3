@@ -30,7 +30,7 @@ struct QueueView {
   std::uint32_t count{};
 };
 
-std::atomic<const runtime::RuntimeBuild*> g_build{};
+std::atomic<const host::HostBuild*> g_build{};
 std::atomic<bool> g_prepareStarted{false};
 
 bool ReadPe64Identity(HMODULE module, std::uintptr_t* base,
@@ -91,7 +91,7 @@ bool IsWritableRange(std::uintptr_t address, SIZE_T size) noexcept {
   return true;
 }
 
-bool MatchLoader(const runtime::RuntimeBuild& build,
+bool MatchLoader(const host::HostBuild& build,
                  std::uintptr_t* base) noexcept {
   if (!base) return false;
   const HMODULE module = GetModuleHandleW(build.loader.module);
@@ -107,7 +107,7 @@ bool MatchLoader(const runtime::RuntimeBuild& build,
 }
 
 bool ValidateTemplate(std::uintptr_t candidate, std::uintptr_t loaderBase,
-                      const runtime::RuntimeBuild& build,
+                      const host::HostBuild& build,
                       std::uintptr_t* context) noexcept {
   if (!candidate || (candidate & 7) || !context) return false;
   const auto& abi = build.startup;
@@ -146,7 +146,7 @@ bool ValidateTemplate(std::uintptr_t candidate, std::uintptr_t loaderBase,
 }
 
 bool ScanForTemplate(std::uintptr_t loaderBase,
-                     const runtime::RuntimeBuild& build,
+                     const host::HostBuild& build,
                      std::uintptr_t* context) noexcept {
   if (!context) return false;
   const std::uintptr_t firstCallback =
@@ -210,7 +210,7 @@ bool ScanForTemplate(std::uintptr_t loaderBase,
 }
 
 bool ReadQueueView(std::uintptr_t context,
-                   const runtime::RuntimeBuild& build,
+                   const host::HostBuild& build,
                    QueueView* view) noexcept {
   if (!context || !view) return false;
   const auto& abi = build.startup;
@@ -241,7 +241,7 @@ bool ReadQueueView(std::uintptr_t context,
 
 bool ValidateActiveQueue(std::uintptr_t begin, std::uintptr_t context,
                          std::uintptr_t loaderBase,
-                         const runtime::RuntimeBuild& build) noexcept {
+                         const host::HostBuild& build) noexcept {
   const auto& abi = build.startup;
   const std::uintptr_t loaderEnd =
       loaderBase + static_cast<std::uintptr_t>(build.loader.imageSize);
@@ -263,12 +263,12 @@ bool ValidateActiveQueue(std::uintptr_t begin, std::uintptr_t context,
 }
 
 void RestoreCompletedQueue(
-    std::uintptr_t begin, const runtime::RuntimeBuild& build,
+    std::uintptr_t begin, const host::HostBuild& build,
     const std::array<std::uintptr_t, kMaximumWorkItems>& originals) noexcept;
 
 bool PatchActiveQueue(std::uintptr_t begin, std::uintptr_t context,
                       std::uintptr_t loaderBase,
-                      const runtime::RuntimeBuild& build,
+                      const host::HostBuild& build,
                       std::array<std::uintptr_t, kMaximumWorkItems>* originals)
     noexcept {
   if (!originals ||
@@ -298,7 +298,7 @@ bool PatchActiveQueue(std::uintptr_t begin, std::uintptr_t context,
 }
 
 void RestoreCompletedQueue(std::uintptr_t begin,
-                           const runtime::RuntimeBuild& build,
+                           const host::HostBuild& build,
                            const std::array<std::uintptr_t,
                                             kMaximumWorkItems>& originals)
     noexcept {
@@ -319,7 +319,7 @@ void RestoreCompletedQueue(std::uintptr_t begin,
 }
 
 DWORD WINAPI StartupWorker(void*) {
-  const runtime::RuntimeBuild* build = g_build.load(std::memory_order_acquire);
+  const host::HostBuild* build = g_build.load(std::memory_order_acquire);
   if (!build) return 0;
   const ULONGLONG started = GetTickCount64();
   std::uintptr_t loaderBase = 0;
@@ -367,7 +367,7 @@ DWORD WINAPI StartupWorker(void*) {
 
 #endif
 
-bool PrepareStartupEnvironment(const runtime::RuntimeBuild& build) noexcept {
+bool PrepareStartupEnvironment(const host::HostBuild& build) noexcept {
 #ifdef _M_X64
   bool expected = false;
   if (!g_prepareStarted.compare_exchange_strong(

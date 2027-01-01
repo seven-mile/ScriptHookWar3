@@ -16,7 +16,7 @@
 
 ## 启动与拒绝
 
-[dllmain.cpp](../../src/host/dllmain.cpp) 在进程附加时启动 Adapter。[Adapter](../../src/engine/classic/adapter.cpp) 先检查主程序映像（1.29、1.31），未匹配时再检查已映射的 Game.dll（1.20–1.27）。匹配依据为映像角色、PE 架构、时间戳和映像大小，与 EXE 文件名无关。未知映像或安装前校验失败时停止，不再尝试其他目标。GameBuild.startup 决定立即安装或延迟至消息循环。当前只有两份已验证的 1.31.1 描述选择延迟启动；运行时先准备主程序的可执行映像，随后由消息循环安装钩子。
+[dllmain.cpp](../../src/dllmain.cpp) 在进程附加时启动 Adapter。[Adapter](../../src/engine/classic/adapter.cpp) 先检查主程序映像（1.29、1.31），未匹配时再检查已映射的 Game.dll（1.20–1.27）。匹配依据为映像角色、PE 架构、时间戳和映像大小，与 EXE 文件名无关。未知映像或安装前校验失败时停止，不再尝试其他目标。GameBuild.startup 决定立即安装或延迟至消息循环。当前只有两份已验证的 1.31.1 描述选择延迟启动；运行时先准备主程序的可执行映像，随后由消息循环安装钩子。
 
 1.31 的主程序映像需要与插件同时提前加载。ASI 中的 `UAL_EARLY` 标记由 [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader) 的 `version.dll` 识别；加载器不属于本仓库。
 

@@ -1,8 +1,8 @@
-# Runtime Adapter 与启动环境
+# Host Adapter 与启动环境
 
 [设计首页](README.md)
 
-[Runtime Adapter](../../src/host/runtime_adapter.cpp) 在 [ASI 附加](../../src/host/dllmain.cpp) 时先于
+[Host Adapter](../../src/host/host_adapter.cpp) 在 [ASI 附加](../../src/dllmain.cpp) 时先于
 [Classic Adapter](../../src/engine/classic/adapter.cpp) 运行。它解决的是“当前进程是哪一个运行宿主、
 启动期的控制方式是什么”，不负责游戏对象、JASS 或 Session。游戏能力仍由引擎 Adapter 选择。
 
@@ -10,18 +10,18 @@
 
 1. [版本表](../../src/host/builds.inc)列出完整匹配的宿主和 loader 映像，以及该版本的
    [StartupQueueAbi](../../src/host/build.h)。
-2. Runtime Adapter 用主模块的 PE 身份选一条构建描述。文件名和进程名不参与判断。
+2. Host Adapter 用主模块的 PE 身份选一条构建描述。文件名和进程名不参与判断。
 3. [启动机制](../../src/host/startup.cpp)等待对应 loader 映射，找到该构建的启动工作队列，并让队列中的
    工作项按预定的短完成路径退出。机制代码不保存版本常量，也不修改 loader 代码页。
-4. 没有匹配项时 Runtime Adapter 保持不活动，后续 Classic Adapter 仍按原有流程工作。
+4. 没有匹配项时 Host Adapter 保持不活动，后续 Classic Adapter 仍按原有流程工作。
 
 1.31 的映像准备继续由 [image](../../src/host/image.cpp)负责，由 Classic Adapter 在安装游戏钩子前调用。
-它处理的是 `SEC_NO_CHANGE` 和代码视图保护，不是 Runtime Adapter 的版本表条目。这里不重复保存 1.31 的
+它处理的是 `SEC_NO_CHANGE` 和代码视图保护，不是 Host Adapter 的版本表条目。这里不重复保存 1.31 的
 身份，也不把映像准备改写成第二套启动 ABI。
 
 ## 版本描述
 
-[RuntimeBuild](../../src/host/build.h)只保存定位队列所需的原始事实：
+[HostBuild](../../src/host/build.h)只保存定位队列所需的原始事实：
 
 - `host` 是加载当前运行时的模块。`module` 为 `nullptr` 表示进程主模块，所以改写启动器或可执行文件名不会让它失配。
 - `loader` 是承载启动期调度的模块，记录模块名、PE 时间戳和 `SizeOfImage`。
@@ -57,7 +57,7 @@ PE 时间戳和映像大小是“这张映射是否就是被逆向的那张”�
 
 ## 机制边界
 
-Runtime Adapter 的后台准备线程等待 `war3_loader.dll` 以完整匹配的身份出现，然后只在私有、已提交、可写的
+Host Adapter 的后台准备线程等待 `war3_loader.dll` 以完整匹配的身份出现，然后只在私有、已提交、可写的
 内存中查找模板。它先确认模板的前三项锚点、31 项的范围与共享上下文，再从上下文读取队列布局。
 
 当队列达到 31 项后，机制顺序完成两件事：
