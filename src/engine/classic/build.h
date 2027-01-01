@@ -1,4 +1,5 @@
 #pragma once
+#include "client_image.h"
 #include "objects/database.h"
 #include <string_view>
 #include <variant>
@@ -21,6 +22,7 @@ struct JassLayout {
   size_t arrayCount = sizeof(size_t);
   bool byteBoolean{};
   size_t scriptInstance{}, scriptVtable{}, reverseKey{};
+  size_t stackDepth = 5 * sizeof(size_t);
   std::variant<ReverseSymbols, IndexedSymbols> symbols{};
 };
 struct InventoryLayout {
@@ -58,7 +60,7 @@ struct CombatLayout {
 enum class ReaderAbi { Fastcall, Stack, StackBool };
 enum class SourceApi { Fastcall, Cdecl, SharedDb };
 enum class EngineImage { Main, GameDll };
-enum class Startup { Attach, MessageLoop };
+enum class Startup { Attach, MessageLoop, WorldFrame };
 struct StormDll {};
 struct StormArchive {
   size_t open, close, clearLayers;
@@ -187,14 +189,20 @@ struct AgentLayout {
   size_t helperCall, helper, call;
   size_t castCall{};
   size_t manager{}, game{};
+  unsigned classIdSlot = 7; // Agent vtable index returning the runtime class FourCC.
+  enum class Check { NativeCalls, PlayerRoundTrip } check = Check::NativeCalls;
 };
 
 enum class ScriptReaderAbi { NextSource, NextBuffer };
 struct GameBuild {
   EngineImage image;
-  DWORD timestamp, imageSize;
+  client::ImageId identity;
   size_t getInstance, lookupNative, lookupCall;
-  size_t update, clockCall, clockSetter, reset;
+  size_t update;
+  struct ClockCall { size_t site, setter; };
+  struct FrameSlot { size_t rva; };
+  std::variant<ClockCall, FrameSlot> frameAnchor;
+  size_t reset;
   struct Graphics {
     enum class Callback { EndScene, Submit };
     enum class Backend { D3D8, D3D9 };
@@ -289,6 +297,8 @@ struct GameBuild {
   std::optional<SourceViewLayout> view;
   std::optional<DefinitionLayout> definitions;
   std::optional<PublicationLayout> publication;
+  // The catalog checks that the component routes are present as a set.
+  constexpr bool hasInstances() const { return ability.resolveLink != 0; }
   Startup startup = Startup::Attach;
   bool (*verifyExtra)(size_t, const GameBuild&) = nullptr;
 };

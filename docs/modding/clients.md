@@ -11,6 +11,12 @@
 | 1.31.1 | x86 | Plunder Isle LV | CASC 文件读取 | 组件 |
 | 1.31.1 | x64 | Plunder Isle LV | CASC 文件读取 | 组件 |
 
+## Reforged
+
+3.0.1.24371 x64 目前只验证了普通单机 JASS 地图的新局。可以直接使用 [counter](../../examples/counter)。Session 工厂、模拟时间定时器、玩家句柄、`jass.call`、`jass.vm` 符号查询以及匿名和具名回调与 1.31 x64 共用实现。
+
+本版本在世界帧入口可用时接入，不能依赖地图初始化事件。需要 Data Stage、资源挂载或外部 JASS 编译的包会被跳过。声明 UI 回调的包无法启动。不要依赖这些包的导出，也不要调用选择、组件或物编接口。Studio、跨图和存读档恢复暂未列入支持范围。
+
 ## 六版共同提供
 
 - [本地即时界面](ui.md) 使用 1.20e、1.24e 的 D3D8 和其余版本的 D3D9。1.31 启动时指定 `-graphicsapi Direct3D9`。OpenGL 与 D3D11 不执行 on_ui。

@@ -23,28 +23,10 @@ std::atomic<State> g_state{State::Idle};
 
 #ifdef _M_X64
 
-bool MatchesImageIdentity(HMODULE module,
-                          const host::ImageIdentity& identity) noexcept {
-  if (!module) return false;
-  const auto address = reinterpret_cast<std::uintptr_t>(module);
-  const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(address);
-  if (dos->e_magic != IMAGE_DOS_SIGNATURE || dos->e_lfanew <= 0 ||
-      dos->e_lfanew >= 0x1000)
-    return false;
-  const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(
-      address + static_cast<std::uintptr_t>(dos->e_lfanew));
-  if (nt->Signature != IMAGE_NT_SIGNATURE ||
-      nt->FileHeader.Machine != IMAGE_FILE_MACHINE_AMD64 ||
-      nt->OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC)
-    return false;
-  return nt->FileHeader.TimeDateStamp == identity.timestamp &&
-         nt->OptionalHeader.SizeOfImage == identity.imageSize;
-}
-
 const host::HostBuild* MatchHostBuild() noexcept {
+  const auto image = client::identify(GetModuleHandleW(nullptr));
   for (const auto& build : host::catalog::builds) {
-    if (MatchesImageIdentity(GetModuleHandleW(build.host.module),
-                             build.host))
+    if (image == build.host)
       return &build;
   }
   return nullptr;

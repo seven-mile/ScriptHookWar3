@@ -23,7 +23,7 @@
 
 [HostBuild](../../src/host/build.h)只保存定位队列所需的原始事实：
 
-- `host` 是加载当前运行时的模块。`module` 为 `nullptr` 表示进程主模块，所以改写启动器或可执行文件名不会让它失配。
+- `host` 是进程主模块的 [PE 身份](../../src/client_image.h)。Host 和 Engine 共用识别逻辑。当两层都使用同一映像时，两张表引用同一个常量。早期客户端的引擎在 Game.dll，仍然独立匹配。
 - `loader` 是承载启动期调度的模块，记录模块名、PE 时间戳和 `SizeOfImage`。
 - `startup` 是这条构建的 `StartupQueueAbi`。同一运行时的不同构建各有一份；机制共享，数据分开。
 

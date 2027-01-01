@@ -80,6 +80,8 @@ def extract(source_text: str) -> dict[str, list[tuple[str, str]]]:
     # comment text and silently fail every anchored regex below.
     window = re.sub(r"//[^\n]*", "", window)
     window = RE_LAMBDA.sub("InlineLambda", window)
+    # Document the union of registrations across supported clients.
+    window = re.sub(r"(?m)^\s*if \(SessionSupport\(\)\.\w+\) \{", "", window)
 
     stack: list[Frame] = []
     pending_push: str | None = None
@@ -143,7 +145,7 @@ def extract(source_text: str) -> dict[str, list[tuple[str, str]]]:
         raise ValueError(f"expected exactly the trailing ctx frame left open, got {stack!r}")
     results.setdefault("ctx", []).extend(stack.pop().entries)
     results.pop("state", None)  # dynamic field proxy, not a named API surface
-    members = source_text.split("Member members[] = {", 1)[1].split("};", 1)[0]
+    members = "\n".join(re.findall(r"static constexpr Member \w+\[\] = \{(.*?)\};", source_text, re.S))
     for owner, key, cpp in re.findall(r'\{"(\w+)", "(\w+)", ([\w:<>]+),', members):
         results.setdefault(owner, []).append((key, cpp))
     source = SOURCE.with_name("components.h").read_text(encoding="utf-8")

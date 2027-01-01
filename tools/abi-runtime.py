@@ -94,8 +94,9 @@ def observed(image):
     # The guards cover the last, first and middle words, in that order.
     guard = rb"\x83\xbf" if w == 4 else rb"\x48\x83\xb9"
     sym = rb"\x8b\x87" if w == 4 else rb"\x48\x8b\x81"
-    prologue = rb"\x55\x8b\xec\x6a\xff\x68" if w == 4 else rb"\x40\x57\x41\x56\x41\x57"
-    for m in matches(prologue + rb".{12,65}?" + (guard + rb"(....)\0\x0f\x84....")*3 + sym + rb"(....)"):
+    prologue = rb"\x55\x8b\xec\x6a\xff\x68" if w == 4 else (
+        rb"(?:\x40\x57\x41\x56\x41\x57|\x48\x89\x5c\x24.\x48\x89\x6c\x24.\x48\x89\x74\x24.\x57\x41\x56\x41\x57)")
+    for m in matches(prologue + rb".{10,65}?" + (guard + rb"(....)\0\x0f\x84....")*3 + sym + rb"(....)"):
         last, first, middle, symbols = (disp(m, j) for j in range(1, 5))
         if (last == first+2*w and middle == first+w and
                 4096 <= symbols < first < 32768 and first-symbols <= 16*w):
@@ -151,6 +152,12 @@ def observed(image):
                          rb"\x48\x85\xc0\x74.\x48\x8d\x48.\x48\x8b\xd3\xe8....\x48\x85\xc0\x75.\xb9\x57"):
             if edge(m, 1) in managers:
                 add("lookupNative", m.start(), "manager dictionary")
+        # Running script stack, independent of the VM slot array. Require
+        # lookup of the same manager and indexing by (depth - 1).
+        for m in matches(rb"\xb9\x05\0\0\0\xe8(....)\x48\x85\xc0\x74.\x4c\x63\x40(.)"
+                         rb"\x48\x8b\x40\x10\x4e\x8b\x4c\xc0\xf8"):
+            if edge(m, 1) in managers:
+                add("jass.stackDepth", disp(m, 2), "executing VM stack top")
         counts = {}
         for m in matches(rb"\xb9\x05\0\0\0\xe8(....).{0,36}?\x3b\x98(....)\x72.\xb9\x57\0\0\0"
                          rb".{4,40}?\x48\x8b\x80(....).{0,4}?\x48\x8b[\x04\x0c]\xd8"):
@@ -183,7 +190,7 @@ def observed(image):
     forward = (rb"\x55\x8b\xec\xff\x75\x08\x8b\x89(....)\xe8....\x85\xc0\x74.\x8b\x40\x18" if w == 4 else
                rb"\x48\x83\xec\x28\x48\x8b\x89(....)\xe8....\x48\x85\xc0\x74.\x48\x8b\x40\x30")
     reverse = (rb"\x55\x8b\xec\x8b\x45\x08\x8d\x55\x08\x8b\x89(....)\x52\x50" if w == 4 else
-               rb"\x4c\x8b\x89(....)\x41\x8b\x41\x48\x83\xf8\xff")
+               rb"\x4c\x8b\x89(....)\x41\x8b\x41[\x40\x48]\x83\xf8\xff")
     for code, _ in out.get("vmCode", []):
         for pattern, delta, key in ((forward, -w, "resolveCode"), (reverse, 3*w, "codeName")):
             for m in matches(pattern):

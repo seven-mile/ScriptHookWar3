@@ -23,7 +23,7 @@ class Image:
         self.fmt = "<Q" if self.w == 8 else "<I"
         self.base, = struct.unpack_from(self.fmt, data, pe + (48 if self.w == 8 else 52))
         size, = struct.unpack_from("<I", data, pe+80)
-        if not 0 < size <= 128 << 20:
+        if not 0 < size <= 256 << 20:
             raise ValueError("unexpected image size")
         self.exports = struct.unpack_from("<II", data, pe + (136 if self.w == 8 else 120))
         self.data = bytearray(size)

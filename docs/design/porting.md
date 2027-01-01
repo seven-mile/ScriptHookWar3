@@ -2,13 +2,31 @@
 
 新增客户端从 [GameBuild](../../src/engine/classic/build.h) 和 [builds.inc](../../src/engine/classic/builds.inc) 开始。前者定义字段与共用布局，后者是填写版本数据的唯一入口。先选架构，再添加一条完整映像描述。由 [Adapter](../../src/engine/classic/adapter.cpp) 一次选定构建。业务代码不再用时间戳、位宽或版本号二次查表。
 
+## x64 的 Session 对照
+
+1.31.1 与 3.0.1 共用 VM 选择、native 参数转换、符号查询、代码表和回调分派。适配时分开检查三组坐标。以下数值均为十六进制字节偏移。
+
+| 所属对象与成员 | 1.31.1 | 3.0.1 |
+|---|---|---|
+| Manager 的 VM 数量 | 110 | e8 |
+| Manager 的执行栈深度 | 28 | 20 |
+| VM 的符号、脚本实例、字符串池、代码表 | 4898 / 48a0 / 48e0 / 4908 | 4860 / 4868 / 48a8 / 48d0 |
+
+同一 VM 内四项一起移动，Manager 的两项各自不同。隐藏参数 U 取执行栈顶的脚本实例。只验证 Player 调用无法覆盖这条路径。离线工具从同一 Manager 的栈顶访问恢复深度，结合相邻字典的正反查询检查代码表。启动期样本可能缺少字符串和代码表函数，应对照实际进图并触发回调后的样本。空结果不能证明 ABI 改变。
+
+Reforged 在消息线程上等待世界帧函数可见，再校验虚表槽和函数前缀并一次安装。没有沿用 1.31 的独立时钟写入调用点。Agent 类别虚槽从 7 变到 8，启动时部分辅助函数尚不可见，改在 VM 就绪后以两位玩家验证句柄、对象、类别和玩家编号的往返。版本表只声明已验证的能力，未接入物编时从目录建立 Session 包计划。
+
+消息定时器每 100 ms 尝试一次只读校验。间隔决定菜单里的检查频率，不保证赶上载图事件。世界帧和 JASS 等入口同时符合版本表时才停止定时器并尝试安装一次。校验一直不匹配时不会安装。安装失败也不会反复挂钩。
+
+`SessionFeatures` 只用于内部注册，由选中的版本表推导。当前六个完整客户端的组件入口成组提供，编译期检查各组件的关键入口与 Agent 能力链解析入口是否同时存在。运行时仍须校验实际调用关系。Lua 的 `sessionMembers` 依赖 VM 和 Agent 基础操作，`instanceMembers` 额外依赖组件布局。两组都属于同一份公开 API。
+
 ## 从证据到字段
 
 先按[离线工具说明](../../tools/README.md)保存目标客户端的观察结果。保留输入文件摘要、架构和候选依据。函数、全局变量和调用点使用模块 RVA。成员偏移默认按字节，带 Word 的字段按指针宽度，Slot 表示虚表下标。不要把文件偏移或运行时绝对地址填进表。
 
 | 要填写的字段 | 候选来源 | 合入前再确认 |
 | --- | --- | --- |
-| image、timestamp、imageSize、update、clockSetter、reset | [inspect-port](../../tools/inspect-port.py) 查看映像与类型，[abi-evidence](../../tools/abi-evidence.py) 查看 frame，[abi-graphs](../../tools/abi-graphs.py) 对照时钟写入 | 核对调用点目标和函数前缀，验证连续开局、退出和读档 |
+| image、identity、update、frameAnchor、reset | [inspect-port](../../tools/inspect-port.py) 查看映像与类型，[abi-evidence](../../tools/abi-evidence.py) 查看 frame，[abi-graphs](../../tools/abi-graphs.py) 对照时钟写入 | 核对时钟调用目标或虚表槽指向的函数以及入口前缀，验证连续开局、退出和读档 |
 | getInstance、lookupNative、jass、vmCount、vmCode、internCode、resolveCode | abi-evidence 的基础候选和 abi-graphs 的 VM 写入、双向字典证据 | 核对字符串池索引、脚本上下文及 code 存读两端。区分内联和独立入口 |
 | agents | 从 SaveAgentHandle 的第二次对象解析向下找。没有该 native 时看 GetWidgetLife 的类型检查之前。核对[版本差异、槽位和代次](classic.md#句柄身份) | helperCall 和 call 是相对调用方起点的位移。castCall 仅用于内联变体。验证槽 7 类标识、宽类型先返回、跨类型复用和失效拒绝 |
 | selection | 从 FirstOfGroup 核对反向句柄转换和旧版管理器。玩家解析复用 agents | 验证 Tab 焦点、平铺顺序和地面物品点击 |

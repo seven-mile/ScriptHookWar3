@@ -2,7 +2,7 @@
 
 在单机 Warcraft III 的普通 JASS 地图上运行本地 Lua Mod。包可以在载图时和对局中修改单位、技能和[自带技能的物品](examples/equipment)，进入游戏后用[实例外观](examples/appearance)、[生命与魔法](docs/modding/vitals.md)、[英雄培养](docs/modding/heroes.md)、[战斗组件](examples/combat)、[能力枚举与缴械](examples/abilities)和 JASS native 操作世界，并在读档时恢复具名动作和整数状态。无需改写原地图。
 
-[写第一个 Mod](docs/modding/README.md) · [双包即时界面](docs/modding/ui.md) · [六客户端能力](docs/modding/clients.md) · [框架设计](docs/design/README.md) · [验证方法](tests/README.md) · [离线 ABI 工具](tools/README.md)
+[写第一个 Mod](docs/modding/README.md) · [双包即时界面](docs/modding/ui.md) · [客户端能力](docs/modding/clients.md) · [框架设计](docs/design/README.md) · [验证方法](tests/README.md) · [离线 ABI 工具](tools/README.md)
 
 ## 许可
 
@@ -24,11 +24,11 @@ msbuild ScriptHookWar3.sln /p:Configuration=Release /p:Platform=x64
 | 产物 | 已验证客户端 |
 |---|---|
 | `Release/ScriptHookWar3.asi` | 1.20e、1.24e、1.27a、1.29.2、1.31.1 x86 |
-| `x64/Release/ScriptHookWar3.asi` | 1.31.1 x64 |
+| `x64/Release/ScriptHookWar3.asi` | 1.31.1 x64、3.0.1.24371 x64（仅 Session 子集） |
 
 3.0.1.24371 x64 的启动环境由 [Host Adapter](src/host/host_adapter.cpp) 按
 [版本表](src/host/builds.inc)匹配；启动工作队列采用该构建的完成策略，不启用可选后台任务。
-它的引擎 ABI 尚未纳入 Classic Adapter。
+同一个 Engine Adapter 支持该版本的 [Session、JASS native 与回调](docs/modding/clients.md#reforged)。
 
 ## 安装与确认
 

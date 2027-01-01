@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "engine/classic/jass/agent.h"
 #include "engine/classic/jass/native_table.h"
+#include "engine/classic/jass/call.h"
 
 namespace classic {
   namespace {
@@ -25,7 +26,7 @@ namespace classic {
   }
 
   uint32_t AgentClassId(size_t object) {
-    constexpr size_t classIdSlot = 7;
+    const auto classIdSlot = g_build->agents.classIdSlot;
     const auto fn = MemRead(MemRead(object) + classIdSlot * sizeof(size_t));
     return reinterpret_cast<uint32_t(__thiscall*)(size_t)>(fn)(object);
   }
@@ -53,6 +54,24 @@ namespace classic {
   }
 
   bool AgentBindingsMatch() {
+    // A lazily materialized SaveAgentHandle helper is not a reliable
+    // call-site witness. Check two distinct engine-owned players instead.
+    if (g_build->agents.check == AgentLayout::Check::PlayerRoundTrip) {
+      size_t previousObject = 0;
+      uint64_t previousTag = UINT64_MAX; // Player 0 can legitimately have tag zero.
+      for (int i : {0, 1}) {
+        const auto h = CallFn<unsigned>("Player", i);
+        const auto a = BorrowAgent(h);
+        if (!a || a == previousObject || AgentClassId(a) != '+ply' ||
+            AgentToHandle(a) != h || CallFn<int>("GetPlayerId", h) != i)
+          return false;
+        const auto tag = AgentIdentity(a);
+        if (tag == UINT64_MAX || tag == previousTag) return false;
+        previousObject = a;
+        previousTag = tag;
+      }
+      return true;
+    }
     const auto first = GetNativeFuncNode("FirstOfGroup");
     if (!first) return false;
     const auto group = reinterpret_cast<size_t>(first.address());

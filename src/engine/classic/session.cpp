@@ -98,12 +98,16 @@ namespace {
     classic::resetCompiledScripts();
     ResetCallbacks();
     mods::End();
+    // Early actions can discover packages before the first frame. Without
+    // map layers, reset is the only boundary for that plan (including failures).
+    // A layered client may already be assembling the next map here.
+    const bool discardWorld = active || !g_build->objects.load;
     if (active) {
       SessionTrace("end");
       active = false;
-      classic::objectSessionEnd();
       OutputDebugStringW(L"ScriptHookWar3: session ended\n");
     }
+    if (discardWorld) classic::objectSessionEnd();
     return result;
   }
 }
@@ -120,10 +124,11 @@ bool InstallSessionHooks(size_t base, const GameBuild& build) {
   }
   if (DetourUpdateThread(GetCurrentThread()) != NO_ERROR ||
       !AttachCallbackHooks(base, build) ||
-      !classic::attachAppearance(base, build) ||
-      !classic::attachVariants(base, build) || !classic::attachAbilityFactory(base, build) ||
-      !classic::attachGrants(base, build) ||
-      (build.objects.load && !AttachObjectLoader(base, build)) ||
+      (build.hasInstances() && !classic::attachAppearance(base, build)) ||
+      (build.definitions && (!classic::attachVariants(base, build) ||
+                             !classic::attachAbilityFactory(base, build))) ||
+      (build.hasInstances() && !classic::attachGrants(base, build)) ||
+      !AttachObjectLoader(base, build) ||
       DetourAttach(reinterpret_cast<PVOID*>(&internString),
                    reinterpret_cast<PVOID>(OnInternString)) != NO_ERROR ||
       DetourAttach(reinterpret_cast<PVOID*>(&update), reinterpret_cast<PVOID>(OnUpdate)) != NO_ERROR ||

@@ -1,5 +1,9 @@
 # 验收
 
+## x64 Session 对照
+
+把 [session-native](clients/session-native) 目录放到 ASI 旁的 mods，在 1.31.1 和 3.0.1 上分别用同一份 x64 Release 启动 Plunder Isle LV 新局。设置环境变量 `SHW3_SESSION_LOG` 指向各自的空日志路径。进入地图后检查 `native OK`、`anonymous OK`、`symbols OK`、`named OK 1`，并观察 `session clock` 每五秒增长。持续到 `named OK 80`，覆盖 160 秒模拟时间。具名动作每次都核对原生触发次数。可并行加载 counter 检查多包回调。强制结束进程时不能据此验证退出清理。
+
 ## 自动验证
 
 [CI](../.github/workflows/ci.yml) 在 PR 和主线提交上分别构建 x86、x64 Release，运行离线测试，并在 x64 任务检查 API 参考是否同步。工作流固定 vcpkg 版本，缓存编译好的依赖包。每个架构的产物只含 ASI，保留 7 天。游戏客户端、宿主和地图均不参与 CI。原生 ABI 和存读档仍需在本地实跑验证。

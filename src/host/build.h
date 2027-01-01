@@ -1,13 +1,12 @@
 #pragma once
 
-#include <cstdint>
+#include "client_image.h"
 
 namespace host {
 
-struct ImageIdentity {
+struct LoaderImage {
   const wchar_t* module;
-  std::uint32_t timestamp;
-  std::uint32_t imageSize;
+  client::ImageId identity;
 };
 
 struct StartupQueueAbi {
@@ -20,8 +19,8 @@ struct StartupQueueAbi {
 };
 
 struct HostBuild {
-  ImageIdentity host;
-  ImageIdentity loader;
+  client::ImageId host;
+  LoaderImage loader;
   StartupQueueAbi startup;
 };
 

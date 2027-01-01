@@ -280,7 +280,7 @@ bool AttachObjectLoader(size_t base, const GameBuild& build) {
   if (!n || n >= MAX_PATH)
     return false;
   directory = std::filesystem::path(path).parent_path() / L"mods";
-  dataMode = objects::hasSources(directory);
+  dataMode = layout.load && objects::hasSources(directory);
   if (!dataMode)
     return true;
   auto calls = [](size_t site, size_t target) {
@@ -340,11 +340,17 @@ const packages::Plan* classic::loadingPlan() {
 
 const packages::Plan& classic::sessionPlan() {
   static const packages::Plan empty;
+  if (!g_build->objects.load) {
+    const auto* plan = loadingPlan();
+    return plan ? *plan : empty;
+  }
   return !world.ready() ? empty : world.packages;
 }
 void classic::objectSessionEnd() {
-  if (!dataMode)
+  if (!dataMode) {
+    world = {};
     return;
+  }
   restoreSource();
   unmountAssets();
   for (auto file : world.pending.values)
