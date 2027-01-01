@@ -6,7 +6,7 @@
 #include <cmath>
 #include <cstring>
 #include <fstream>
-#include <lua.hpp>
+#include "lua/api.h"
 #include <memory>
 #include <optional>
 #include <stdexcept>

@@ -2,7 +2,7 @@
 #include "engine/classic/jass/call.h"
 #include "engine/classic/jass/vm.h"
 #include "engine/classic/jass/agent.h"
-#include <lua.hpp>
+#include "lua/api.h"
 #include <cfloat>
 #include <cmath>
 #include <cstring>

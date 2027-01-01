@@ -1,6 +1,6 @@
 #include <filesystem>
 #include <iostream>
-#include <lua.hpp>
+#include "lua/api.h"
 
 // Compile the shipped scripts with the same Lua as the plugin, without executing them.
 int main(int argc, char** argv) {

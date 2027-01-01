@@ -1,5 +1,5 @@
 #pragma once
-#include <lua.hpp>
+#include "lua/api.h"
 #include <imgui.h>
 #include <algorithm>
 #include <array>

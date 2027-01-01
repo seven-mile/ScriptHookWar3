@@ -4,6 +4,7 @@
 #include "ui/keyboard.h"
 #include "lua/evaluate.h"
 #include <cassert>
+#include "unwind.h"
 #include <cstdio>
 
 namespace {
@@ -75,10 +76,12 @@ namespace {
 int main(int argc, char** argv) {
   assert(argc == 2);
   auto* repl = vm();
+  lua_register(repl, "failBinding", unwind::fail);
   lua_register(repl, "evaluate", lua_eval::evaluate);
   lua_pushstring(repl, argv[1]);
   lua_setglobal(repl, "root");
   run(repl, "dofile(root .. '/tests/unit/console.lua')");
+  unwind::verify(1);
   lua_close(repl);
   coordinates();
   input();
