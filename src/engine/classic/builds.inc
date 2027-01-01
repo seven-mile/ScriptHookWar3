@@ -1,37 +1,8 @@
 #pragma once
-#include "engine/classic/build.h"
-#include "engine/classic/memory.h"
-#include <cstring>
+#include "engine/classic/probe.h"
 
 namespace classic::catalog {
   using namespace std::string_view_literals;
-
-  struct Probe {
-    size_t base;
-    const GameBuild& b;
-    bool readableCode(size_t offset, size_t bytes) const {
-      if (offset >= b.imageSize || bytes > b.imageSize - offset) return false;
-      const auto address = base + offset;
-      MEMORY_BASIC_INFORMATION page{};
-      if (!VirtualQuery(reinterpret_cast<void*>(address), &page, sizeof(page)) ||
-          page.AllocationBase != reinterpret_cast<void*>(base) || page.State != MEM_COMMIT ||
-          (page.Protect & PAGE_GUARD) ||
-          !(page.Protect & (PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)))
-        return false;
-      return bytes <= page.RegionSize && address - reinterpret_cast<size_t>(page.BaseAddress) <= page.RegionSize - bytes;
-    }
-    bool matches(size_t offset, std::string_view bytes) const {
-      return readableCode(offset, bytes.size()) &&
-        !memcmp(reinterpret_cast<const void*>(base + offset), bytes.data(), bytes.size());
-    }
-    bool calls(size_t site, size_t target) const {
-      if (!readableCode(site, 5) || !readableCode(target, 1) || MemRead<BYTE>(base + site) != 0xe8)
-        return false;
-      int32_t displacement;
-      memcpy(&displacement, reinterpret_cast<const void*>(base + site + 1), sizeof(displacement));
-      return site + 5 + displacement == target;
-    }
-  };
 
   // Exact client descriptors and additional per-image validation.
 #ifndef _M_X64
@@ -433,16 +404,11 @@ namespace classic::catalog {
     },
 #endif
   };
-  inline constexpr unsigned maxGrantCount = [] {
-    unsigned result = 0;
-    for (const auto& build : builds)
-      if (build.inventory.capacity > result) result = build.inventory.capacity;
-    return result;
-  }();
 
   // A new editable family must not silently inherit null native routes.
   static_assert([] {
     for (const auto& build : builds) {
+      if (!build.inventory.capacity || build.inventory.capacity > InventoryLayout::maxGrantCount) return false;
       if (build.definitions) {
         if (!build.definitions->acceptsVersion) return false;
         const auto& item = build.definitions->item;

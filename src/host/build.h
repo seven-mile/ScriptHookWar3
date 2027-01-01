@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace runtime {
+namespace host {
 
 struct ImageIdentity {
   const wchar_t* module;
@@ -19,10 +19,10 @@ struct StartupQueueAbi {
   std::uint32_t queueCapacityOffset;
 };
 
-struct RuntimeBuild {
+struct HostBuild {
   ImageIdentity host;
   ImageIdentity loader;
   StartupQueueAbi startup;
 };
 
-}  // namespace runtime
+}  // namespace host

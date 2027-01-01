@@ -16,7 +16,7 @@
 #include "lua/components.h"
 #include "lua/unit.h"
 #include "lua/upgrade.h"
-#include "ui/frame.h"
+#include "lua/ui_binding.h"
 #include <deque>
 #include <memory>
 #include <set>
@@ -381,8 +381,8 @@ namespace {
       creating = phase == Create;
       inAction = phase == Action;
       lua_rawgeti(L, LUA_REGISTRYINDEX, ref);
-      auto outer = ui::active;
-      ui::active = phase == UI ? ui::Dispatch{L, id.c_str(), outer.frame} : ui::Dispatch{};
+      auto outer = ui::lua::active;
+      ui::lua::active = phase == UI ? ui::lua::Dispatch{L, id.c_str()} : ui::lua::Dispatch{};
       if (!Protected(0)) {
         if (phase == UI) {
           uiFailed = true;
@@ -391,7 +391,7 @@ namespace {
           failed = true;
         }
       }
-      ui::active = outer;
+      ui::lua::active = outer;
       current = previous;
       canEvaluate = previousEval;
       creating = wasCreating;
@@ -528,21 +528,21 @@ namespace {
       }
       lua_setglobal(L, "game");
       lua_newtable(L);
-      lua_pushcfunction(L, ui::window); lua_setfield(L, -2, "window");
-      lua_pushcfunction(L, ui::id); lua_setfield(L, -2, "id");
-      lua_pushcfunction(L, ui::text); lua_setfield(L, -2, "text");
-      lua_pushcfunction(L, ui::same_line); lua_setfield(L, -2, "same_line");
-      lua_pushcfunction(L, ui::separator); lua_setfield(L, -2, "separator");
-      lua_pushcfunction(L, ui::drag_int); lua_setfield(L, -2, "drag_int");
-      lua_pushcfunction(L, ui::drag_float); lua_setfield(L, -2, "drag_float");
-      lua_pushcfunction(L, ui::button); lua_setfield(L, -2, "button");
-      lua_pushcfunction(L, ui::checkbox); lua_setfield(L, -2, "checkbox");
-      lua_pushcfunction(L, ui::input_text); lua_setfield(L, -2, "input_text");
-      lua_pushcfunction(L, ui::shortcut); lua_setfield(L, -2, "shortcut");
-      lua_pushcfunction(L, ui::modal); lua_setfield(L, -2, "modal");
-      lua_pushcfunction(L, ui::display_size); lua_setfield(L, -2, "display_size");
-      lua_pushcfunction(L, ui::child); lua_setfield(L, -2, "child");
-      lua_pushcfunction(L, ui::scroll_to_bottom); lua_setfield(L, -2, "scroll_to_bottom");
+      lua_pushcfunction(L, ui::lua::window); lua_setfield(L, -2, "window");
+      lua_pushcfunction(L, ui::lua::id); lua_setfield(L, -2, "id");
+      lua_pushcfunction(L, ui::lua::text); lua_setfield(L, -2, "text");
+      lua_pushcfunction(L, ui::lua::same_line); lua_setfield(L, -2, "same_line");
+      lua_pushcfunction(L, ui::lua::separator); lua_setfield(L, -2, "separator");
+      lua_pushcfunction(L, ui::lua::drag_int); lua_setfield(L, -2, "drag_int");
+      lua_pushcfunction(L, ui::lua::drag_float); lua_setfield(L, -2, "drag_float");
+      lua_pushcfunction(L, ui::lua::button); lua_setfield(L, -2, "button");
+      lua_pushcfunction(L, ui::lua::checkbox); lua_setfield(L, -2, "checkbox");
+      lua_pushcfunction(L, ui::lua::input_text); lua_setfield(L, -2, "input_text");
+      lua_pushcfunction(L, ui::lua::shortcut); lua_setfield(L, -2, "shortcut");
+      lua_pushcfunction(L, ui::lua::modal); lua_setfield(L, -2, "modal");
+      lua_pushcfunction(L, ui::lua::display_size); lua_setfield(L, -2, "display_size");
+      lua_pushcfunction(L, ui::lua::child); lua_setfield(L, -2, "child");
+      lua_pushcfunction(L, ui::lua::scroll_to_bottom); lua_setfield(L, -2, "scroll_to_bottom");
       lua_setglobal(L, "ui");
       luaL_newmetatable(L, equipment::meta);
       lua_pushcfunction(L, equipment::ReadGrant);

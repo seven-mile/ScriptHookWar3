@@ -32,12 +32,7 @@ namespace {
   bool observedCodeTable{};
   size_t selectedVM{};
 
-  bool registrationClosed = false;
-  constexpr auto prefix = "@shw3/1/";
-  auto& Registry() {
-    static std::map<std::string, PersistentAction, std::less<>> callbacks;
-    return callbacks;
-  }
+  constexpr auto anonymousSlot = "@shw3/1/";
 
   // Pointers handed to the VM must survive all subsequent insertions.
   struct Action {
@@ -175,12 +170,10 @@ namespace {
 
     const bool object = std::string_view(name).starts_with(objectPrefix);
     if (!object) mods::ObserveSlot(name);
-    const auto it = Registry().find(name);
     Action* action = nullptr;
-    if (it != Registry().end() && it->second) action = Make(vm, it->second);
-    else if (auto handler = mods::RestoredAction(name)) action = Make(vm, std::move(handler));
+    if (auto handler = mods::RestoredAction(name)) action = Make(vm, std::move(handler));
     if (!action) {
-      if (!object && std::string_view(name) != prefix && !std::string_view(name).starts_with("@shw3/table/"))
+      if (!object && std::string_view(name) != anonymousSlot && !std::string_view(name).starts_with("@shw3/table/"))
         OutputDebugStringA("ScriptHookWar3: persistent action unavailable, retaining an inert slot\n");
       // Preserve the slot and name on another save, even with a missing mod.
       actions.push_back({{}, {0x27000000, 0, 0x04000000, 0}});
@@ -239,9 +232,6 @@ HCode mods::AddAction(std::string name, std::function<void()> handler) {
 }
 
 bool AttachCallbackHooks(size_t base, const GameBuild& build) {
-  // Module initialization has finished. Resolution must see a fixed registry,
-  // even if a load event runs before the first ScriptInit.
-  registrationClosed = true;
   intern = reinterpret_cast<Intern>(base + build.internCode);
   nameOf = reinterpret_cast<Name>(base + build.codeName);
   resolve = reinterpret_cast<Resolve>(base + build.resolveCode);
@@ -264,22 +254,6 @@ void ResetCallbacks() {
   actions.clear();
 }
 
-bool RegisterPersistentAction(std::string_view key, PersistentAction handler) {
-  if (registrationClosed || !handler || key.empty() || key.size() > 120 ||
-      key.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-/") != key.npos)
-    return false;
-  const auto [it, added] = Registry().emplace(std::string(prefix).append(key), handler);
-  if (!added) it->second = nullptr; // No registration-order winner for duplicate keys.
-  return added;
-}
-
-HCode CreatePersistentAction(std::string_view key) {
-  if (!g_build || !intern) return nullptr;
-  const auto it = Registry().find(std::string(prefix).append(key));
-  if (it == Registry().end() || !it->second) return nullptr;
-  return Create(it->first, it->second);
-}
-
 HCode CreateJassCallback(const std::function<void()>& callback) {
-  return Create(prefix, callback);
+  return Create(anonymousSlot, callback);
 }

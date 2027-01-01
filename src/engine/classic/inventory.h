@@ -1,7 +1,7 @@
 #pragma once
 #include "engine/classic/ability.h"
 #include "engine/classic/appearance.h"
-#include "engine/classic/builds.inc"
+#include "engine/classic/build.h"
 #include <array>
 
 namespace classic {
@@ -42,7 +42,7 @@ namespace classic {
 
   // Never compact a removed ability out of the declaration list.
   struct Grants {
-    std::array<uint32_t, catalog::maxGrantCount> ids{};
+    std::array<uint32_t, InventoryLayout::maxGrantCount> ids{};
     unsigned count{};
 
     static size_t slots(size_t item) {

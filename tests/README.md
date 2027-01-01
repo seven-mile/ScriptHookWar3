@@ -211,11 +211,11 @@ CI 中的 [UI 离线测试](unit/ui.cpp) 使用两个 Lua VM 和共享的 Dear I
 [真实设备测试](unit/ui_device.cpp) 单独在有图形驱动的 Windows 桌面运行。使用对应架构的 Developer PowerShell 设置 $deps 为上文的 TripletDir，在仓库根目录执行。窗口隐藏，不改变桌面显示模式。
 
 ```powershell
-cl.exe /nologo /std:c++20 /EHsc /utf-8 /MT /UNDEBUG "/I$deps/include" /Isrc tests/unit/ui_device.cpp src/ui/d3d9.cpp src/ui/host.cpp src/ui/frame.cpp /link "/LIBPATH:$deps/lib" imgui.lib lua-c++.lib d3d9.lib user32.lib
+cl.exe /nologo /std:c++20 /EHsc /utf-8 /MT /UNDEBUG "/I$deps/include" /Isrc tests/unit/ui_device.cpp src/ui/d3d9.cpp src/ui/host.cpp src/ui/frame.cpp src/lua/ui_binding.cpp /link "/LIBPATH:$deps/lib" imgui.lib lua-c++.lib d3d9.lib user32.lib
 ./ui_device.exe
 
 # 仅 x86，另测 D3D8。两个版本的 SDK 头不能放进同一编译单元。
-cl.exe /nologo /std:c++20 /EHsc /utf-8 /MT /UNDEBUG /DTEST_D3D8 "/I$deps/include" /Isrc tests/unit/ui_device.cpp src/ui/d3d8.cpp src/ui/host.cpp src/ui/frame.cpp /Fe:ui_device8.exe /link "/LIBPATH:$deps/lib" imgui.lib lua-c++.lib user32.lib
+cl.exe /nologo /std:c++20 /EHsc /utf-8 /MT /UNDEBUG /DTEST_D3D8 "/I$deps/include" /Isrc tests/unit/ui_device.cpp src/ui/d3d8.cpp src/ui/host.cpp src/ui/frame.cpp src/lua/ui_binding.cpp /Fe:ui_device8.exe /link "/LIBPATH:$deps/lib" imgui.lib lua-c++.lib user32.lib
 ./ui_device8.exe
 ```
 

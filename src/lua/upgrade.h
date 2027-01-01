@@ -1,5 +1,6 @@
 #pragma once
 #include "engine/classic/objects/objects.h"
+#include "engine/classic/upgrade.h"
 #include "lua/jass.h"
 #include "objects/rawcode.h"
 

@@ -24,6 +24,7 @@ struct JassLayout {
   std::variant<ReverseSymbols, IndexedSymbols> symbols{};
 };
 struct InventoryLayout {
+  static constexpr unsigned maxGrantCount = 50; // Inline storage bound, checked against every build.
   unsigned component, carrier, grants, capacity, first, stride;
   unsigned declaredId; // Within each slot, zero for clients without per-item declarations.
   size_t createItem{}, loadItem{}, wearText{}, removeGrant{};

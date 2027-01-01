@@ -1,6 +1,6 @@
 #define NOMINMAX
 #include <windows.h>
-#include "ui/frame.h"
+#include "lua/ui_binding.h"
 #include "ui/keyboard.h"
 #include "lua/evaluate.h"
 #include <cassert>
@@ -14,11 +14,11 @@ namespace {
     auto* L = luaL_newstate();
     luaL_openlibs(L);
     const luaL_Reg methods[] = {
-      {"shortcut", ui::shortcut}, {"modal", ui::modal}, {"child", ui::child},
-      {"input_text", ui::input_text}, {"window", ui::window}, {"text", ui::text}, {"button", ui::button},
-      {"same_line", ui::same_line}, {"separator", ui::separator},
-      {"drag_int", ui::drag_int}, {"drag_float", ui::drag_float},
-      {"id", ui::id}, {"checkbox", ui::checkbox}, {nullptr, nullptr}
+      {"shortcut", ui::lua::shortcut}, {"modal", ui::lua::modal}, {"child", ui::lua::child},
+      {"input_text", ui::lua::input_text}, {"window", ui::lua::window}, {"text", ui::lua::text}, {"button", ui::lua::button},
+      {"same_line", ui::lua::same_line}, {"separator", ui::lua::separator},
+      {"drag_int", ui::lua::drag_int}, {"drag_float", ui::lua::drag_float},
+      {"id", ui::lua::id}, {"checkbox", ui::lua::checkbox}, {nullptr, nullptr}
     };
     luaL_newlib(L, methods);
     lua_setglobal(L, "ui");
@@ -121,14 +121,15 @@ int main(int argc, char** argv) {
   end, {x=left, y=80, width=360, height=190}))";
   run(a, "left=32");
   run(b, "left=404");
+  ui::currentFrame = &frame;
   run(a, panel, "requires on_ui");
   auto draw = [&](bool focused = true) {
     frame.start();
-    ui::active = {a, "alpha", &frame};
+    ui::lua::active = {a, "alpha"};
     run(a, panel);
-    ui::active = {b, "beta", &frame};
+    ui::lua::active = {b, "beta"};
     run(b, panel);
-    ui::active = {};
+    ui::lua::active = {};
     frame.finish(focused);
     assert(frame.visible.size() == 2 && ImGui::GetDrawData()->TotalIdxCount > 0);
   };
@@ -170,7 +171,7 @@ int main(int argc, char** argv) {
   run(b, "assert(clicked == 1 and enabled)");
   auto values = [&] {
     frame.start();
-    ui::active = {a, "alpha", &frame};
+    ui::lua::active = {a, "alpha"};
     run(a, R"(ui.window("Numbers", function()
         local changed, value = ui.drag_int("Count", count or 7, 1, 0, 10)
         assert(math.type(value) == "integer")
@@ -182,7 +183,7 @@ int main(int argc, char** argv) {
         ui.same_line()
         ui.text("B")
       end, {x=40, y=40, width=360, height=190}))");
-    ui::active = {};
+    ui::lua::active = {};
     frame.finish(true);
   };
   auto drag = [&](int row) {
@@ -202,7 +203,7 @@ int main(int argc, char** argv) {
   drag(1);
   run(a, "assert(range == 3)");
   frame.start();
-  ui::active = {a, "alpha", &frame};
+  ui::lua::active = {a, "alpha"};
   run(a, "ui.drag_int('bad', 0)", "expected ui.window");
   run(a, "ui.window('bad', function() ui.drag_int('x', 2^32) end)", "signed 32-bit");
   run(a, "ui.window('bad', function() ui.drag_float('x', 0/0) end)", "finite");
@@ -218,20 +219,20 @@ int main(int argc, char** argv) {
   lua_sethook(a, [](lua_State* L, lua_Debug*) { luaL_error(L, "limit"); }, LUA_MASKCOUNT, 1000);
   run(a, "ui.window('bad', function() while true do end end)", "limit");
   lua_sethook(a, nullptr, 0, 0);
-  ui::active = {b, "beta", &frame};
+  ui::lua::active = {b, "beta"};
   run(b, panel);
-  ui::active = {};
+  ui::lua::active = {};
   frame.finish(true);
   assert(frame.visible.size() == 1);
   draw();
   // One complete frame of requests determines the next frame's owner.
   auto compete = [&](const char* first, const char* second, const char* error = nullptr) {
     frame.start();
-    ui::active = {a, "alpha", &frame};
+    ui::lua::active = {a, "alpha"};
     run(a, first, error);
-    ui::active = {b, "beta", &frame};
+    ui::lua::active = {b, "beta"};
     run(b, second);
-    ui::active = {};
+    ui::lua::active = {};
     frame.finish(true);
   };
   const char* bind = "won=ui.shortcut('F2')";

@@ -252,9 +252,13 @@ namespace ui {
     h.previous = now;
     const bool wasModal = h.frame.modal();
     h.frame.start();
-    active.frame = &h.frame;
-    dispatch();
-    active = {};
+    {
+      struct FrameScope {
+        explicit FrameScope(Frame& frame) { currentFrame = &frame; }
+        ~FrameScope() { currentFrame = nullptr; }
+      } frameScope(h.frame);
+      dispatch();
+    }
     h.frame.finish(h.window && GetForegroundWindow() == h.window);
     if (wasModal != h.frame.modal()) {
       auto held = h.frame.pointer.held;
@@ -287,7 +291,7 @@ namespace ui {
     if (host->busy) {
       host->stopping = true;
       host->frame.pointer.cancel();
-      active = {};
+      currentFrame = nullptr;
       return;
     }
     auto* old = host;

@@ -4,7 +4,7 @@
 
 | 边界 | 负责 | 入口 |
 |---|---|---|
-| [启动环境](startup.md) | 匹配运行宿主并保持启动派发与生命周期 | [Runtime Adapter](../../src/runtime/runtime_adapter.cpp) · [版本表](../../src/runtime/builds.inc) |
+| [启动环境](startup.md) | 匹配运行宿主并保持启动派发与生命周期 | [Host Adapter](../../src/host/host_adapter.cpp) · [版本表](../../src/host/builds.inc) |
 | [Classic Adapter](classic.md) · [版本适配](porting.md) | 匹配客户端、校验原生入口、调用游戏 | [启动](../../src/dllmain.cpp) · [描述符](../../src/engine/classic/builds.inc) |
 | [包与资源](packages.md) | 发现、排序、模块权限、声明文件 | [计划器](../../src/packages/plan.cpp) |
 | [物编](objects.md) | 读取有效源、执行三阶段脚本、生成地图输入 | [逻辑模型](../../src/lua/object_model.inc) · [加载器](../../src/engine/classic/objects/loader.cpp) |
@@ -17,7 +17,7 @@
 - [engine/classic/](../../src/engine/classic) 持有构建描述、原生入口和内存布局。接入新客户端从 [build.h](../../src/engine/classic/build.h) 和 [builds.inc](../../src/engine/classic/builds.inc) 开始。
 - [engine/classic/jass/](../../src/engine/classic/jass) 负责 VM、原生调用和回调槽。[runtime/](../../src/runtime) 负责 Mod 状态、动作身份和分发。跟踪一次读档时，从 [callback.cpp](../../src/engine/classic/jass/callback.cpp) 进入 [mod.cpp](../../src/runtime/mod.cpp)。
 - [engine/classic/objects/](../../src/engine/classic/objects) 接入地图加载和游戏文件系统。[objects/](../../src/objects) 处理源索引、字段和地图格式。改地图解析时机看前者，改字段编码看后者。
-- [ui/](../../src/ui) 在 Session 更新中运行 Lua 控件，在[图形入口](../../src/engine/classic/ui.cpp)消费已生成的绘制数据。图形绑定集中在各版 GameBuild.graphics。
+- [ui/](../../src/ui) 管理输入和帧生命周期。[Lua 控件绑定](../../src/lua/ui_binding.cpp) 在 Session 更新中生成界面，在[图形入口](../../src/engine/classic/ui.cpp)消费已生成的绘制数据。图形绑定集中在各版 GameBuild.graphics。
 - [packages/](../../src/packages) 计算包计划。[lua/](../../src/lua) 执行脚本，向作者提供 Data Stage 和 Session API。
 
 这些目录共享一个 ASI 目标。引擎入口可直接调用脚本分发器，Lua 绑定也可调用引擎操作。新增客户端特例应留在 Adapter 内。

@@ -1,5 +1,4 @@
 #include "pch.h"
-#include "engine/classic/build.h"
 #include "engine/classic/jass/handles.h"
 #include "runtime/mod.h"
 #include "engine/classic/jass/callback.h"
@@ -38,7 +37,6 @@ HCode ModState::Action(std::string_view name) const {
 
 struct ModRuntime {
   ModSpec spec;
-  bool conflict{}, scripted{};
   enum Phase { Waiting, Starting, Running, Disabled };
   Phase phase = Waiting;
   bool sawAction{};
@@ -68,7 +66,6 @@ struct ModRuntime {
 
   bool Start() {
     if (phase != Waiting) return phase == Running;
-    if (conflict) return Disable();
     const bool restored = table != nullptr;
     if (!restored) {
       if (sawAction) return Disable();
@@ -107,20 +104,14 @@ HCode ModState::Anonymous(ModHandler handler) const {
   });
 }
 
-static bool AddSpec(ModSpec spec, bool scripted) {
-  if (!Valid(spec.id) || spec.schema <= 0) return false;
+static ModRuntime* AddSpec(ModSpec spec) {
+  if (!Valid(spec.id) || spec.schema <= 0) return nullptr;
   for (const auto& [name, fn] : spec.actions)
-    if (!Valid(name) || !fn) return false;
+    if (!Valid(name) || !fn) return nullptr;
   auto [it, added] = Modules().try_emplace(spec.id);
-  if (added) {
-    it->second.spec = std::move(spec);
-    it->second.scripted = scripted;
-  } else if (!scripted) it->second.conflict = true;
-  return added;
-}
-
-bool RegisterMod(ModSpec spec) {
-  return !g_build && AddSpec(std::move(spec), false);
+  if (!added) return nullptr;
+  it->second.spec = std::move(spec);
+  return &it->second;
 }
 
 // The reader can run before native bindings and the first frame. Collect
@@ -171,7 +162,7 @@ std::function<void()> mods::ResolveAction(std::string_view name) {
   const auto slash = name.find('/');
   if (slash == name.npos) return {};
   const auto it = Modules().find(name.substr(0, slash));
-  if (it == Modules().end() || it->second.conflict) return {};
+  if (it == Modules().end()) return {};
   auto& mod = it->second;
   const auto fn = mod.spec.actions.find(std::string(name.substr(slash + 1)));
   if (fn == mod.spec.actions.end()) return {};
@@ -188,14 +179,11 @@ static void Prepare() {
     OutputDebugStringA("ScriptHookWar3: incompatible object snapshot, session disabled\n");
     return;
   }
-  for (auto& [_, mod] : Modules())
-    ordered.push_back(&mod);
   for (auto& spec : DiscoverSessionMods()) {
-    auto id = spec.id;
-    if (!AddSpec(std::move(spec), true))
-      OutputDebugStringA("ScriptHookWar3: rejected invalid or conflicting Lua descriptor\n");
+    if (auto* mod = AddSpec(std::move(spec)))
+      ordered.push_back(mod);
     else
-      ordered.push_back(&Modules().at(id));
+      OutputDebugStringA("ScriptHookWar3: rejected invalid or conflicting Lua descriptor\n");
   }
   for (const auto& name : pending)
     ApplySlot(name);
@@ -246,7 +234,7 @@ void mods::End() {
     mod.sawAction = false;
   }
   ordered.clear();
-  std::erase_if(Modules(), [](const auto& entry) { return entry.second.scripted; });
+  Modules().clear();
   pending.clear();
   prepared = false;
 }

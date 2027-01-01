@@ -31,6 +31,3 @@ struct ModSpec {
   std::function<void()> onEnd{};  // Host cleanup only. The VM is already gone.
   std::map<std::string, ModHandler> actions;
 };
-
-// Call once during module initialization. IDs and action names are permanent.
-bool RegisterMod(ModSpec spec);

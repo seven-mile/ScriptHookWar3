@@ -5,7 +5,6 @@
 #include "engine/classic/adapter.h"
 #include "engine/classic/build.h"
 #include "engine/classic/memory.h"
-#include "engine/classic/game_end_event.h"
 #include "engine/classic/jass/vm.h"
 #include "engine/classic/jass/call.h"
 #include "engine/classic/jass/callback_session.h"
@@ -103,7 +102,6 @@ namespace {
       SessionTrace("end");
       active = false;
       classic::objectSessionEnd();
-      CallGameEndHandlers();
       OutputDebugStringW(L"ScriptHookWar3: session ended\n");
     }
     return result;

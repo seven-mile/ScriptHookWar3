@@ -1,5 +1,5 @@
 #include "pch.h"
-#include "runtime/image.h"
+#include "host/image.h"
 
 #include <detours/detours.h>
 #include <winternl.h>
