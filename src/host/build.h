@@ -1,6 +1,6 @@
 #pragma once
 
-#include <cstdint>
+#include "client_image.h"
 
 namespace host {
 
@@ -20,7 +20,7 @@ struct StartupQueueAbi {
 };
 
 struct HostBuild {
-  ImageIdentity host;
+  client::ImageId host;
   ImageIdentity loader;
   StartupQueueAbi startup;
 };

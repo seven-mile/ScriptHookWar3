@@ -42,29 +42,26 @@ namespace {
     return true;
   }
 
-  bool Validate(size_t base, const GameBuild& b) {
+  const char* Mismatch(size_t base, const GameBuild& b) {
     const Probe probe{base, b};
-    if (b.instances && !ValidateInstances(base, b)) return false;
+    if (b.hasInstances() && !ValidateInstances(base, b)) return "instance mismatch";
     if (b.agents.check == AgentLayout::Check::PlayerRoundTrip &&
         (!probe.readableCode(b.agents.resolve, 1) || !probe.readableCode(b.handles.toHandle, 1))) {
-      SessionTrace("agent entry unavailable");
-      return false;
+      return "agent entry unavailable";
     }
     const auto site = base + b.stringSite;
     if (!probe.readableCode(b.stringSite, 5) || !probe.readableCode(b.internString, 5) ||
         MemRead<BYTE>(site) != (sizeof(void*) == 8 ? 0xe9 : 0xe8) ||
         MemReadOffsetPtr<size_t>(site + 1) != base + b.internString) {
-      SessionTrace("string interner mismatch");
-      return false;
+      return "string interner mismatch";
     }
     auto handler = b.update + b.framePrefix.size();
-    const bool frameAnchor = b.updateSlot ? MemRead(base + b.updateSlot) == base + b.update
-                                          : probe.calls(b.clockCall, b.clockSetter);
+    const auto* clock = std::get_if<GameBuild::ClockCall>(&b.frameAnchor);
+    const bool frameAnchor = clock ? probe.calls(clock->site, clock->setter)
+        : probe.pointsTo(std::get<GameBuild::FrameSlot>(b.frameAnchor).rva, b.update);
     if (!frameAnchor || !probe.matches(b.update, b.framePrefix) ||
         (b.frameHandler && (!probe.readableCode(handler, 4) || MemRead(base + handler) != base + b.frameHandler))) {
-      SessionTrace("frame mismatch");
-      OutputDebugStringA("ScriptHookWar3: frame mismatch\n");
-      return false;
+      return "frame mismatch";
     }
 #ifdef _M_X64
     constexpr auto resetPrefix = "\x48\x83\xec\x28\xb9\x05\x00\x00\x00"sv;
@@ -73,42 +70,37 @@ namespace {
 #endif
     if (!probe.matches(b.reset, resetPrefix) || !probe.calls(b.reset + resetPrefix.size(), b.getInstance) ||
         !probe.matches(b.lookupNative, b.lookupPrefix) || !probe.calls(b.lookupCall, b.getInstance)) {
-      SessionTrace("manager mismatch");
-      OutputDebugStringA("ScriptHookWar3: JASS manager mismatch\n");
-      return false;
+      return "manager mismatch";
     }
-    if (b.verifyExtra && !b.verifyExtra(base, b)) return false;
+    if (b.verifyExtra && !b.verifyExtra(base, b)) return "extra probe mismatch";
     if (!probe.matches(b.internCode, b.internPrefix) || !probe.calls(b.internCall, b.internCode) ||
         !probe.matches(b.codeName, b.namePrefix) || !probe.calls(b.writeCodeCall, b.codeName) ||
         !probe.matches(b.resolveCode, b.resolvePrefix) || !probe.calls(b.readCodeCall, b.resolveCode)) {
-      SessionTrace("code table mismatch");
-      OutputDebugStringA("ScriptHookWar3: code table mismatch\n");
-      return false;
+      return "code table mismatch";
     }
-    return true;
+    return nullptr;
   }
 
-  bool Install(size_t base, const GameBuild& build) {
-    if (g_build || !Validate(base, build)) {
-      SessionTrace("ABI mismatch");
+  bool Install(size_t base, const GameBuild& build, UINT_PTR retryTimer = 0) {
+    if (g_build) return false;
+    if (auto error = Mismatch(base, build)) {
+      // A deferred image can expose the frame before its JASS callees.
+      // Retry read-only checks, never a partially applied installation.
+      static const char* lastError{};
+      if (!retryTimer || error != lastError) SessionTrace(error);
+      lastError = error;
       return false;
     }
+    if (retryTimer) KillTimer(nullptr, retryTimer);
     const bool installed = InstallSessionHooks(base, build);
     SessionTrace(installed ? "installed" : "install failed");
     return installed;
   }
 
   const GameBuild* Match(size_t base, EngineImage image) {
-    if (!base) return nullptr;
-    // The module is already mapped by the Windows loader.
-    const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
-    if (dos->e_magic != IMAGE_DOS_SIGNATURE) return nullptr;
-    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
-    if (nt->Signature != IMAGE_NT_SIGNATURE || nt->FileHeader.Machine != (sizeof(void*) == 8 ? IMAGE_FILE_MACHINE_AMD64 : IMAGE_FILE_MACHINE_I386) ||
-        nt->OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR_MAGIC) return nullptr;
+    const auto identity = client::identify(reinterpret_cast<HMODULE>(base));
     for (const auto& build : classic::catalog::builds) {
-      if (build.image != image || nt->FileHeader.TimeDateStamp != build.timestamp ||
-          nt->OptionalHeader.SizeOfImage != build.imageSize) continue;
+      if (build.image != image || identity != build.identity) continue;
       return &build;
     }
     return nullptr;
@@ -134,8 +126,7 @@ namespace {
     if (build && build->startup == Startup::WorldFrame) {
       const Probe probe{base, *build};
       if (!probe.matches(build->update, build->framePrefix)) return;
-      KillTimer(nullptr, timer);
-      Install(base, *build);
+      Install(base, *build, timer);
       return;
     }
     KillTimer(nullptr, timer);
@@ -154,7 +145,7 @@ namespace {
 }
 
 SessionFeatures SessionSupport() {
-  return {.instances = g_build->instances, .selection = g_build->selection != 0,
+  return {.instances = g_build->hasInstances(), .selection = g_build->selection != 0,
           .ui = g_build->graphics.entry != 0, .objects = g_build->objects.load != 0,
           .scripts = g_build->scriptReader.entry != 0};
 }
@@ -168,8 +159,12 @@ bool StartAdapter() {
     return false;
   }
   if (build->startup == Startup::Attach) return Install(base, *build);
-  if (build->startup == Startup::WorldFrame)
-    return SetTimer(nullptr, 0, 100, OnStartup) != 0;
+  if (build->startup == Startup::WorldFrame) {
+    // Poll on the message thread. This interval limits idle work in the
+    // menu, not the time the client is assumed to need for initialization.
+    constexpr UINT probeIntervalMs = 100;
+    return SetTimer(nullptr, 0, probeIntervalMs, OnStartup) != 0;
+  }
   if (build->image == EngineImage::Main && !PrepareExecutableImage()) {
     AbandonExecutableImage();
     SessionTrace("image preparation failed");

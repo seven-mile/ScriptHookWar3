@@ -1,4 +1,5 @@
 #pragma once
+#include "client_image.h"
 #include "objects/database.h"
 #include <string_view>
 #include <variant>
@@ -188,16 +189,20 @@ struct AgentLayout {
   size_t helperCall, helper, call;
   size_t castCall{};
   size_t manager{}, game{};
-  unsigned classIdSlot = 7;
+  unsigned classIdSlot = 7; // Agent vtable index returning the runtime class FourCC.
   enum class Check { NativeCalls, PlayerRoundTrip } check = Check::NativeCalls;
 };
 
 enum class ScriptReaderAbi { NextSource, NextBuffer };
 struct GameBuild {
   EngineImage image;
-  DWORD timestamp, imageSize;
+  client::ImageId identity;
   size_t getInstance, lookupNative, lookupCall;
-  size_t update, clockCall, clockSetter, reset;
+  size_t update;
+  struct ClockCall { size_t site, setter; };
+  struct FrameSlot { size_t rva; };
+  std::variant<ClockCall, FrameSlot> frameAnchor;
+  size_t reset;
   struct Graphics {
     enum class Callback { EndScene, Submit };
     enum class Backend { D3D8, D3D9 };
@@ -279,7 +284,6 @@ struct GameBuild {
   ObjectLayout objects;
   std::string_view framePrefix;
   size_t frameHandler;
-  size_t updateSlot{}; // Alternative to a separate clock setter call.
   std::string_view lookupPrefix;
   std::string_view internPrefix;
   std::string_view namePrefix;
@@ -293,9 +297,8 @@ struct GameBuild {
   std::optional<SourceViewLayout> view;
   std::optional<DefinitionLayout> definitions;
   std::optional<PublicationLayout> publication;
-  // Instance extensions require the entire component ABI. Session-only
-  // clients still use the same VM, agent identities and native dispatch.
-  bool instances = true;
+  // The catalog checks that the component routes are present as a set.
+  constexpr bool hasInstances() const { return ability.resolveLink != 0; }
   Startup startup = Startup::Attach;
   bool (*verifyExtra)(size_t, const GameBuild&) = nullptr;
 };

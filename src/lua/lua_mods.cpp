@@ -177,7 +177,8 @@ namespace {
         lua_CFunction function;
         bool method;
       };
-      static constexpr Member members[] = {
+      // Shared VM and Agent operations, including native-backed convenience methods.
+      static constexpr Member sessionMembers[] = {
         {"handle", "kind", Kind, false},
         {"handle", "is_a", IsA, true},
         {"agent", "is_valid", IsValid, true},
@@ -186,7 +187,8 @@ namespace {
         {"player", "unit_count", PlayerUnits, true},
         {"widget", "current_life", Life, false},
       };
-      static constexpr Member extensions[] = {
+      // These require the independently verified component layouts and operations.
+      static constexpr Member instanceMembers[] = {
         {"player", "upgrades", upgrades::Collection, false},
         {"unit", "queue", components::Get<components::View::Queue>, false},
         {"unit", "inventory", components::Get<components::View::Inventory>, false},
@@ -248,8 +250,8 @@ namespace {
         }
         return nullptr;
       };
-      auto m = lookup(members);
-      if (!m && SessionSupport().instances) m = lookup(extensions);
+      auto m = lookup(sessionMembers);
+      if (!m && SessionSupport().instances) m = lookup(instanceMembers);
       if (m) {
         if (!m->method) return m->function(l);
         lua_pushcfunction(l, m->function);
