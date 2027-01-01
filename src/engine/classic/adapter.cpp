@@ -1,6 +1,6 @@
 #include "pch.h"
 #include "engine/classic/adapter.h"
-#include "runtime/image.h"
+#include "host/image.h"
 #include "engine/classic/builds.inc"
 
 // Optional test log. Never assume that a debugger is attached.

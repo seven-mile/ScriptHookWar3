@@ -107,7 +107,7 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="src\dllmain.cpp" />
+    <ClCompile Include="src\host\dllmain.cpp" />
     <ClCompile Include="src\engine\classic\ui.cpp" />
     <ClCompile Include="src\ui\frame.cpp" />
     <ClCompile Include="src\ui\d3d9.cpp" />
@@ -205,18 +205,18 @@
     <ClCompile Include="src\packages\plan.cpp" />
     <ClInclude Include="src\packages\plan.h" />
     <ClInclude Include="src\pch.h" />
-    <ClCompile Include="src\runtime\runtime_adapter.cpp" />
-    <ClInclude Include="src\runtime\runtime_adapter.h" />
-    <ClInclude Include="src\runtime\build.h" />
-    <None Include="src\runtime\builds.inc" />
-    <ClCompile Include="src\runtime\image.cpp" />
-    <ClInclude Include="src\runtime\image.h" />
+    <ClCompile Include="src\host\runtime_adapter.cpp" />
+    <ClInclude Include="src\host\runtime_adapter.h" />
+    <ClInclude Include="src\host\build.h" />
+    <None Include="src\host\builds.inc" />
+    <ClCompile Include="src\host\image.cpp" />
+    <ClInclude Include="src\host\image.h" />
     <ClCompile Include="src\runtime\mod.cpp" />
     <ClInclude Include="src\runtime\mod.h" />
     <ClInclude Include="src\runtime\mod_session.h" />
-    <ClCompile Include="src\runtime\startup.cpp" />
-    <ClInclude Include="src\runtime\startup.h" />
-    <ResourceCompile Include="src\runtime\early.rc" />
+    <ClCompile Include="src\host\startup.cpp" />
+    <ClInclude Include="src\host\startup.h" />
+    <ResourceCompile Include="src\host\early.rc" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

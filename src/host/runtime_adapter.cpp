@@ -1,12 +1,12 @@
 #include "pch.h"
-#include "runtime/runtime_adapter.h"
-#include "runtime/startup.h"
+#include "host/runtime_adapter.h"
+#include "host/startup.h"
 
 #include <atomic>
 #include <cstdint>
 
 #ifdef _M_X64
-#include "runtime/builds.inc"
+#include "host/builds.inc"
 #endif
 
 namespace {

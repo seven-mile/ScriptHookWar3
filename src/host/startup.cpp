@@ -1,5 +1,5 @@
 #include "pch.h"
-#include "runtime/startup.h"
+#include "host/startup.h"
 
 #include <array>
 #include <atomic>
