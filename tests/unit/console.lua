@@ -3,7 +3,7 @@ package.path = dir .. "lua/?.lua"
 local input, event, output, line, hint
 local key = "Shift+Grave"
 game = {log = function(text) output = text end}
-jass = {}
+jass = {fail = failBinding}
 ui.window = function() end
 ui.shortcut = function(k)
     if k == key then key = nil return true end
@@ -37,6 +37,7 @@ local function submit(line, expected)
     assert(output:find(expected, 1, true), output)
 end
 submit("x = 40", "> x")
+submit("jass.fail()", "binding failed")
 submit("x + 2", "REPL 42")
 submit("ctx.evaluate == nil and ui == nil", "REPL true")
 submit("function bad(", "REPL !")

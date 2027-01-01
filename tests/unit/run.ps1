@@ -11,16 +11,16 @@ try {
     cl.exe @common /c "$root/src/packages/plan.cpp" "$root/src/lua/compile.cpp" "$root/src/objects/source.cpp" "$root/src/lua/object_data.cpp"
     if ($LASTEXITCODE) { throw "Data Stage compilation failed" }
     foreach ($test in 'source','references','model','composition') {
-        cl.exe @common "$PSScriptRoot/$test.cpp" "/Fo:test-$test.obj" "/Fe:$test.exe" plan.obj compile.obj source.obj object_data.obj /link "/LIBPATH:$deps/lib" lua.lib tomlplusplus.lib zs.lib
+        cl.exe @common "$PSScriptRoot/$test.cpp" "/Fo:test-$test.obj" "/Fe:$test.exe" plan.obj compile.obj source.obj object_data.obj /link "/LIBPATH:$deps/lib" lua-c++.lib tomlplusplus.lib zs.lib
         if ($LASTEXITCODE) { throw "$test compilation failed" }
         & "$out/$test.exe" $root
         if ($LASTEXITCODE) { throw "$test failed" }
     }
-    cl.exe @common "$PSScriptRoot/ui.cpp" "$root/src/ui/frame.cpp" /link "/LIBPATH:$deps/lib" lua.lib imgui.lib
+    cl.exe @common "$PSScriptRoot/ui.cpp" "$root/src/ui/frame.cpp" /link "/LIBPATH:$deps/lib" lua-c++.lib imgui.lib
     if ($LASTEXITCODE) { throw "UI test compilation failed" }
     & "$out/ui.exe" $root
     if ($LASTEXITCODE) { throw "UI test failed" }
-    cl.exe @common "$PSScriptRoot/syntax.cpp" /link "/LIBPATH:$deps/lib" lua.lib
+    cl.exe @common "$PSScriptRoot/syntax.cpp" /link "/LIBPATH:$deps/lib" lua-c++.lib
     if ($LASTEXITCODE) { throw "Lua syntax checker compilation failed" }
     & "$out/syntax.exe" "$root/examples" "$root/tests"
     if ($LASTEXITCODE) { throw "Lua syntax check failed" }

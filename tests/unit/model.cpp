@@ -1,11 +1,12 @@
 // No game assets required. Exercise the production Lua bridge.
 #include "lua/object_data.h"
 #include <cassert>
+#include "unwind.h"
 #include <chrono>
 #include <fstream>
 #include <iostream>
 #include <string_view>
-#include <lua.hpp>
+#include "lua/api.h"
 using namespace objects;
 namespace fs = std::filesystem;
 // A cold Session edit must fit even when hundreds of fields share DataA..E.
@@ -320,10 +321,19 @@ int main(int argc, char** argv) {
   assert(!access(false, "return #retainedList"));
   assert(!access(false, "return retainedList[1]"));
   assert(!access(true, "retainedList:append(data.abilities.AHhb)"));
+  lua_register(L, "failBinding", unwind::fail);
+  for (int i = 0; i < 16; ++i) {
+    assert(!access(true, "data.units.z003.life.max=17; failBinding()"));
+    assert(d == accepted);
+  }
+  unwind::verify(16);
+  assert(access(false, "assert(data.units.z003.life.max ~= 17)"));
   assert(!access(true, "data.units.z003.hp=0; error('abort')"));
   assert(!access(true, "data.units.z003:clone('Q000')"));
   assert(!access(true, "data.units.z003:derive('hZ99')"));
   assert(d == accepted);
+  assert(access(true, "data.units.z003.life.max=1234"));
+  assert(access(false, "assert(data.units.z003.life.max==1234)"));
   if (argc > 1) {
     // Exercise the shipped Studio package against the same object model.
     d.clear();

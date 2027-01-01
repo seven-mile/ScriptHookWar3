@@ -1,6 +1,6 @@
 #pragma once
 #include "engine/classic/jass/symbols.h"
-#include <lua.hpp>
+#include "lua/api.h"
 
 namespace script {
   constexpr char meta[] = "shw3.script";

@@ -3,7 +3,8 @@
   "version-string": "unreleased",
   "license": "MIT",
   "dependencies": [
-    "detours", "imgui", "lua", "tomlplusplus", "stormlib", "zlib",
+    "detours", "imgui", "tomlplusplus", "stormlib", "zlib",
+    { "name": "lua", "features": ["cpp"] },
     { "name": "wine-d3d8", "platform": "x86" }
   ]
 }

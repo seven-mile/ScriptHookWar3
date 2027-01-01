@@ -175,6 +175,7 @@
     <ClInclude Include="src\engine\classic\ability.h" />
     <ClInclude Include="src\engine\classic\production.h" />
     <ClInclude Include="src\engine\classic\unit.h" />
+    <ClInclude Include="src\lua\api.h" />
     <ClInclude Include="src\lua\ability.h" />
     <ClInclude Include="src\lua\unit.h" />
     <ClInclude Include="src\lua\upgrade.h" />

@@ -1,6 +1,6 @@
 #pragma once
 #include "packages/plan.h"
-#include <lua.hpp>
+#include "lua/api.h"
 namespace packages {
   inline void openStage(lua_State* L) {
     luaL_requiref(L, "_G", luaopen_base, 1);

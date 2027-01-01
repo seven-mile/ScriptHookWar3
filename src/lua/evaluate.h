@@ -1,5 +1,5 @@
 #pragma once
-#include <lua.hpp>
+#include "lua/api.h"
 
 namespace lua_eval {
   inline int evaluate(lua_State* l) {
