@@ -35,21 +35,21 @@
 
 | 名称 | 签名 | 说明 | C++ 实现 |
 | --- | --- | --- | --- |
-| `input_text` | `ui.input_text(label: string, value: string, options?: InputTextOptions) -> boolean, string, string?` | 单行编辑，返回是否改变、当前文本和可选事件 submit、previous、next 或 complete。值至多 4095 字节且无 NUL。 | `ui::input_text` |
-| `shortcut` | `ui.shortcut(chord: string) -> boolean` | 在窗口外每帧注册并读取按下事件。相同组合按包调用顺序优先，Modal 期间仅所属包能接收。 | `ui::shortcut` |
-| `modal` | `ui.modal(title: string, draw: fun(), rect?: WindowRect)` | 申请从下一帧独占本地界面。每帧用相同标题续用，获得独占时才执行 draw。rect 每帧生效。 | `ui::modal` |
-| `display_size` | `ui.display_size() -> number, number` | 在窗口外获取逻辑宽度和高度。 | `ui::display_size` |
-| `child` | `ui.child(id: string, draw: fun(), reserve_rows?: integer)` | 在窗口内绘制可滚动子区，底部可留出 0 到 64 行控件的高度。 | `ui::child` |
-| `scroll_to_bottom` | `ui.scroll_to_bottom()` | 在最后一项后调用，滚动到该项底部。 | `ui::scroll_to_bottom` |
-| `window` | `ui.window(title: string, draw: fun(), initial?: WindowRect)` | 显示当前包的窗口。initial 使用逻辑坐标。展开时立即执行 draw，不可嵌套窗口。 | `ui::window` |
-| `id` | `ui.id(key: string\|integer, draw: fun())` | 在窗口内为同名控件划分 ID 作用域，立即执行 draw。整数 ID 按十进制字符串处理。 | `ui::id` |
-| `text` | `ui.text(text: string)` | 在窗口中显示 UTF-8 纯文本，不解释格式码。 | `ui::text` |
-| `same_line` | `ui.same_line()` | 把下一个控件放在与前一个控件相同的行。 | `ui::same_line` |
-| `separator` | `ui.separator()` | 在当前窗口添加分隔线。 | `ui::separator` |
-| `drag_int` | `ui.drag_int(label: string, value: integer, speed?: number, min?: integer, max?: integer) -> boolean, integer` | 水平拖动有符号 32 位整数，返回本次是否改变和新值。默认每逻辑单位 1，拖动时限幅。 | `ui::drag_int` |
-| `drag_float` | `ui.drag_float(label: string, value: number, speed?: number, min?: number, max?: number) -> boolean, number` | 水平拖动有限数值，返回本次是否改变和新值。默认每逻辑单位 0.1，显示三位小数，保留未改动的精度。 | `ui::drag_float` |
-| `button` | `ui.button(label: string) -> boolean` | 按钮在本次界面更新中被点击时返回 true。 | `ui::button` |
-| `checkbox` | `ui.checkbox(label: string, value: boolean) -> boolean, boolean` | 依次返回值是否改变、操作后的布尔值。调用者保存新值。 | `ui::checkbox` |
+| `input_text` | `ui.input_text(label: string, value: string, options?: InputTextOptions) -> boolean, string, string?` | 单行编辑，返回是否改变、当前文本和可选事件 submit、previous、next 或 complete。值至多 4095 字节且无 NUL。 | `ui::lua::input_text` |
+| `shortcut` | `ui.shortcut(chord: string) -> boolean` | 在窗口外每帧注册并读取按下事件。相同组合按包调用顺序优先，Modal 期间仅所属包能接收。 | `ui::lua::shortcut` |
+| `modal` | `ui.modal(title: string, draw: fun(), rect?: WindowRect)` | 申请从下一帧独占本地界面。每帧用相同标题续用，获得独占时才执行 draw。rect 每帧生效。 | `ui::lua::modal` |
+| `display_size` | `ui.display_size() -> number, number` | 在窗口外获取逻辑宽度和高度。 | `ui::lua::display_size` |
+| `child` | `ui.child(id: string, draw: fun(), reserve_rows?: integer)` | 在窗口内绘制可滚动子区，底部可留出 0 到 64 行控件的高度。 | `ui::lua::child` |
+| `scroll_to_bottom` | `ui.scroll_to_bottom()` | 在最后一项后调用，滚动到该项底部。 | `ui::lua::scroll_to_bottom` |
+| `window` | `ui.window(title: string, draw: fun(), initial?: WindowRect)` | 显示当前包的窗口。initial 使用逻辑坐标。展开时立即执行 draw，不可嵌套窗口。 | `ui::lua::window` |
+| `id` | `ui.id(key: string\|integer, draw: fun())` | 在窗口内为同名控件划分 ID 作用域，立即执行 draw。整数 ID 按十进制字符串处理。 | `ui::lua::id` |
+| `text` | `ui.text(text: string)` | 在窗口中显示 UTF-8 纯文本，不解释格式码。 | `ui::lua::text` |
+| `same_line` | `ui.same_line()` | 把下一个控件放在与前一个控件相同的行。 | `ui::lua::same_line` |
+| `separator` | `ui.separator()` | 在当前窗口添加分隔线。 | `ui::lua::separator` |
+| `drag_int` | `ui.drag_int(label: string, value: integer, speed?: number, min?: integer, max?: integer) -> boolean, integer` | 水平拖动有符号 32 位整数，返回本次是否改变和新值。默认每逻辑单位 1，拖动时限幅。 | `ui::lua::drag_int` |
+| `drag_float` | `ui.drag_float(label: string, value: number, speed?: number, min?: number, max?: number) -> boolean, number` | 水平拖动有限数值，返回本次是否改变和新值。默认每逻辑单位 0.1，显示三位小数，保留未改动的精度。 | `ui::lua::drag_float` |
+| `button` | `ui.button(label: string) -> boolean` | 按钮在本次界面更新中被点击时返回 true。 | `ui::lua::button` |
+| `checkbox` | `ui.checkbox(label: string, value: boolean) -> boolean, boolean` | 依次返回值是否改变、操作后的布尔值。调用者保存新值。 | `ui::lua::checkbox` |
 
 ## selection — 本地玩家选择
 
