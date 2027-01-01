@@ -46,9 +46,6 @@
     <VcpkgTriplet Condition="'$(Platform)'=='x64'">x64-windows-static</VcpkgTriplet>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
-  <ImportGroup Label="ExtensionSettings">
-    <Import Project="$(VCTargetsPath)\BuildCustomizations\masm.props" />
-  </ImportGroup>
   <ImportGroup Label="Shared">
   </ImportGroup>
   <ImportGroup Label="PropertySheets" Condition="'$(Configuration)'=='Debug'">
@@ -218,11 +215,7 @@
     <ClInclude Include="src\runtime\mod_session.h" />
     <ClCompile Include="src\runtime\startup.cpp" />
     <ClInclude Include="src\runtime\startup.h" />
-    <MASM Include="src\runtime\startup_x64.asm" Condition="'$(Platform)'=='x64'" />
     <ResourceCompile Include="src\runtime\early.rc" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
-  <ImportGroup Label="ExtensionTargets">
-    <Import Project="$(VCTargetsPath)\BuildCustomizations\masm.targets" />
-  </ImportGroup>
 </Project>

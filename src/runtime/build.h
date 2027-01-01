@@ -10,18 +10,19 @@ struct ImageIdentity {
   std::uint32_t imageSize;
 };
 
-struct StartupAbi {
-  std::uint32_t checkpointRva;
-  std::uint32_t readyContinuationRva;
-  std::uint64_t readyFrameOffset;
-  std::uint32_t flagClearMask;
-  std::uint32_t acceptedFlags;
+struct StartupQueueAbi {
+  std::uint32_t anchors[3];
+  std::uint32_t recordCount;
+  std::uint32_t recordSize;
+  std::uint32_t queueBeginOffset;
+  std::uint32_t queueEndOffset;
+  std::uint32_t queueCapacityOffset;
 };
 
 struct RuntimeBuild {
   ImageIdentity host;
   ImageIdentity loader;
-  StartupAbi startup;
+  StartupQueueAbi startup;
 };
 
 }  // namespace runtime

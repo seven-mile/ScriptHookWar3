@@ -2,5 +2,5 @@
 
 #include "runtime/build.h"
 
-// Installs process-wide startup handling for one exact runtime descriptor.
+// Starts one exact host build through its versioned startup work queue.
 bool PrepareStartupEnvironment(const runtime::RuntimeBuild& build) noexcept;
