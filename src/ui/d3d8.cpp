@@ -13,6 +13,8 @@ namespace ui {
       using Texture = IDirect3DTexture8;
       Device* d;
       DWORD state{};
+      using Surface = IDirect3DSurface8;
+      HRESULT current(Surface** surface) { return d->GetRenderTarget(surface); }
       bool save() { return SUCCEEDED(d->CreateStateBlock(D3DSBT_ALL, &state)); }
       ~D8() {
         if (state) { d->ApplyStateBlock(state); d->DeleteStateBlock(state); }
@@ -28,5 +30,5 @@ namespace ui {
       }
     };
   }
-  const Graphics direct3D8{window<D8::Device>, upload<D8>, draw<D8>};
+  const Graphics direct3D8{window<D8::Device>, target<D8>, draw<D8>};
 }

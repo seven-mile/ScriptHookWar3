@@ -12,6 +12,7 @@ state = {}
 ---@alias shw3.ResourcePolicy 'ratio'|'absolute'|'deficit'|'keep'
 ---@alias shw3.ObjectCallback fun(data: shw3.data): any
 ---@alias shw3.PublicationCallback fun(status: 'applied'|'rejected'|'fault', value: any)
+---@alias shw3.PlayerUpgrades table<string, shw3.upgrade?>
 ---@alias shw3.InitializeGrant fun(def: shw3.definition)
 ---@alias shw3.EditDefinition fun(def: shw3.definition)
 ---@alias shw3.InventoryIterator fun(inv: shw3.inventory, index: integer): integer?, shw3.item?
@@ -68,6 +69,13 @@ local ChangeOptions = {}
 ---@field b integer
 local Color = {}
 
+---@class shw3.InputTextOptions
+---@field focus? boolean
+---@field fill? boolean
+---@field history? boolean
+---@field completion? boolean
+local InputTextOptions = {}
+
 ---@class shw3.ItemDefinition: shw3.object
 ---@field model string?
 ---@field abilities shw3.list
@@ -95,6 +103,17 @@ local LifeFields = {}
 ---@field y number
 ---@field z number
 local Position = {}
+
+---@class shw3.Requirement
+---@field target shw3.UnitDefinition|shw3.UpgradeDefinition|string
+---@field amount integer?
+local Requirement = {}
+
+---@class shw3.Requirements
+---@field [integer] shw3.Requirement
+---@field append fun(self: shw3.Requirements, entry: shw3.Requirement)
+---@field remove fun(self: shw3.Requirements, target: shw3.UnitDefinition|shw3.UpgradeDefinition|string)
+local Requirements = {}
 
 ---@class shw3.Rotation
 ---@field yaw number
@@ -144,6 +163,7 @@ local Sequence = {}
 local StockFields = {}
 
 ---@class shw3.UnitDefinition: shw3.object
+---@field requirements shw3.Requirements
 ---@field life shw3.LifeFields
 ---@field strength shw3.AttributeFields
 ---@field agility shw3.AttributeFields
@@ -194,6 +214,7 @@ function UpgradeDefinition:clone(id) end
 local UpgradeEffect = {}
 
 ---@class shw3.UpgradeLevel
+---@field requirements shw3.Requirements
 ---@field name string?
 ---@field tip string?
 ---@field ubertip string?
@@ -208,7 +229,7 @@ local UpgradeLevel = {}
 local WindowRect = {}
 
 ---技能定义。支持载图和对局编辑。levels 从 1 开始。
----@class shw3.abilities
+---@class shw3.abilities: shw3.collection
 ---@field [string] shw3.AbilityDefinition?
 ---@field [shw3.ability] shw3.AbilityDefinition?
 local abilities = {}
@@ -395,12 +416,25 @@ local catalog = {}
 ---@class shw3.code
 local code = {}
 
+---@class shw3.collection
+local collection = {}
+
+---按 ID 排序的对象列表快照，不创建行代理。可用于 data.units、data.abilities、data.items 和 data.upgrades。
+---@return string[]
+function collection:ids() end
+
 ---main.lua 返回的 factory 函数在 Session 建立时收到的唯一参数，只能捕获闭包，不能读取已恢复的持久化 state。详见[行为、计时器与存档](../modding/session.md)。
 ---@class shw3.ctx
 ---@field game shw3.ctx_game
 ---@field objects shw3.ctx_objects
 ---@field session shw3.ctx_session
 local ctx = {}
+
+---仅在 on_frame 中执行至多 4096 字节的 Lua 文本。返回 ok 和至多 16 个结果，或 syntax / error 和错误对象。禁止嵌套，游戏调用不回滚。
+---@param source string
+---@param env table
+---@return string, ...
+function ctx.evaluate(source, env) end
 
 ---@class shw3.ctx_game
 local ctx_game = {}
@@ -616,7 +650,7 @@ local item = {}
 function item:add_grant(type_id, initialize) end
 
 ---物品定义。支持载图和对局编辑。abilities 是技能列表。
----@class shw3.items
+---@class shw3.items: shw3.collection
 ---@field [string] shw3.ItemDefinition?
 ---@field [shw3.item] shw3.ItemDefinition?
 local items = {}
@@ -722,8 +756,9 @@ function objects.upgrade(id) end
 ---@return string[]
 function objects.upgrade_ids() end
 
----由 `ctx.game.player(id)` 或 JASS 返回的 player 共享这些方法。
+---由 ctx.game.player(id) 或 JASS 返回的 player 共享这些成员。
 ---@class shw3.player: shw3.agent
+---@field upgrades shw3.PlayerUpgrades # 按四字节 rawcode 查询当前已发布的科技。不存在返回 nil。
 local player = {}
 
 ---返回 GetPlayerId。
@@ -737,6 +772,29 @@ function player:gold() end
 ---返回包含正在训练中单位的 GetPlayerUnitCount。
 ---@return integer
 function player:unit_count() end
+
+---跟随建筑的只读组件。第 1 项为当前订单，位置随完成和取消变化。见[生产队列](../modding/production.md)。
+---@class shw3.queue
+---@field unit shw3.unit # 队列所属单位。
+---@field capacity integer # 原生队列槽位数，包括当前订单。
+---@field count integer # 当前占用的槽位数。
+---@field entries shw3.queue_entry[] # 每次读取返回新的快照数组。每项有 kind 和 type_id。train 为训练，research 另有目标 level，revive 另有英雄单位 hero，未识别项为 unknown。
+---@field duration number # 队首本次计时的总秒数，空队列为 0。
+---@field remaining number # 队首本次计时的剩余秒数，空队列为 0。
+---@field progress number # 队首本次计时的进度，范围 0 到 1。空闲或无有效时长为 0，达到 1 不保证出兵。
+local queue = {}
+
+---取消调用时从 1 起算的指定位置。true 表示已调用原生取消。空位、未知条目、同一队列取消重入返回 false。
+---@param index integer
+---@return boolean
+function queue:cancel(index) end
+
+---@class shw3.queue_entry
+---@field kind 'train'|'research'|'revive'|'unknown'
+---@field type_id string
+---@field level integer|nil
+---@field hero shw3.unit|nil
+local queue_entry = {}
 
 ---@class shw3.ref
 ---@field id string
@@ -772,9 +830,10 @@ local schema = {}
 ---@return shw3.descriptor?
 function schema:field(id) end
 
----枚举该目录的字段描述副本。
+---省略参数时枚举整个目录。传入同一视图中的定义或等级行时，按行的家族、等级维度和专用代码过滤，返回字段描述副本。
+---@param row? shw3.object|shw3.AbilityLevel|shw3.UpgradeLevel
 ---@return shw3.descriptor[]
-function schema:fields() end
+function schema:fields(row) end
 
 ---只读查询本地 UI 的选集与 Tab 高亮子组，不创建 JASS group，也不能预测命令接收者。详见[本地选择与 Tab 焦点](../modding/selection.md)。
 ---@class shw3.selection
@@ -800,7 +859,38 @@ function selection.units() end
 ---@class shw3.ui
 ui = {}
 
----显示当前包的窗口。展开时立即执行 draw，不可嵌套窗口。
+---单行编辑，返回是否改变、当前文本和可选事件 submit、previous、next 或 complete。值至多 4095 字节且无 NUL。
+---@param label string
+---@param value string
+---@param options? shw3.InputTextOptions
+---@return boolean, string, string?
+function ui.input_text(label, value, options) end
+
+---在窗口外每帧注册并读取按下事件。相同组合按包调用顺序优先，Modal 期间仅所属包能接收。
+---@param chord string
+---@return boolean
+function ui.shortcut(chord) end
+
+---申请从下一帧独占本地界面。每帧用相同标题续用，获得独占时才执行 draw。rect 每帧生效。
+---@param title string
+---@param draw fun()
+---@param rect? shw3.WindowRect
+function ui.modal(title, draw, rect) end
+
+---在窗口外获取逻辑宽度和高度。
+---@return number, number
+function ui.display_size() end
+
+---在窗口内绘制可滚动子区，底部可留出 0 到 64 行控件的高度。
+---@param id string
+---@param draw fun()
+---@param reserve_rows? integer
+function ui.child(id, draw, reserve_rows) end
+
+---在最后一项后调用，滚动到该项底部。
+function ui.scroll_to_bottom() end
+
+---显示当前包的窗口。initial 使用逻辑坐标。展开时立即执行 draw，不可嵌套窗口。
 ---@param title string
 ---@param draw fun()
 ---@param initial? shw3.WindowRect
@@ -811,9 +901,33 @@ function ui.window(title, draw, initial) end
 ---@param draw fun()
 function ui.id(key, draw) end
 
----在窗口中显示纯文本，不解释格式码。
+---在窗口中显示 UTF-8 纯文本，不解释格式码。
 ---@param text string
 function ui.text(text) end
+
+---把下一个控件放在与前一个控件相同的行。
+function ui.same_line() end
+
+---在当前窗口添加分隔线。
+function ui.separator() end
+
+---水平拖动有符号 32 位整数，返回本次是否改变和新值。默认每逻辑单位 1，拖动时限幅。
+---@param label string
+---@param value integer
+---@param speed? number
+---@param min? integer
+---@param max? integer
+---@return boolean, integer
+function ui.drag_int(label, value, speed, min, max) end
+
+---水平拖动有限数值，返回本次是否改变和新值。默认每逻辑单位 0.1，显示三位小数，保留未改动的精度。
+---@param label string
+---@param value number
+---@param speed? number
+---@param min? number
+---@param max? number
+---@return boolean, number
+function ui.drag_float(label, value, speed, min, max) end
 
 ---按钮在本次界面更新中被点击时返回 true。
 ---@param label string
@@ -837,6 +951,7 @@ function ui.checkbox(label, value) end
 ---@field movement shw3.movement|nil # 当前移动组件的视图。无可用组件时为 nil。
 ---@field attack shw3.attack|nil # 攻击视图。没有可用攻击组件时返回 nil。
 ---@field defense shw3.defense # 单位的防御视图。
+---@field queue shw3.queue|nil # 训练、研究和复活共用的生产队列。没有队列能力时为 nil。
 ---@field inventory shw3.inventory|nil # 当前背包组件。存在时仍可能受科技限制。
 local unit = {}
 
@@ -867,13 +982,33 @@ function unit:abilities(id) end
 function unit:abilities_of_class(class) end
 
 ---单位定义。支持载图和对局编辑，sells 是物品列表。
----@class shw3.units
+---@class shw3.units: shw3.collection
 ---@field [string] shw3.UnitDefinition?
 ---@field [shw3.unit] shw3.UnitDefinition?
 local units = {}
 
+---同一 Session 内按玩家与科技 ID 共享身份，可用作表键。状态由游戏维护。
+---@class shw3.upgrade
+---@field kind string # 固定为 upgrade。
+---@field player shw3.player # 研究所属的玩家。
+---@field type_id string # 公开科技的四字节 rawcode。
+---@field level integer # 当前已完成等级，只读。
+---@field pending_count integer # 只读。原生账本中这项科技的预留数量，含等待和正在进行的研究。
+---@field max_allowed integer # 可读写的玩家上限，-1 表示不另设限制。不取消在研项目。
+local upgrade = {}
+
+---请求非负等级，返回是否达到。1.20e 至 1.27a 不能降级。
+---@param level integer
+---@return boolean
+function upgrade:set_level(level) end
+
+---原生增加非负等级，返回是否完全达到目标。
+---@param amount integer
+---@return boolean
+function upgrade:add_level(amount) end
+
 ---科技定义。等级从 1 开始，effects 为四个固定槽，修改定义不回算研究历史。
----@class shw3.upgrades
+---@class shw3.upgrades: shw3.collection
 ---@field [string] shw3.UpgradeDefinition?
 local upgrades = {}
 

@@ -16,7 +16,7 @@ return function(ctx)
             end, function(status, id)
                 assert(status == "applied", status)
                 state.dragon = string.unpack(">I4", id)
-                jass.call("SetPlayerTechResearched", player, state.dragon, 1)
+                assert(player.upgrades[id]:add_level(1))
                 game.log("Dragonblood " .. id)
             end)
         end,

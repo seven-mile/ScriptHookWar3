@@ -3,10 +3,25 @@
 #include <imgui.h>
 #include <algorithm>
 #include <array>
+#include <string>
 #include <string_view>
 #include <vector>
 
 namespace ui {
+  // Windows messages use client coordinates. ImGui uses logical units.
+  // Only the renderer and the font rasterizer need the target pixel density.
+  struct Metrics {
+    float scale;
+    ImVec2 display, density;
+
+    static Metrics from(ImVec2 client, ImVec2 target, unsigned dpi, float zoom) {
+      const float scale = (dpi ? dpi : 96) / 96.f * zoom;
+      const ImVec2 size{client.x / scale, client.y / scale};
+      return {scale, size, {target.x / size.x, target.y / size.y}};
+    }
+    ImVec2 logical(float x, float y) const { return {x / scale, y / scale}; }
+  };
+
   struct Rect {
     ImVec2 pos, size;
     bool contains(float x, float y) const {
@@ -48,14 +63,28 @@ namespace ui {
   struct Frame {
     Pointer pointer;
     std::vector<Rect> visible, pending;
-    bool inWindow{};
+    // Route messages against a complete frame. Never call Lua from the window procedure.
+    struct Shortcut {
+      unsigned chord;
+      std::string package;
+      bool pressed{};
+    };
+    std::vector<Shortcut> bindings, requests;
+    std::string owner, nextOwner, title, nextTitle;
+    bool inWindow{}, editing{}, nextEditing{}, blur{};
+    bool modal() const { return !owner.empty(); }
+    bool press(unsigned chord) {
+      for (auto& b : bindings) {
+        if (b.chord != chord || (modal() && b.package != owner)) continue;
+        b.pressed = true;
+        return true;
+      }
+      return false;
+    }
     bool hit(float x, float y) const {
       return std::ranges::any_of(visible, [=](auto r) { return r.contains(x, y); });
     }
-    void start() {
-      pending.clear();
-      ImGui::NewFrame();
-    }
+    void start();
     void finish(bool focused) {
       auto& io = ImGui::GetIO();
       // The game's software cursor is already in the framebuffer below us.
@@ -66,6 +95,10 @@ namespace ui {
           }));
       ImGui::Render();
       visible.swap(pending);
+      bindings.swap(requests);
+      owner.swap(nextOwner);
+      title.swap(nextTitle);
+      editing = nextEditing;
     }
   };
 
@@ -78,9 +111,19 @@ namespace ui {
   };
   inline thread_local Dispatch active;
 
+  int input_text(lua_State*);
+  int shortcut(lua_State*);
+  int modal(lua_State*);
+  int display_size(lua_State*);
+  int child(lua_State*);
+  int scroll_to_bottom(lua_State*);
   int window(lua_State*);
   int id(lua_State*);
   int text(lua_State*);
+  int same_line(lua_State*);
+  int separator(lua_State*);
+  int drag_int(lua_State*);
+  int drag_float(lua_State*);
   int button(lua_State*);
   int checkbox(lua_State*);
 }

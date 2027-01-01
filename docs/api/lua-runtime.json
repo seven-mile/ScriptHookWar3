@@ -49,9 +49,33 @@
       "title": "ui — 本地即时界面",
       "summary": "只在 Session 的 on_ui 回调中使用。窗口、控件作用域与单机输入示例见[即时界面](../modding/ui.md)。",
       "entries": {
+        "input_text": {
+          "signature": "ui.input_text(label: string, value: string, options?: InputTextOptions) -> boolean, string, string?",
+          "summary": "单行编辑，返回是否改变、当前文本和可选事件 submit、previous、next 或 complete。值至多 4095 字节且无 NUL。"
+        },
+        "shortcut": {
+          "signature": "ui.shortcut(chord: string) -> boolean",
+          "summary": "在窗口外每帧注册并读取按下事件。相同组合按包调用顺序优先，Modal 期间仅所属包能接收。"
+        },
+        "modal": {
+          "signature": "ui.modal(title: string, draw: fun(), rect?: WindowRect)",
+          "summary": "申请从下一帧独占本地界面。每帧用相同标题续用，获得独占时才执行 draw。rect 每帧生效。"
+        },
+        "display_size": {
+          "signature": "ui.display_size() -> number, number",
+          "summary": "在窗口外获取逻辑宽度和高度。"
+        },
+        "child": {
+          "signature": "ui.child(id: string, draw: fun(), reserve_rows?: integer)",
+          "summary": "在窗口内绘制可滚动子区，底部可留出 0 到 64 行控件的高度。"
+        },
+        "scroll_to_bottom": {
+          "signature": "ui.scroll_to_bottom()",
+          "summary": "在最后一项后调用，滚动到该项底部。"
+        },
         "window": {
           "signature": "ui.window(title: string, draw: fun(), initial?: WindowRect)",
-          "summary": "显示当前包的窗口。展开时立即执行 draw，不可嵌套窗口。"
+          "summary": "显示当前包的窗口。initial 使用逻辑坐标。展开时立即执行 draw，不可嵌套窗口。"
         },
         "id": {
           "signature": "ui.id(key: string|integer, draw: fun())",
@@ -59,7 +83,23 @@
         },
         "text": {
           "signature": "ui.text(text: string)",
-          "summary": "在窗口中显示纯文本，不解释格式码。"
+          "summary": "在窗口中显示 UTF-8 纯文本，不解释格式码。"
+        },
+        "same_line": {
+          "signature": "ui.same_line()",
+          "summary": "把下一个控件放在与前一个控件相同的行。"
+        },
+        "separator": {
+          "signature": "ui.separator()",
+          "summary": "在当前窗口添加分隔线。"
+        },
+        "drag_int": {
+          "signature": "ui.drag_int(label: string, value: integer, speed?: number, min?: integer, max?: integer) -> boolean, integer",
+          "summary": "水平拖动有符号 32 位整数，返回本次是否改变和新值。默认每逻辑单位 1，拖动时限幅。"
+        },
+        "drag_float": {
+          "signature": "ui.drag_float(label: string, value: number, speed?: number, min?: number, max?: number) -> boolean, number",
+          "summary": "水平拖动有限数值，返回本次是否改变和新值。默认每逻辑单位 0.1，显示三位小数，保留未改动的精度。"
         },
         "button": {
           "signature": "ui.button(label: string) -> boolean",
@@ -220,6 +260,10 @@
         "abilities_of_class": {
           "signature": "unit:abilities_of_class(class: string) -> ability[]",
           "summary": "按四字节原生类 ID 精确匹配全部实例。"
+        },
+        "queue": {
+          "signature": "unit.queue -> queue | nil",
+          "summary": "训练、研究和复活共用的生产队列。没有队列能力时为 nil。"
         },
         "inventory": {
           "signature": "unit.inventory -> inventory | nil",
@@ -493,10 +537,28 @@
         }
       }
     },
+    "upgrade": {
+      "title": "upgrade — 玩家科技",
+      "summary": "同一 Session 内按玩家与科技 ID 共享身份，可用作表键。状态由游戏维护。",
+      "entries": {
+        "kind": {"signature": "upgrade.kind -> string", "summary": "固定为 upgrade。"},
+        "player": {"signature": "upgrade.player -> player", "summary": "研究所属的玩家。"},
+        "type_id": {"signature": "upgrade.type_id -> string", "summary": "公开科技的四字节 rawcode。"},
+        "level": {"signature": "upgrade.level -> integer", "summary": "当前已完成等级，只读。"},
+        "pending_count": {"signature": "upgrade.pending_count -> integer", "summary": "只读。原生账本中这项科技的预留数量，含等待和正在进行的研究。"},
+        "max_allowed": {"signature": "upgrade.max_allowed -> integer", "summary": "可读写的玩家上限，-1 表示不另设限制。不取消在研项目。"},
+        "set_level": {"signature": "upgrade:set_level(level: integer) -> boolean", "summary": "请求非负等级，返回是否达到。1.20e 至 1.27a 不能降级。"},
+        "add_level": {"signature": "upgrade:add_level(amount: integer) -> boolean", "summary": "原生增加非负等级，返回是否完全达到目标。"}
+      }
+    },
     "player": {
       "title": "player — 玩家引用方法",
-      "summary": "由 `ctx.game.player(id)` 或 JASS 返回的 player 共享这些方法。",
+      "summary": "由 ctx.game.player(id) 或 JASS 返回的 player 共享这些成员。",
       "entries": {
+        "upgrades": {
+          "signature": "player.upgrades -> PlayerUpgrades",
+          "summary": "按四字节 rawcode 查询当前已发布的科技。不存在返回 nil。"
+        },
         "id": {
           "signature": "player:id() -> integer",
           "summary": "返回 GetPlayerId。"
@@ -518,6 +580,10 @@
         "game.player": {
           "signature": "ctx.game.player(id: integer) -> player",
           "summary": "取得 0 到 15 号玩家的引用；World 结束后调用会报错。"
+        },
+        "evaluate": {
+          "signature": "ctx.evaluate(source: string, env: table) -> string, ...",
+          "summary": "仅在 on_frame 中执行至多 4096 字节的 Lua 文本。返回 ok 和至多 16 个结果，或 syntax / error 和错误对象。禁止嵌套，游戏调用不回滚。"
         },
         "objects.read": {
           "signature": "ctx.objects.read(fn: ObjectCallback) -> any",
@@ -781,6 +847,44 @@
         }
       }
     },
+    "queue": {
+      "title": "queue — 生产队列",
+      "summary": "跟随建筑的只读组件。第 1 项为当前订单，位置随完成和取消变化。见[生产队列](../modding/production.md)。",
+      "entries": {
+        "unit": {
+          "signature": "queue.unit -> unit",
+          "summary": "队列所属单位。"
+        },
+        "capacity": {
+          "signature": "queue.capacity -> integer",
+          "summary": "原生队列槽位数，包括当前订单。"
+        },
+        "count": {
+          "signature": "queue.count -> integer",
+          "summary": "当前占用的槽位数。"
+        },
+        "cancel": {
+          "signature": "queue:cancel(index: integer) -> boolean",
+          "summary": "取消调用时从 1 起算的指定位置。true 表示已调用原生取消。空位、未知条目、同一队列取消重入返回 false。"
+        },
+        "entries": {
+          "signature": "queue.entries -> queue_entry[]",
+          "summary": "每次读取返回新的快照数组。每项有 kind 和 type_id。train 为训练，research 另有目标 level，revive 另有英雄单位 hero，未识别项为 unknown。"
+        },
+        "duration": {
+          "signature": "queue.duration -> number",
+          "summary": "队首本次计时的总秒数，空队列为 0。"
+        },
+        "remaining": {
+          "signature": "queue.remaining -> number",
+          "summary": "队首本次计时的剩余秒数，空队列为 0。"
+        },
+        "progress": {
+          "signature": "queue.progress -> number",
+          "summary": "队首本次计时的进度，范围 0 到 1。空闲或无有效时长为 0，达到 1 不保证出兵。"
+        }
+      }
+    },
     "inventory": {
       "title": "inventory — 物品栏",
       "summary": "只读组件。用 inv[1] 到 inv[inv.capacity] 访问真实槽位，空位返回 nil。详见[装备检查](../modding/inventory.md)。",
@@ -865,13 +969,17 @@
         "signature": "data.items[id | item] -> ItemDefinition?",
         "summary": "物品定义。支持载图和对局编辑。abilities 是技能列表。"
       },
+      "collection:ids": {
+        "signature": "collection:ids() -> string[]",
+        "summary": "按 ID 排序的对象列表快照，不创建行代理。可用于 data.units、data.abilities、data.items 和 data.upgrades。"
+      },
       "schema:field": {
         "signature": "schema:field(id: string) -> descriptor?",
         "summary": "按字段 ID 查询描述副本。"
       },
       "schema:fields": {
-        "signature": "schema:fields() -> descriptor[]",
-        "summary": "枚举该目录的字段描述副本。"
+        "signature": "schema:fields(row?: object | AbilityLevel | UpgradeLevel) -> descriptor[]",
+        "summary": "省略参数时枚举整个目录。传入同一视图中的定义或等级行时，按行的家族、等级维度和专用代码过滤，返回字段描述副本。"
       },
       "definition:edit": {
         "signature": "definition:edit(fn: EditDefinition)",
@@ -956,7 +1064,11 @@
       "UnitDefinition": "object",
       "AbilityDefinition": "object",
       "UpgradeDefinition": "object",
-      "ItemDefinition": "object"
+      "ItemDefinition": "object",
+      "units": "collection",
+      "abilities": "collection",
+      "items": "collection",
+      "upgrades": "collection"
     },
     "aliases": {
       "ScriptType": "'integer'|'real'|'string'|'boolean'|'handle'|'code'|'unknown'",
@@ -967,12 +1079,19 @@
       "ResourcePolicy": "'ratio'|'absolute'|'deficit'|'keep'",
       "ObjectCallback": "fun(data: data): any",
       "PublicationCallback": "fun(status: 'applied'|'rejected'|'fault', value: any)",
+      "PlayerUpgrades": "table<string, upgrade?>",
       "InitializeGrant": "fun(def: definition)",
       "EditDefinition": "fun(def: definition)",
       "InventoryIterator": "fun(inv: inventory, index: integer): integer?, item?",
       "Wire": "'int'|'real'|'unreal'|'string'"
     },
     "fields": {
+      "queue_entry": {
+        "kind": "'train' | 'research' | 'revive' | 'unknown'",
+        "type_id": "string",
+        "level": "integer | nil",
+        "hero": "unit | nil"
+      },
       "ScriptVM": {
         "globals": "table<string, ScriptGlobal>",
         "functions": "table<string, ScriptFunction>"
@@ -996,6 +1115,12 @@
         "units": "unit[]",
         "subgroups": "unit[][]",
         "active": "integer?"
+      },
+      "InputTextOptions": {
+        "focus?": "boolean",
+        "fill?": "boolean",
+        "history?": "boolean",
+        "completion?": "boolean"
       },
       "WindowRect": {
         "x": "number",
@@ -1047,7 +1172,17 @@
       "list": {
         "[integer]": "object"
       },
+      "Requirement": {
+        "target": "UnitDefinition|UpgradeDefinition|string",
+        "amount": "integer?"
+      },
+      "Requirements": {
+        "[integer]": "Requirement",
+        "append": "fun(self: Requirements, entry: Requirement)",
+        "remove": "fun(self: Requirements, target: UnitDefinition|UpgradeDefinition|string)"
+      },
       "UnitDefinition": {
+        "requirements": "Requirements",
         "life": "LifeFields",
         "strength": "AttributeFields",
         "agility": "AttributeFields",
@@ -1094,6 +1229,7 @@
         "time": "integer?"
       },
       "UpgradeLevel": {
+        "requirements": "Requirements",
         "name": "string?",
         "tip": "string?",
         "ubertip": "string?",

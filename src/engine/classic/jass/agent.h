@@ -19,6 +19,7 @@ namespace classic {
   size_t AgentManager();
   // Borrow only for the current synchronous adapter operation.
   size_t BorrowAgent(size_t handle);
+  int PendingResearch(size_t player, int id);
 
   // Only accept engine-issued handles of known agent types.
   std::optional<Agent> ResolveAgent(size_t handle, std::string_view declared);

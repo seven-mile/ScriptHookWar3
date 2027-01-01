@@ -119,6 +119,7 @@
     <ClCompile Include="src\ui\d3d8.cpp" Condition="'$(Platform)'=='Win32'" />
     <None Include="src\ui\d3d.inl" />
     <ClInclude Include="src\ui\frame.h" />
+    <ClInclude Include="src\ui\keyboard.h" />
     <ClInclude Include="src\ui\graphics.h" />
     <ClInclude Include="src\ui\host.h" />
     <ClCompile Include="src\engine\classic\adapter.cpp" />
@@ -175,9 +176,11 @@
     <ClCompile Include="src\engine\classic\state_store.cpp" />
     <ClInclude Include="src\engine\classic\state_store.h" />
     <ClInclude Include="src\engine\classic\ability.h" />
+    <ClInclude Include="src\engine\classic\production.h" />
     <ClInclude Include="src\engine\classic\unit.h" />
     <ClInclude Include="src\lua\ability.h" />
     <ClInclude Include="src\lua\unit.h" />
+    <ClInclude Include="src\lua\upgrade.h" />
     <ClInclude Include="src\engine\classic\combat.h" />
     <ClInclude Include="src\lua\components.h" />
     <ClInclude Include="src\lua\inventory.h" />
@@ -199,6 +202,7 @@
     <ClCompile Include="src\objects\source.cpp" />
     <ClInclude Include="src\objects\source.h" />
     <ClCompile Include="src\lua\compile.cpp" />
+    <ClInclude Include="src\lua\evaluate.h" />
     <ClInclude Include="src\lua\compile.h" />
     <ClCompile Include="src\packages\plan.cpp" />
     <ClInclude Include="src\packages\plan.h" />

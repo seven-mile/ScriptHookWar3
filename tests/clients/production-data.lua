@@ -1,0 +1,10 @@
+local lab = data.units.hbar:clone("hQ00")
+local tech = data.upgrades.Rhme:clone("RQ01")
+tech.levels[1].greq = ""
+tech.time = 12
+lab.ureq = ""
+lab.researches = {tech}
+local other = data.units.hbar:clone("hQ01")
+other.ureq = ""
+local hero = data.units.Hpal:clone("HQ07")
+hero.ubld, hero.ureq = 12, ""

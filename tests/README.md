@@ -55,6 +55,12 @@ python tests/clients/check-six.py LOG120 LOG124 LOG127 LOG129 LOG131x86 LOG131x6
 
 每端等待 `fusion complete`。脚本选中两个单位，用触发器执行示例中的具名动作，无需键入聊天命令。第二次编辑在同帧对融合生命值连续执行乘二、加一，便于检查第一次的完成回调是否看见整批结果。回调随后发起一次故意缩减技能等级的非法发布，预期出现一次 `publication rejected`。确认回滚后从原有兵营训练新单位。六端日志按前述顺序传给 `python tests/clients/check-fusion.py LOG120 LOG124 LOG127 LOG129 LOG131x86 LOG131x64`。
 
+## 规则集与发布预检
+
+将 [ruleset](clients/ruleset) 作为唯一测试包。早期三版用 Booty Bay 和 `-window -loadfile`，按需另加 `-classic` 或 `-expansion`。后续三端分别用 Booty Bay 与 Plunder Isle。确认日志实际覆盖 `rules world RoC` 和 `rules world TFT`，不要从地图后缀推断。结束后恢复原先的游戏版本偏好。
+
+RoC 下混合发布应为 `rejected`，仍有避难权杖源行时物品事务也应为 `rejected`。TFT 下两笔均应为 `applied`。两种模式都应继续看到 `rules follow-up applied` 和 `rules complete`。脚本验证失败后没有遗留新行，后续能复用 ID、创建单位和物品，并将符咒定义的发布与实例挂载分开验证。
+
 ## 发布行定位
 
 将 [publication-rows.lua](clients/publication-rows.lua) 安装为独立单机包的 main.lua，mod.toml 设置 id 和 version。创建八座祭坛类型，修改两个目标并更换其中一个寻路纹理，插入排序靠前的类型，再混合修改原生和派生单位。创建实例核对 ID、生命上限，等待 `rows complete`。脚本不验证实际寻路格。
@@ -194,16 +200,22 @@ visibility complete
 
 ## 本地界面
 
-CI 中的 [UI 离线测试](unit/ui.cpp) 使用两个 Lua VM 和共享的 Dear ImGui 上下文，验证同名窗口、重复行、按钮、复选框、输入归属和错误恢复，不创建设备。
+CI 中的 [UI 离线测试](unit/ui.cpp) 使用两个 Lua VM 和共享的 Dear ImGui 上下文，验证同名窗口、重复行、按钮、复选框、数字拖动、输入归属和错误恢复，不创建设备。[Studio 测试](unit/studio.lua) 通过合成输入和实际 Lua 物编桥验证实例即时编辑、公开类型草稿、提交前冲突以及物品编辑。它不会发布到真实游戏。
+
+[双 VM 测试](unit/ui.cpp) 覆盖同名 Modal 仲裁、抢占期间的快捷键归属和错误释放。搜索框通过实际物编桥检查中文、大小写和字面标点。[控制台测试](unit/console.lua) 从 Studio 的 main.lua 进入，验证草稿补全、执行时机、错误不重试、指令预算、表格式化和 Session 重建。下方真实设备测试还用窗口消息验证组合键、输入归属、历史草稿和控制台消失后的输入恢复。
+
+实机验收使用 [Studio 操作步骤](../docs/modding/ui.md#用-studio-比较实例和公开类型)，比较已有单位和新训练单位。另选地面物品、不能移动的建筑和死亡单位检查可用控件。选择技能 AHhb 的第一级，与基础行对照。拖动后先放弃，再应用并验证回读。
+
+将 [ui-scale](clients/ui-scale) 和 Studio 同时装入普通单机地图。检查中文按钮和新增字形，点击按钮确认计数只增加一次。等待日志出现 `scale check complete`，这表示 UI 跑了 90 帧且自定义单位名经 JASS 原样返回。可以在插件同名 ini 文件中设置 `[UI]` 下的 `Scale=125` 后重开地图对照。文字可读性和鼠标位置仍需人工核对。
 
 [真实设备测试](unit/ui_device.cpp) 单独在有图形驱动的 Windows 桌面运行。使用对应架构的 Developer PowerShell 设置 $deps 为上文的 TripletDir，在仓库根目录执行。窗口隐藏，不改变桌面显示模式。
 
 ```powershell
-cl.exe /nologo /std:c++20 /EHsc /utf-8 /MT /UNDEBUG "/I$deps/include" /Isrc tests/unit/ui_device.cpp src/ui/d3d9.cpp src/ui/host.cpp /link "/LIBPATH:$deps/lib" imgui.lib d3d9.lib user32.lib
+cl.exe /nologo /std:c++20 /EHsc /utf-8 /MT /UNDEBUG "/I$deps/include" /Isrc tests/unit/ui_device.cpp src/ui/d3d9.cpp src/ui/host.cpp src/ui/frame.cpp /link "/LIBPATH:$deps/lib" imgui.lib lua.lib d3d9.lib user32.lib
 ./ui_device.exe
 
 # 仅 x86，另测 D3D8。两个版本的 SDK 头不能放进同一编译单元。
-cl.exe /nologo /std:c++20 /EHsc /utf-8 /MT /UNDEBUG /DTEST_D3D8 "/I$deps/include" /Isrc tests/unit/ui_device.cpp src/ui/d3d8.cpp src/ui/host.cpp /Fe:ui_device8.exe /link "/LIBPATH:$deps/lib" imgui.lib user32.lib
+cl.exe /nologo /std:c++20 /EHsc /utf-8 /MT /UNDEBUG /DTEST_D3D8 "/I$deps/include" /Isrc tests/unit/ui_device.cpp src/ui/d3d8.cpp src/ui/host.cpp src/ui/frame.cpp /Fe:ui_device8.exe /link "/LIBPATH:$deps/lib" imgui.lib lua.lib user32.lib
 ./ui_device8.exe
 ```
 
@@ -286,6 +298,10 @@ x86 验证 D3D8 和 D3D9，x64 验证 D3D9。对同一设备执行三次 Reset�
 复制 [dragonblood](../examples/dragonblood)，用 [upgrade-save.lua](clients/upgrade-save.lua) 替换副本中的 main.lua。仅启用此包，使用普通单机对战地图和未使用的存档名。重复启动会直接加载该存档。六端每次新跑使用独立名字。
 
 确认日志先后出现 `dragon runes 4`、`dragon new 11 11`、`dragon update 11 14 Elder Dragon`、`dragon early` 和 `dragon complete`。检查已有单位与新单位的武器骰数，确认修改效果后先前研究的玩家和新研究玩家保留不同收益。早期读档回调检查名字、作用列表、玩家等级，之后第三位玩家首次研究应获得存档时的加成。冷读以 `dragon cold` 开始，随后执行相同的恢复断言。
+
+### 玩家科技视图
+
+使用上面的龙血科技存档夹具。核对同玩家表键、跨玩家隔离、0 上限拒绝、运行时首次发布前后可见性以及恢复早期的定义反查。前三端日志应有 `dragon downgrade false`，1.29.2 和两种 1.31.1 应为 true。均须经过 early 并到达 complete。
 
 ## 包内 JASS 源文件
 

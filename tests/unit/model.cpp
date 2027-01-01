@@ -53,6 +53,11 @@ static void inventoryColumns() {
   assert(edit(R"(return function(data)
     local alt=data.abilities.Aalt.levels[1]
     alt.DataA=42
+    local fields=data.schema.abilities:fields(alt)
+    assert(#fields==5 and fields[1].id=="inv1" and fields[5].id=="inv5")
+    fields[1].field="changed"
+    assert(data.schema.abilities:field("inv1").field=="Data")
+    assert(#data.schema.abilities:fields(data.abilities.Aalt)==1)
     assert(alt.inv1==42 and data.abilities[cloneId].levels[1].DataA==1)
   end)"));
   assert(!edit("return function(data) data.abilities.AInv.DataA=1 end"));
@@ -64,7 +69,7 @@ static void inventoryColumns() {
   lua_close(L);
 }
 
-int main() {
+int main(int argc, char** argv) {
   inventoryColumns();
   Source s;
   s.ids[Kind::Unit] = {"hkni", "hM01"};
@@ -90,7 +95,16 @@ int main() {
   s.tables["AbilityMetaData"]["Hhb1"] = field("Hhb1", "Data", "unreal");
   s.ids[Kind::Upgrade] = {"Rhme"};
   m["upgr"] = field("upgr", "upgrades", "upgradeList");
+  m["ureq"] = field("ureq", "Requires", "techList");
+  m["urqa"] = field("urqa", "Requiresamount", "intList");
   auto& tech = s.tables["UpgradeMetaData"];
+  tech["greq"] = m["ureq"];
+  tech["grqc"] = m["urqa"];
+  for (auto id : {"greq", "grqc"}) {
+    tech[id]["id"] = id;
+    tech[id]["slk"] = "Profile";
+    tech[id]["repeat"] = "1";
+  }
   for (auto [id, name, type] : {std::tuple{"gef1", "effect1", "upgradeEffect"},
                                {"gba1", "base1", "unreal"}, {"gmo1", "mod1", "unreal"},
                                {"gco1", "code1", "string"}, {"gnam", "Name", "string"}}) {
@@ -144,6 +158,18 @@ int main() {
     local a=data.abilities.AHhb
     local tech=data.upgrades.Rhme:clone("RZ01")
     k.upgrades={tech}
+    local req=k.requirements
+    k.requirements={{target=tech,amount=2},{target=data.units.hM01}}
+    assert(k.ureq=="RZ01,hM01" and k.urqa=="2,1" and req[1].target==tech)
+    k.urqa="3"
+    assert(req[2].amount==3)
+    tech.levels[2].requirements=req
+    req:append{target="TALT"}
+    req:remove(tech)
+    assert(#req==2 and req[2].target=="TALT" and k.urqa=="3,1")
+    assert(tech.levels[2].greq=="RZ01,hM01" and tech.levels[2].requirements[2].amount==3)
+    k.requirements={}
+    assert(#req==0)
     assert(k.upgr[1]==tech and tech.levels[2].name=="Steel")
     tech.levels[2].name="Dragon"
     assert(tech.levels[2].gnam=="Dragon")
@@ -187,6 +213,8 @@ int main() {
   for (auto bad :
        {"data.upgrades.Rhme.effects[1].base=1.25",
         "data.upgrades.Rhme.effects[1]={kind='rlev',code=data.units.hkni}",
+        "data.units.hkni.requirements={{target=data.abilities.AHhb}}",
+        "data.units.hkni.requirements:append{target=data.units.hM01,amount=0}",
         "data.units.hkni.upgrades:append(data.items.rat6)",
         "data.units.hkni.sells:append(data.abilities.AHhb)", "data.items.rat6.uhpm=42",
         "data.units.hkni.hp=0.5", "data.units.hkni.isbldg=1",
@@ -243,6 +271,19 @@ int main() {
   )"));
   assert(std::string(lua_tostring(L,-1))=="z003");
   lua_gc(L, LUA_GCCOLLECT);
+  assert(access(false, R"(
+    local ids=data.units:ids()
+    assert(ids[1]=="Hpal" and ids[#ids]=="z004")
+    ids[1]="poison"
+    assert(data.units:ids()[1]=="Hpal")
+    assert(data.items:ids()[1]=="Ieq1" and data.upgrades:ids()[1]=="RZ01")
+    local fields=data.schema.upgrades:fields(data.upgrades.Rhme.levels[1])
+    assert(#fields==3 and fields[1].id=="gnam" and fields[2].id=="greq" and fields[3].id=="grqc")
+    oldUnits=data.units
+  )"));
+  assert(!access(false, "data.schema.units:fields(retained)"));
+  assert(!access(false, "data.schema.units:fields(data.items.rat6)"));
+  assert(!access(false, "oldUnits:ids()"));
   assert(access(false, "return data.units.z003.abilities[1].id"));
   assert(std::string(lua_tostring(L,-1))=="Q000");
   assert(access(true, R"(
@@ -283,6 +324,27 @@ int main() {
   assert(!access(true, "data.units.z003:clone('Q000')"));
   assert(!access(true, "data.units.z003:derive('hZ99')"));
   assert(d == accepted);
+  if (argc > 1) {
+    // Exercise the shipped Studio package against the same object model.
+    d.clear();
+    lua_settop(L, 0);
+    lua_pushlightuserdata(L, &s);
+    lua_pushlightuserdata(L, &d);
+    lua_pushcclosure(L, [](lua_State* vm) -> int {
+      auto source = static_cast<Source*>(lua_touserdata(vm, lua_upvalueindex(1)));
+      auto db = static_cast<Database*>(lua_touserdata(vm, lua_upvalueindex(2)));
+      if (!objects::access(vm, *source, *db, lua_toboolean(vm, 2))) return lua_error(vm);
+      return 1;
+    }, 2);
+    lua_setglobal(L, "access");
+    lua_pushstring(L, argv[1]);
+    lua_setglobal(L, "root");
+    auto test = (fs::path(argv[1]) / "tests/unit/studio.lua").string();
+    if (luaL_dofile(L, test.c_str())) {
+      std::cerr << lua_tostring(L, -1) << "\n";
+      return 1;
+    }
+  }
   lua_close(L);
   fs::remove(file);
   fs::remove(dir / "mod" / "mod.toml");

@@ -109,11 +109,14 @@ struct ItemLayout {
 constexpr bool hasGlobalDefinition(objects::Kind kind) {
   return kind != objects::Kind::Upgrade;
 }
+enum class RuleAbi { FastcallInt, CdeclInt, CdeclBool };
 struct DefinitionLayout {
   objects::ByKind<size_t> tables;
   size_t hash, init, bind, build, ability;
   size_t listsWord, destructorSlot;
   ItemLayout item;
+  size_t acceptsVersion;
+  RuleAbi ruleAbi;
   static constexpr size_t storage = 0xc28;
   static constexpr size_t maskWord = 9, bucketWords = 3, headWord = 2;
 };
@@ -154,6 +157,9 @@ struct SpellLayout {
   size_t durationSlot() const { return remainingSlot + 4; }
   size_t endSlot() const { return startSlot + 1; }
   size_t manaSlot() const { return startSlot + 12; }
+};
+struct QueueLayout {
+  size_t ids, remaining, cancel;
 };
 struct AbilityLayout {
   size_t head, resolveLink, resolveOwner;
@@ -215,6 +221,7 @@ struct GameBuild {
     size_t detach, begin, end, canUse;
   } grantOps;
   HeroLayout hero;
+  QueueLayout queue;
   AbilityLayout ability;
   SpellLayout spell;
   struct VariantLayout {
@@ -255,6 +262,7 @@ struct GameBuild {
   } attachment;
   size_t changeType;
   size_t selection;
+  size_t playerTechCount;
   HandleLayout handles;
   AgentLayout agents;
   struct Assembly {

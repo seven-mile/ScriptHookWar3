@@ -35,9 +35,19 @@
 
 | 名称 | 签名 | 说明 | C++ 实现 |
 | --- | --- | --- | --- |
-| `window` | `ui.window(title: string, draw: fun(), initial?: WindowRect)` | 显示当前包的窗口。展开时立即执行 draw，不可嵌套窗口。 | `ui::window` |
+| `input_text` | `ui.input_text(label: string, value: string, options?: InputTextOptions) -> boolean, string, string?` | 单行编辑，返回是否改变、当前文本和可选事件 submit、previous、next 或 complete。值至多 4095 字节且无 NUL。 | `ui::input_text` |
+| `shortcut` | `ui.shortcut(chord: string) -> boolean` | 在窗口外每帧注册并读取按下事件。相同组合按包调用顺序优先，Modal 期间仅所属包能接收。 | `ui::shortcut` |
+| `modal` | `ui.modal(title: string, draw: fun(), rect?: WindowRect)` | 申请从下一帧独占本地界面。每帧用相同标题续用，获得独占时才执行 draw。rect 每帧生效。 | `ui::modal` |
+| `display_size` | `ui.display_size() -> number, number` | 在窗口外获取逻辑宽度和高度。 | `ui::display_size` |
+| `child` | `ui.child(id: string, draw: fun(), reserve_rows?: integer)` | 在窗口内绘制可滚动子区，底部可留出 0 到 64 行控件的高度。 | `ui::child` |
+| `scroll_to_bottom` | `ui.scroll_to_bottom()` | 在最后一项后调用，滚动到该项底部。 | `ui::scroll_to_bottom` |
+| `window` | `ui.window(title: string, draw: fun(), initial?: WindowRect)` | 显示当前包的窗口。initial 使用逻辑坐标。展开时立即执行 draw，不可嵌套窗口。 | `ui::window` |
 | `id` | `ui.id(key: string\|integer, draw: fun())` | 在窗口内为同名控件划分 ID 作用域，立即执行 draw。整数 ID 按十进制字符串处理。 | `ui::id` |
-| `text` | `ui.text(text: string)` | 在窗口中显示纯文本，不解释格式码。 | `ui::text` |
+| `text` | `ui.text(text: string)` | 在窗口中显示 UTF-8 纯文本，不解释格式码。 | `ui::text` |
+| `same_line` | `ui.same_line()` | 把下一个控件放在与前一个控件相同的行。 | `ui::same_line` |
+| `separator` | `ui.separator()` | 在当前窗口添加分隔线。 | `ui::separator` |
+| `drag_int` | `ui.drag_int(label: string, value: integer, speed?: number, min?: integer, max?: integer) -> boolean, integer` | 水平拖动有符号 32 位整数，返回本次是否改变和新值。默认每逻辑单位 1，拖动时限幅。 | `ui::drag_int` |
+| `drag_float` | `ui.drag_float(label: string, value: number, speed?: number, min?: number, max?: number) -> boolean, number` | 水平拖动有限数值，返回本次是否改变和新值。默认每逻辑单位 0.1，显示三位小数，保留未改动的精度。 | `ui::drag_float` |
 | `button` | `ui.button(label: string) -> boolean` | 按钮在本次界面更新中被点击时返回 true。 | `ui::button` |
 | `checkbox` | `ui.checkbox(label: string, value: boolean) -> boolean, boolean` | 依次返回值是否改变、操作后的布尔值。调用者保存新值。 | `ui::checkbox` |
 
@@ -111,6 +121,7 @@ unit、item 和 destructable 继承此只读属性。请在 Session 处理函数
 | `ability` | `unit:ability(id: string) -> ability \| nil` | 按四字节物编 ID 精确匹配，返回当前能力链上的第一个实例。 | `abilities::List<abilities::Query::First>` |
 | `abilities` | `unit:abilities(id?: string) -> ability[]` | 当前能力实例的数组快照，可按四字节 ID 过滤。允许重复 ID，顺序不保证稳定。 | `abilities::List<abilities::Query::All>` |
 | `abilities_of_class` | `unit:abilities_of_class(class: string) -> ability[]` | 按四字节原生类 ID 精确匹配全部实例。 | `abilities::List<abilities::Query::Class>` |
+| `queue` | `unit.queue -> queue \| nil` | 训练、研究和复活共用的生产队列。没有队列能力时为 nil。 | `components::Get<components::View::Queue>` |
 | `inventory` | `unit.inventory -> inventory \| nil` | 当前背包组件。存在时仍可能受科技限制。 | `components::Get<components::View::Inventory>` |
 
 ## appearance — 实例表现
@@ -218,12 +229,28 @@ unit、item 和 destructable 继承此只读属性。请在 Session 处理函数
 | `speed` | `movement.speed -> number` | GetUnitMoveSpeed 的当前有效读数，不表示实际位移。 | `components::Index` |
 | `ability` | `movement.ability -> ability` | 此刻提供该组件的具体能力实例。 | `components::Index` |
 
-## player — 玩家引用方法
+## upgrade — 玩家科技
 
-由 `ctx.game.player(id)` 或 JASS 返回的 player 共享这些方法。
+同一 Session 内按玩家与科技 ID 共享身份，可用作表键。状态由游戏维护。
 
 | 名称 | 签名 | 说明 | C++ 实现 |
 | --- | --- | --- | --- |
+| `kind` | `upgrade.kind -> string` | 固定为 upgrade。 | `upgrades::Read` |
+| `player` | `upgrade.player -> player` | 研究所属的玩家。 | `upgrades::Read` |
+| `type_id` | `upgrade.type_id -> string` | 公开科技的四字节 rawcode。 | `upgrades::Read` |
+| `level` | `upgrade.level -> integer` | 当前已完成等级，只读。 | `upgrades::Read` |
+| `pending_count` | `upgrade.pending_count -> integer` | 只读。原生账本中这项科技的预留数量，含等待和正在进行的研究。 | `upgrades::Read` |
+| `max_allowed` | `upgrade.max_allowed -> integer` | 可读写的玩家上限，-1 表示不另设限制。不取消在研项目。 | `upgrades::Read` |
+| `set_level` | `upgrade:set_level(level: integer) -> boolean` | 请求非负等级，返回是否达到。1.20e 至 1.27a 不能降级。 | `upgrades::Read` |
+| `add_level` | `upgrade:add_level(amount: integer) -> boolean` | 原生增加非负等级，返回是否完全达到目标。 | `upgrades::Read` |
+
+## player — 玩家引用方法
+
+由 ctx.game.player(id) 或 JASS 返回的 player 共享这些成员。
+
+| 名称 | 签名 | 说明 | C++ 实现 |
+| --- | --- | --- | --- |
+| `upgrades` | `player.upgrades -> PlayerUpgrades` | 按四字节 rawcode 查询当前已发布的科技。不存在返回 nil。 | `upgrades::Collection` |
 | `id` | `player:id() -> integer` | 返回 GetPlayerId。 | `PlayerId` |
 | `gold` | `player:gold() -> integer` | 返回当前金钱（GetPlayerState 的 PLAYER_STATE_RESOURCE_GOLD）。 | `PlayerGold` |
 | `unit_count` | `player:unit_count() -> integer` | 返回包含正在训练中单位的 GetPlayerUnitCount。 | `PlayerUnits` |
@@ -235,6 +262,7 @@ main.lua 返回的 factory 函数在 Session 建立时收到的唯一参数，�
 | 名称 | 签名 | 说明 | C++ 实现 |
 | --- | --- | --- | --- |
 | `game.player` | `ctx.game.player(id: integer) -> player` | 取得 0 到 15 号玩家的引用；World 结束后调用会报错。 | `Player` |
+| `evaluate` | `ctx.evaluate(source: string, env: table) -> string, ...` | 仅在 on_frame 中执行至多 4096 字节的 Lua 文本。返回 ok 和至多 16 个结果，或 syntax / error 和错误对象。禁止嵌套，游戏调用不回滚。 | `Evaluate` |
 | `objects.read` | `ctx.objects.read(fn: ObjectCallback) -> any` | 同步读取包含待发布编辑的物编视图，返回 fn(data) 的第一个结果。 | `Objects<false>` |
 | `objects.edit` | `ctx.objects.edit(fn: ObjectCallback, done?: PublicationCallback) -> any` | 在活动处理函数中同步编辑物编并返回首个结果，发布后调用 done(status, value)。 | `Objects<true>` |
 | `session.every` | `ctx.session.every(seconds: number, fn: function)` | 注册跟随当前 Session 的计时闭包，使用模拟时间；Session 丢弃后失效，读档后重新计时。 | `SessionEvery` |
@@ -323,6 +351,21 @@ main.lua 返回的 factory 函数在 Session 建立时收到的唯一参数，�
 | `item` | `ability.item -> item \| nil` | 授予此能力的物品。 | `equipment::Source<false>` |
 | `grant` | `ability.grant -> grant \| nil` | 通过实际能力链接定位来源，无法核对时为 nil。 | `equipment::Source<true>` |
 
+## queue — 生产队列
+
+跟随建筑的只读组件。第 1 项为当前订单，位置随完成和取消变化。见[生产队列](../modding/production.md)。
+
+| 名称 | 签名 | 说明 | C++ 实现 |
+| --- | --- | --- | --- |
+| `unit` | `queue.unit -> unit` | 队列所属单位。 | `components::ReadQueue` |
+| `capacity` | `queue.capacity -> integer` | 原生队列槽位数，包括当前订单。 | `components::ReadQueue` |
+| `count` | `queue.count -> integer` | 当前占用的槽位数。 | `components::ReadQueue` |
+| `cancel` | `queue:cancel(index: integer) -> boolean` | 取消调用时从 1 起算的指定位置。true 表示已调用原生取消。空位、未知条目、同一队列取消重入返回 false。 | `components::ReadQueue` |
+| `entries` | `queue.entries -> queue_entry[]` | 每次读取返回新的快照数组。每项有 kind 和 type_id。train 为训练，research 另有目标 level，revive 另有英雄单位 hero，未识别项为 unknown。 | `components::ReadQueue` |
+| `duration` | `queue.duration -> number` | 队首本次计时的总秒数，空队列为 0。 | `components::ReadQueue` |
+| `remaining` | `queue.remaining -> number` | 队首本次计时的剩余秒数，空队列为 0。 | `components::ReadQueue` |
+| `progress` | `queue.progress -> number` | 队首本次计时的进度，范围 0 到 1。空闲或无有效时长为 0，达到 1 不保证出兵。 | `components::ReadQueue` |
+
 ## inventory — 物品栏
 
 只读组件。用 inv[1] 到 inv[inv.capacity] 访问真实槽位，空位返回 nil。详见[装备检查](../modding/inventory.md)。
@@ -362,8 +405,9 @@ Data Stage 直接使用 `data`。Session 在 `ctx.objects.read` 或 `ctx.objects
 | `data.abilities[id \| ability] -> AbilityDefinition?` | 技能定义。支持载图和对局编辑。levels 从 1 开始。 |
 | `data.upgrades[id] -> UpgradeDefinition?` | 科技定义。等级从 1 开始，effects 为四个固定槽，修改定义不回算研究历史。 |
 | `data.items[id \| item] -> ItemDefinition?` | 物品定义。支持载图和对局编辑。abilities 是技能列表。 |
+| `collection:ids() -> string[]` | 按 ID 排序的对象列表快照，不创建行代理。可用于 data.units、data.abilities、data.items 和 data.upgrades。 |
 | `schema:field(id: string) -> descriptor?` | 按字段 ID 查询描述副本。 |
-| `schema:fields() -> descriptor[]` | 枚举该目录的字段描述副本。 |
+| `schema:fields(row?: object \| AbilityLevel \| UpgradeLevel) -> descriptor[]` | 省略参数时枚举整个目录。传入同一视图中的定义或等级行时，按行的家族、等级维度和专用代码过滤，返回字段描述副本。 |
 | `definition:edit(fn: EditDefinition)` | 同步编辑同一实例定义，回调中用 d 读取暂存值。正常返回后构造一次，回调失败丢弃这批修改。 |
 | `definition:reset()` | 清除此技能实例的所有覆盖，重新绑定最新公开定义。不会重新施加已生效的效果。 |
 | `object:derive(id?: string) -> self` | 从游戏基础原型派生。载图时必须提供 ID。 |
@@ -416,6 +460,7 @@ local upgradeAliases={level_count="glvl",gold_cost="gglb",lumber_cost="glmb",tim
 | `ResourcePolicy` | `'ratio'\|'absolute'\|'deficit'\|'keep'` |
 | `ObjectCallback` | `fun(data: data): any` |
 | `PublicationCallback` | `fun(status: 'applied'\|'rejected'\|'fault', value: any)` |
+| `PlayerUpgrades` | `table<string, upgrade?>` |
 | `InitializeGrant` | `fun(def: definition)` |
 | `EditDefinition` | `fun(def: definition)` |
 | `InventoryIterator` | `fun(inv: inventory, index: integer): integer?, item?` |
@@ -429,9 +474,12 @@ local upgradeAliases={level_count="glvl",gold_cost="gglb",lumber_cost="glmb",tim
 | `AttributeFields` | — | `base: integer?`, `growth: number?` |
 | `ChangeOptions` | — | `abilities?: 'update'\|'keep'`, `life?: ResourcePolicy`, `mana?: ResourcePolicy` |
 | `Color` | — | `r: integer`, `g: integer`, `b: integer` |
+| `InputTextOptions` | — | `focus?: boolean`, `fill?: boolean`, `history?: boolean`, `completion?: boolean` |
 | `ItemDefinition` | object | `model: string?`, `abilities: list`, `gold_cost: integer?`, `lumber_cost: integer?`, `stock: StockFields` |
 | `LifeFields` | — | `max: integer?` |
 | `Position` | — | `x: number`, `y: number`, `z: number` |
+| `Requirement` | — | `target: UnitDefinition\|UpgradeDefinition\|string`, `amount: integer?` |
+| `Requirements` | — | `[integer]: Requirement`, `append: fun(self: Requirements, entry: Requirement)`, `remove: fun(self: Requirements, target: UnitDefinition\|UpgradeDefinition\|string)` |
 | `Rotation` | — | `yaw: number`, `pitch: number`, `roll: number` |
 | `ScriptArray` | — | `[integer]: ScriptScalar?` |
 | `ScriptFunction` | — | `name: string`, `returns: ScriptReturn?`, `parameters: ScriptType[]?` |
@@ -440,11 +488,12 @@ local upgradeAliases={level_count="glvl",gold_cost="gglb",lumber_cost="glmb",tim
 | `SelectionSnapshot` | — | `focus: unit\|item\|nil`, `units: unit[]`, `subgroups: unit[][]`, `active: integer?` |
 | `Sequence` | — | `index: integer`, `name: string`, `duration: number` |
 | `StockFields` | — | `max: integer?`, `start: integer?`, `regen: integer?` |
-| `UnitDefinition` | object | `life: LifeFields`, `strength: AttributeFields`, `agility: AttributeFields`, `intelligence: AttributeFields`, `attacks: AttackFields[]`, `model: string?`, `abilities: list`, `hero_abilities: list`, `upgrades: list`, `researches: list`, `sells: list` |
+| `UnitDefinition` | object | `requirements: Requirements`, `life: LifeFields`, `strength: AttributeFields`, `agility: AttributeFields`, `intelligence: AttributeFields`, `attacks: AttackFields[]`, `model: string?`, `abilities: list`, `hero_abilities: list`, `upgrades: list`, `researches: list`, `sells: list` |
 | `UpgradeDefinition` | object | `levels: UpgradeLevel[]`, `effects: UpgradeEffect[]`, `level_count: integer?`, `gold_cost: integer?`, `lumber_cost: integer?`, `time: integer?` |
 | `UpgradeEffect` | — | `kind: string?`, `base: number?`, `increment: number?`, `code: AbilityDefinition\|UnitDefinition\|nil` |
-| `UpgradeLevel` | — | `name: string?`, `tip: string?`, `ubertip: string?`, `art: string?` |
+| `UpgradeLevel` | — | `requirements: Requirements`, `name: string?`, `tip: string?`, `ubertip: string?`, `art: string?` |
 | `WindowRect` | — | `x: number`, `y: number`, `width: number`, `height: number` |
+| `abilities` | collection | — |
 | `ability` | agent | — |
 | `agent` | handle | — |
 | `code` | — | — |
@@ -453,11 +502,15 @@ local upgradeAliases={level_count="glvl",gold_cost="gglb",lumber_cost="glmb",tim
 | `effect` | agent | — |
 | `inventory` | — | `[integer]: item?` |
 | `item` | widget | — |
+| `items` | collection | — |
 | `list` | — | `[integer]: object` |
 | `object` | — | `id: string`, `[string]: any` |
 | `player` | agent | — |
+| `queue_entry` | — | `kind: 'train' \| 'research' \| 'revive' \| 'unknown'`, `type_id: string`, `level: integer \| nil`, `hero: unit \| nil` |
 | `ref` | — | `id: string`, `kind: integer` |
 | `unit` | widget | — |
+| `units` | collection | — |
+| `upgrades` | collection | — |
 | `widget` | agent | — |
 
 固定名称取自 `src/lua/` 的运行时注册及内嵌 Lua，说明文字取自 `docs/api/lua-runtime.json`。校验见 `tools/gen-api-reference.py --check`。

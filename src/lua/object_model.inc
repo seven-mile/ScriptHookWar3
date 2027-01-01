@@ -32,20 +32,6 @@ local function load(family)
     catalog[family]={rows=rows, names=names, ids=ids, columns=columns}
     return catalog[family]
 end
-for key,family in pairs(families) do
-    schema[key]={
-        fields=function()
-            local t,result=load(family),{}
-            for i,id in ipairs(t.ids) do result[i]=copy(t.rows[id]) end
-            return result
-        end,
-        field=function(_,id)
-            local row=load(family).rows[id]
-            if row then return copy(row) end
-        end
-    }
-end
-
 -- Domain names deliberately kept separate from the WE storage vocabulary.
 local unitAliases={
     upgrades="upgr", researches="ures",
@@ -131,6 +117,30 @@ local function applicable(s,m)
     local allowed=","..m.usespecific..","
     return allowed:find(","..s.base..",",1,true) or (s.code and allowed:find(","..s.code..",",1,true))
 end
+for key,family in pairs(families) do
+    schema[key]={
+        fields=function(_,row)
+            local s
+            if row~=nil then
+                call("check")
+                s=state[row]
+                assert(s and s.kind==family,"expected a definition from this family and view")
+            end
+            local t,result=load(family),{}
+            for _,id in ipairs(t.ids) do
+                local m=t.rows[id]
+                if not s or (#id==4 and m.levelled==(s.level>0) and applicable(s,m)) then
+                    result[#result+1]=copy(m)
+                end
+            end
+            return result
+        end,
+        field=function(_,id)
+            local row=load(family).rows[id]
+            if row then return copy(row) end
+        end
+    }
+end
 local function resolveColumn(s,rows,column,key)
     if not column then return end
     -- The immutable AbilityData row for this base also fixes its code.
@@ -181,6 +191,8 @@ function privateOps:reset()
     assert(state[self] and self==state[self].root,"expected this definition")
     return call("reset")
 end
+)LUA"
+R"LUA(
 -- Four stable positions. Only the meaning of each parameter depends on
 -- the selected effect. Its W3Q representation still comes from UpgradeMetaData.
 local effectFields={kind="gef",base="gba",increment="gmo",code="gco"}
@@ -262,6 +274,72 @@ local function effects(s)
     })
     return s.effects
 end
+-- A techList is a union (unit, upgrade, or a special engine ID).
+-- Its parallel amount list repeats the last entry when shorter.
+local function requirementFields(s)
+    if s.kind==refs.units and s.alias==unitAliases then return "ureq","urqa" end
+    if s.kind==refs.upgrades and s.level>0 then return "greq","grqc" end
+end
+local function requirements(s)
+    local names,counts=requirementFields(s)
+    local targets,amounts=resolve(s,names),resolve(s,counts)
+    local function entries()
+        local values,result={},{}
+        for v in (read(s,amounts) or ""):gmatch("[^,]+") do
+            if v~="_" and v~="-" then values[#values+1]=assert(math.tointeger(v),"invalid requirement amount") end
+        end
+        for id in (read(s,targets) or ""):gmatch("[^,]+") do
+            if id~="_" and id~="-" then
+                local unit,tech=object(refs.units,id),object(refs.upgrades,id)
+                local target=unit or tech
+                if unit and tech then target=nil end
+                result[#result+1]={target=target or id,amount=values[#result+1] or values[#values] or 1}
+            end
+        end
+        return result
+    end
+    local function encodeTarget(v)
+        if type(v)=="string" then
+            assert(#v==4 and not v:find(","),"expected four-byte requirement ID")
+            return v
+        end
+        local target=state[v]
+        assert(target and (target.kind==refs.units or target.kind==refs.upgrades),"expected unit or upgrade")
+        return encode(target.kind,v)
+    end
+    local function replace(items)
+        assert(type(items)=="table" and not state[items],"expected requirement list")
+        local ids,nums={},{}
+        for i,item in ipairs(items) do
+            ids[i]=encodeTarget(item.target)
+            local n=item.amount
+            if n==nil then n=1 end
+            assert(math.type(n)=="integer" and n>=1 and n<=0x7fffffff,"expected positive requirement amount")
+            nums[i]=n
+        end
+        write(s,targets,table.concat(ids,","))
+        write(s,amounts,table.concat(nums,","))
+    end
+    local methods={}
+    function methods:append(item)
+        assert(type(item)=="table","expected requirement")
+        local t=entries()
+        t[#t+1]=item
+        replace(t)
+    end
+    function methods:remove(target)
+        local kept,needle={},encodeTarget(target)
+        for _,entry in ipairs(entries()) do
+            if encodeTarget(entry.target)~=needle then kept[#kept+1]=entry end
+        end
+        replace(kept)
+    end
+    return setmetatable({},{
+        __len=function() return #entries() end,
+        __index=function(_,i) return methods[i] or entries()[i] end,
+        __newindex=function() error("use append/remove or assign the whole list") end
+    }),replace
+end
 local mt={}
 local function view(s,alias,level)
     local o=setmetatable({},mt)
@@ -286,6 +364,7 @@ function mt:__index(key)
             })
         end
     end
+    if key=="requirements" and requirementFields(s) then return requirements(s) end
     local m,nested=resolve(s,key)
     if nested then return view(s,nested,s.level) end
     if instance and m.references then error("definition references are not editable") end
@@ -300,6 +379,10 @@ function mt:__index(key)
 end
 function mt:__newindex(key,v)
     local s=state[self]
+    if key=="requirements" and requirementFields(s) then
+        local _,replace=requirements(s)
+        return replace(v)
+    end
     local m=assert(resolve(s,key),"assign a field")
     if instance then
         assert(s.level>0 and m.slk=="AbilityData" and
@@ -329,18 +412,22 @@ object=function(kind,id)
 end
 local instanceKind = {[refs.units]="unit", [refs.abilities]="ability", [refs.items]="item"}
 local function collection(kind)
+    local rows={}
+    -- Method names must not overlap valid four-character rawcodes.
+    function rows:ids() return call("ids",kind) end
     return setmetatable({},{
         __index=function(_,id)
+            if rows[id] then return rows[id] end
             if type(id)=="userdata" then
                 local expected=instanceKind[kind]
-                assert(expected and id:is_a(expected),"unexpected instance for collection")
+                assert((kind==refs.upgrades and id.kind=="upgrade") or (expected and id:is_a(expected)),"unexpected instance for collection")
                 id=id.type_id
             end
             return object(kind,id)
         end,
         __newindex=function() error("use derive or clone") end,
         __pairs=function()
-            local ids,i=call("ids",kind),0
+            local ids,i=rows:ids(),0
             return function()
                 i=i+1
                 local id=ids[i]

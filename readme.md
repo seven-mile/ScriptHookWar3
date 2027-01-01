@@ -4,6 +4,10 @@
 
 [写第一个 Mod](docs/modding/README.md) · [双包即时界面](docs/modding/ui.md) · [六客户端能力](docs/modding/clients.md) · [框架设计](docs/design/README.md) · [验证方法](tests/README.md) · [离线 ABI 工具](tools/README.md)
 
+## 许可
+
+ScriptHookWar3 的原创代码采用 [MIT 许可证](LICENSE)。第三方代码保留各自的许可。分发 `ScriptHookWar3.asi` 时，请一并保留 `LICENSE`、[第三方声明](THIRD_PARTY_NOTICES.txt) 和 CI 压缩包中的 `licenses/` 目录。自行构建时，可从对应 triplet 的 `share/<包名>/copyright` 收集依赖许可。
+
 ## 构建
 
 使用 Windows、Visual Studio 2022 或更新版本、MSVC C++ 工具、Windows SDK，以及已启用 MSBuild 集成的 vcpkg。项目默认 v143，其他工具集可传入对应的 PlatformToolset。依赖由 [vcpkg.json](vcpkg.json) 声明，两个目标均使用静态 triplet。
@@ -34,4 +38,4 @@ msbuild ScriptHookWar3.sln /p:Configuration=Release /p:Platform=x64
 
 只运行可信来源的包。Lua VM 隔离不构成安全沙箱，错误的 native 调用可能使游戏退出。使用新测试档，读档时保留同一客户端、插件和包集合。包版本和状态 schema 不能自动迁移存档。
 
-[融合示例](examples/fusion)演示运行时注册新兵种。[动态物编存读档](docs/modding/objects.md#存读档实验性)处于实验阶段，请保留备份。物编 Inspector、旧 C++ 菜单、散装 Lua 入口和完整热重载均不随本版提供。
+[融合示例](examples/fusion)演示运行时注册新兵种。[动态物编存读档](docs/modding/objects.md#存读档实验性)处于实验阶段，请保留备份。[Studio](docs/modding/ui.md#用-studio-比较实例和公开类型) 是可单独安装的 Lua Mod，可以在游戏中编辑选中实例及公开定义，按 Shift + ~ 打开 [Lua 控制台](docs/modding/ui.md#studio-控制台)。旧 C++ 菜单、散装 Lua 入口和完整热重载均不随本版提供。

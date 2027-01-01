@@ -138,6 +138,21 @@ units、abilities、items、upgrades 支持载图和对局编辑。buffs、upgra
 
 仅在 Data Stage 中，更底层的 `objects.unit("hfoo"):get("uhpm")` 和 `objects.ability("AHhb"):get("Hhb1", 2, 1)` 仍可用。需要显式选择编码时，使用 `:set(field, value, type, level, column)`。这个入口由作者自己负责物编类型和取值正确性。
 
+浏览列表只需要 ID 时，使用 `data.units:ids()` 取得排序后的快照。四个可编辑集合都支持此方法。它不会为每个 ID 创建对象代理。在当前事务继续添加对象不会改变已取出的 ID 列表。
+
+```lua
+local spell = data.abilities.AHhb
+local level = spell.levels[1]
+for _, m in ipairs(data.schema.abilities:fields(level)) do
+    if m.type == "real" then
+        local value = level[m.id]
+        -- value 仍可能为 nil
+    end
+end
+```
+
+`schema:fields(row)` 接收当前事务内同一家族的定义或等级行。它按普通字段和等级字段的区别、技能专用代码以及字段 ID 长度过滤。返回值是描述副本，不能保证该对象已有值或所有字段都能写入。跨帧只保留 ID、描述副本和普通 Lua 值。完整示例见 [Studio](ui.md#用-studio-比较实例和公开类型)。
+
 ## 在对局中读写
 
 [融合示例](../../examples/fusion)把步兵和火枪手合成新兵种，再让人族兵营可以训练它。配方与载图脚本使用同一套字段、引用和列表操作。后面这段代码适合写在 Session 的事件处理函数中。
@@ -237,6 +252,7 @@ end
 - `edit` 在创建、恢复、事件、定时器、帧和完成回调中可用。不要在 factory 或结束阶段写入。闭包报错时丢弃该次修改，按通常的脚本错误处理。JASS 操作、Lua 变量和游戏状态不在回滚范围内。
 - 只在闭包内操作 data、单位、技能、物品和列表。跨回调保存 ID 或普通 Lua 值，下一次重新查询。已结束的视图不能再读取或修改物编字段。
 - 同一 World 的各个包按实际调用顺序看到前面已成功求值的修改。下一个安全更新点一次发布这一批最终值。后写者可以改写同一字段，完成状态属于整批。完成回调中发起的编辑进入下一批。
+- 当前规则集可能限制可构建的类型。比如混乱之治下可以枚举到血法师 `Hblm`，但从它派生单位会导致整批运行期编辑被拒绝。技能的限制可能到挂载时才生效，发布成功后仍要检查 `u:add_ability(id)` 的返回值。
 - `rejected` 表示整批未切换原生源，下一次读取仍是原来发布的值。`fault` 表示原生发布中途失败，本局停止访问物编，需要重开。Session 结束即丢弃尚未送达的回调。
 - 编辑改变类型定义。已有实例是否变化取决于游戏。不要依赖自动迁移或完整的跨对象刷新。
 
@@ -257,3 +273,52 @@ end
 - **长提示**　请缩短单个字段的文本。[1.24e 批量发布长提示时曾崩溃](https://github.com/seven-mile/ScriptHookWar3/issues/14)，即使总量在预算内，也不能保证游戏能处理每个字段。
 
 [设计手册](../design/publication.md#session-物编快照)说明了恢复时机和失败处理。
+
+## 混合前置条件
+
+单位和科技的每个等级都可以同时要求建筑和科技。用当前物编视图里的定义作引用，数量对单位表示所需个数，对科技表示所需等级，省略时为 1。
+
+```lua
+local knight = data.units.hkni
+knight.requirements = {
+    {target = data.units.hhou, amount = 2},
+    {target = data.upgrades.Rhme, amount = 2},
+}
+local nextLevel = data.upgrades.Rhar.levels[2]
+nextLevel.requirements = knight.requirements
+nextLevel.requirements:remove(data.units.hhou)
+nextLevel.requirements:append{target = data.units.hbar}
+```
+
+赋值复制当前列表。与普通引用列表一样，按 1 起始索引读取，`remove` 删除所有匹配目标。条目是值副本，直接修改副本不会写回。用空表清除条件。无法唯一解析成单位或科技的目标保留四字节 ID，也能按 ID 移除。
+
+底层仍是单位的 `ureq/urqa` 和科技等级的 `greq/grqc`。数量不足时沿用最后一项，结构化写入时展开为一一对应的两列。读取不会改写原始串。实际接单由游戏决定，例如失去前置建筑不保证取消已排队的研究。
+
+## 玩家的科技进度
+
+在 Session 里，`player.upgrades.Rhme` 代表这个玩家的人族近战武器研究。研究开始前就能访问它，同一 Session 中同一玩家和 rawcode 得到同一对象，可以用作 Lua 表键。未知科技返回 nil。读档后从玩家和 rawcode 重新取得视图。
+
+`tech.pending_count` 读取玩家对该科技的预留数量。排队即预留，无须等到研究开始。取消事件回调内可能仍看到旧计数，移除研究建筑也可能延后释放预留。它不能告诉你哪座建筑正在研究，也不能表示进度百分比。
+
+在支持降级的版本，把等级降到零再升回来也不保证采用新发布的效果。攻击骰数实验中，同一个玩家恢复了原有加成，首次学习的另一名玩家才获得新的加成。
+
+例如从抽奖池选一项尚能研究的科技，直接奖励一级。让调用方决定随机数来源和没有可用选项时的补偿。
+
+```lua
+local function reward(player, roll)
+    local choices = {}
+    for _, id in ipairs({"Rhme", "Rhar", "Rhri"}) do
+        local tech = player.upgrades[id]
+        if tech and (tech.max_allowed == -1 or tech.level < tech.max_allowed) then
+            choices[#choices + 1] = tech
+        end
+    end
+    if #choices == 0 then return nil end
+    local tech = choices[1 + roll % #choices]
+    if tech:add_level(1) then return tech.type_id end
+end
+```
+
+- `level` 是只读的已完成等级。`add_level(n)` 请求增加非负等级，`set_level(n)` 请求达到指定非负等级。操作立即生效，不模拟扣费、排队或耗时。返回值表示是否完全达成，失败后应读回实际等级。1.20e、1.24e、1.27a 不支持降低等级。即使可以降级，也不要通过反复降升来刷新旧效果。
+- `max_allowed` 是原生玩家上限，允许写入 -1 或非负整数。设成 0 不撤销已生效的贡献，也不保证中止已经开始的研究。物编等级总数仍然有效。
+- 在物编事务内，`data.upgrades[tech]` 与 `data.upgrades[tech.type_id]` 指向同一个公开定义。修改它不会自动重算玩家历史。新科技要等到发布回调报告 applied 才能通过玩家查询。实例操作不会随物编事务回滚，见[龙血科技](../../examples/dragonblood/main.lua)。
