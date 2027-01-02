@@ -71,48 +71,28 @@ Host Adapter 的后台准备线程等待 `war3_loader.dll` 以完整匹配的身
 
 ## 延迟物化代码页
 
-匹配到 Reforged 3.0.1 后，[Host Adapter](../../src/host/host_adapter.cpp) 会启用
-[延迟代码页机制](../../src/host/code_pages.cpp)。主映像可执行节中的页在首次需要时才由 loader 物化明文。
-Host 不取得或恢复页写权限；代码写入遵循 Windows 原有的内存保护语义。
+匹配到 Reforged 3.0.1 后，[Host Adapter](../../src/host/host_adapter.cpp) 调用
+`host::EnableDeferredCodePages()`，一次性读取主映像可执行节、定位 `KiUserExceptionDispatcher`
+前部的异常前置槽地址并保存 `NtContinue`，不创建线程。
 
-启用只记录当前宿主的构建描述，不创建线程。第一次遇到冷页时，机制在短互斥内解析主映像的可执行节、
-定位 `KiUserExceptionDispatcher` 使用的异常前置槽，并保存现有的 `NtContinue` 入口。
-
-### 显式准备
-
-只读校验会先用 `VirtualQuery` 看保护位，`NOACCESS` 不会产生缺页；Detours 则会先改页保护再复制指令，
-使冷页在读取前已经可访问。两类消费者都需要先触发一次普通读取：
+只读校验先通过 `VirtualQuery` 检查页保护，Detours 则先改页保护再复制指令，两者在读取字节前都需要先把
+冷页物化为明文 `RX`：
 
 ```cpp
 bool host::MaterializeCode(const void* address, std::size_t size);
 ```
 
-该原语逐页准备给定范围内属于当前主映像可执行节的冷页；跨越页边界时逐页处理。映像几何建立后，已经
-可读的范围不占锁，也不修改异常槽；无法确认的页或保护状态返回失败。宿主未启用延迟页时它直接成功，
-Classic 构建不感知 loader。产品代码只在两个边界调用它：
+- 已可读范围走无锁快速路径，不触碰异常槽；非延迟页宿主上直接成功。
+- 遇到未物化的主映像可执行页时，在短 `SRWLOCK` 内保存 loader 当前异常处理器，以比较交换把槽临时换成
+  异常桥，逐页做一次普通字节读取，再以比较交换恢复原槽（若 loader 期间改写了槽则不覆盖）。
+- 异常桥仅匹配当前发起线程对目标页的这一次读缺页：清掉匹配门控后，把异常记录副本的访问类型改为取指并
+  转交 loader 原处理器，页变为可读后以原异常上下文调用 `NtContinue` 重试读取；其他异常一律直接转发。
+- Host 只负责冷页物化，不改变页写权限语义。
 
-- [Probe](../../src/engine/classic/probe.h) 先检查映像范围和页保护，再准备同一代码范围并执行原有字节校验。
-- [统一的 Detour 入口](../../src/engine/classic/detour.h) 先准备传入目标，再让 Detours 解析真实入口；
-  若解析结果不同，也准备该入口，之后由 Detours 自行修改和恢复页保护。
-
-### 按需异常槽
-
-遇到冷页的调用只在自己执行 `MaterializeCode` 时临时改写异常槽。桥只接管发起线程对指定页的第一次读
-缺页：它清掉匹配条件后，把异常记录副本中的访问类型改为取指并交给 loader 原处理器，由 loader 自己完成
-物化。页已经可读时，桥用原异常上下文恢复读取指令；其他线程、其他地址和非读异常都直接转交原处理器。
-
-一次调用结束后，机制以比较交换把槽恢复为原处理器。若 loader 已经把槽换成别的处理器，则不覆盖新值。
-进程不保留巡检线程，也不在两次需要之间占用异常槽。
-
-“异常槽可用”不代表整幅主映像已物化。重映射窗口中已经可读的加密 `RX` 页不会被误当作冷页；它是否达到
-目标构建的内容仍由 `Probe` 的字节校验决定。
-
-- 桥只在一次冷页准备期间存在，覆盖调用者给出的主映像执行节范围。`ReadProcessMemory`、
-  `WriteProcessMemory` 和直接写代码页不在准备路径内。
-- 受支持消费者是 `Probe` 和经统一入口的游戏内 Detour 安装。先改保护再读取且不调用准备入口的代码需要
-  自行准备；以后为 Reforged 启用的安装前结构检查也应经 `Probe` 或准备原语，再进入 Detour 安装。
-- 机制只在匹配的 Reforged 3.0.1 x64 宿主启用；异常槽定位依赖上述派发形态，其他宿主上的准备原语是
-  成功空操作。
+产品代码只在两个入口调用它：[Probe](../../src/engine/classic/probe.h)（先查映像边界、再物化与校验）和
+[统一 Detour 入口](../../src/engine/classic/detour.h)（先物化传入目标，经 `DetourCodeFromPointer`
+解析后若指向另一地址也先物化，再交由 Detours 自行修改保护并安装）。页内容是否符合目标构建仍由后续
+`Probe` 字节校验决定；异常槽定位依赖当前 `KiUserExceptionDispatcher` 前部的 RIP-relative 读取形态。
 
 ## ABI 的定位方法
 

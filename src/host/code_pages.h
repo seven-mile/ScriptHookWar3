@@ -1,9 +1,10 @@
 #pragma once
 
-#include "host/build.h"
+#include <cstddef>
 
 namespace host {
 
-void EnableDeferredCodePages(const HostBuild& build) noexcept;
+bool EnableDeferredCodePages() noexcept;
+bool MaterializeCode(const void* address, std::size_t size) noexcept;
 
 }  // namespace host

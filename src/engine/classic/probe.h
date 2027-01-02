@@ -1,7 +1,7 @@
 #pragma once
 #include "engine/classic/build.h"
 #include "engine/classic/memory.h"
-#include "host/materialize_code.h"
+#include "host/code_pages.h"
 #include <cstring>
 
 namespace classic::catalog {
