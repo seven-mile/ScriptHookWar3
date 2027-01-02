@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "host/code_pages.h"
 #include "host/host_adapter.h"
 #include "host/startup.h"
 
@@ -49,7 +50,12 @@ bool StartHostAdapter() noexcept {
     return false;
   }
 
+  if (!PrepareDeferredCodePages(*build)) {
+    g_state.store(State::Failed, std::memory_order_release);
+    return false;
+  }
   if (!PrepareStartupEnvironment(*build)) {
+    AbandonDeferredCodePages();
     g_state.store(State::Failed, std::memory_order_release);
     return false;
   }

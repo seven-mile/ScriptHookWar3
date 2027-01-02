@@ -209,6 +209,8 @@
     <ClInclude Include="src\pch.h" />
     <ClCompile Include="src\host\host_adapter.cpp" />
     <ClInclude Include="src\host\host_adapter.h" />
+    <ClCompile Include="src\host\code_pages.cpp" />
+    <ClInclude Include="src\host\code_pages.h" />
     <ClInclude Include="src\client_image.h" />
     <ClInclude Include="src\host\build.h" />
     <None Include="src\host\builds.inc" />
