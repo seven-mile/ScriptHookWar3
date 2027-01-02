@@ -1,12 +1,12 @@
 #include "pch.h"
 #include "engine/classic/adapter.h"
 #include "engine/classic/build.h"
+#include "engine/classic/detour.h"
 #include "engine/classic/memory.h"
 #include "engine/classic/objects/assets.h"
 #include "objects/source.h"
 #include <bit>
 #include "engine/classic/objects/objects.h"
-#include <detours/detours.h>
 
 namespace {
   void(__cdecl* clearLayers)();
@@ -66,8 +66,8 @@ bool AttachMapLayers(size_t base, const GameBuild& build) {
     return false;
   classic::bindArchive(base + archive->open, base + archive->close);
   clearLayers = reinterpret_cast<decltype(clearLayers)>(base + archive->clearLayers);
-  return DetourAttach(reinterpret_cast<PVOID*>(&clearLayers),
-                      reinterpret_cast<PVOID>(onClearLayers)) == NO_ERROR;
+  return classic::AttachDetour(reinterpret_cast<PVOID*>(&clearLayers),
+                               reinterpret_cast<PVOID>(onClearLayers)) == NO_ERROR;
 }
 
 // Return the native handle. Snapshot readers release it directly, while

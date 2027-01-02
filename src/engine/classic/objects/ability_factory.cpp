@@ -2,7 +2,7 @@
 #include "engine/classic/objects/variant_native.h"
 #include "engine/classic/inventory.h"
 #include "engine/classic/adapter.h"
-#include <detours/detours.h>
+#include "engine/classic/detour.h"
 #include <intrin.h>
 #include <utility>
 
@@ -88,8 +88,8 @@ namespace classic {
     if (!build.definitions || !build.abilityFactory.create) return true;
     factory = reinterpret_cast<void*>(base + build.abilityFactory.create);
     lookup = reinterpret_cast<void*>(base + build.definitions->ability);
-    return DetourAttach(&factory, build.stackGlobals ? PVOID(factoryStack) : PVOID(factoryFast)) == NO_ERROR &&
-           DetourAttach(&lookup, build.stackGlobals ? PVOID(lookupStack) : PVOID(lookupFast)) == NO_ERROR;
+    return classic::AttachDetour(&factory, build.stackGlobals ? PVOID(factoryStack) : PVOID(factoryFast)) == NO_ERROR &&
+           classic::AttachDetour(&lookup, build.stackGlobals ? PVOID(lookupStack) : PVOID(lookupFast)) == NO_ERROR;
   }
 
   bool ensurePublicAbility(uint32_t id) {

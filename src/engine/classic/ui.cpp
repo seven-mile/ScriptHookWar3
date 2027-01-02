@@ -1,9 +1,9 @@
 #include "pch.h"
 #include "engine/classic/probe.h"
 #include "engine/classic/adapter.h"
+#include "engine/classic/detour.h"
 #include "ui/host.h"
 #include "runtime/mod_session.h"
-#include <detours/detours.h>
 
 namespace {
   using Graphics = GameBuild::Graphics;
@@ -39,12 +39,12 @@ namespace {
 #ifndef _M_X64
     if (binding.callback == Graphics::Callback::EndScene) {
       scene = reinterpret_cast<EndScene>(entry);
-      return DetourAttach(reinterpret_cast<PVOID*>(&scene), reinterpret_cast<PVOID>(onScene)) == NO_ERROR;
+      return classic::AttachDetour(reinterpret_cast<PVOID*>(&scene), reinterpret_cast<PVOID>(onScene)) == NO_ERROR;
     }
 #endif
     if (binding.callback != Graphics::Callback::Submit) return false;
     submit = reinterpret_cast<Submit>(entry);
-    return DetourAttach(reinterpret_cast<PVOID*>(&submit), reinterpret_cast<PVOID>(onSubmit)) == NO_ERROR;
+    return classic::AttachDetour(reinterpret_cast<PVOID*>(&submit), reinterpret_cast<PVOID>(onSubmit)) == NO_ERROR;
   }
 
   bool install() {

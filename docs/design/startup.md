@@ -69,6 +69,31 @@ Host Adapter 的后台准备线程等待 `war3_loader.dll` 以完整匹配的身
 这条机制不安装异常处理器，不改变 `ntdll` 的异常派发槽，不申请可执行内存，不修改 loader 的代码页，也不
 改变页面保护。它只经过一次有界的模板扫描和队列记录写入。
 
+## 延迟物化代码页
+
+匹配到 Reforged 3.0.1 后，[Host Adapter](../../src/host/host_adapter.cpp) 调用
+`host::EnableDeferredCodePages()`，一次性读取主映像可执行节、定位 `KiUserExceptionDispatcher`
+前部的异常前置槽地址并保存 `NtContinue`，不创建线程。
+
+只读校验先通过 `VirtualQuery` 检查页保护，Detours 则先改页保护再复制指令，两者在读取字节前都需要先把
+冷页物化为明文 `RX`：
+
+```cpp
+bool host::MaterializeCode(const void* address, std::size_t size);
+```
+
+- 已可读范围走无锁快速路径，不触碰异常槽；非延迟页宿主上直接成功。
+- 遇到未物化的主映像可执行页时，在短 `SRWLOCK` 内保存 loader 当前异常处理器，以比较交换把槽临时换成
+  异常桥，逐页做一次普通字节读取，再以比较交换恢复原槽（若 loader 期间改写了槽则不覆盖）。
+- 异常桥仅匹配当前发起线程对目标页的这一次读缺页：清掉匹配门控后，把异常记录副本的访问类型改为取指并
+  转交 loader 原处理器，页变为可读后以原异常上下文调用 `NtContinue` 重试读取；其他异常一律直接转发。
+- Host 只负责冷页物化，不改变页写权限语义。
+
+产品代码只在两个入口调用它：[Probe](../../src/engine/classic/probe.h)（先查映像边界、再物化与校验）和
+[统一 Detour 入口](../../src/engine/classic/detour.h)（先物化传入目标，经 `DetourCodeFromPointer`
+解析后若指向另一地址也先物化，再交由 Detours 自行修改保护并安装）。页内容是否符合目标构建仍由后续
+`Probe` 字节校验决定；异常槽定位依赖当前 `KiUserExceptionDispatcher` 前部的 RIP-relative 读取形态。
+
 ## ABI 的定位方法
 
 这些字段来自运行中的队列布局和重复观察，不是从错误消息旁边直接抄地址：

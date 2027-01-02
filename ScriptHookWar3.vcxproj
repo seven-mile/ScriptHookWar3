@@ -124,6 +124,7 @@
     <ClCompile Include="src\engine\classic\adapter.cpp" />
     <ClInclude Include="src\engine\classic\adapter.h" />
     <ClInclude Include="src\engine\classic\build.h" />
+    <ClInclude Include="src\engine\classic\detour.h" />
     <ClInclude Include="src\engine\classic\probe.h" />
     <None Include="src\engine\classic\builds.inc" />
     <ClCompile Include="src\engine\classic\jass\agent.cpp" />
@@ -209,6 +210,8 @@
     <ClInclude Include="src\pch.h" />
     <ClCompile Include="src\host\host_adapter.cpp" />
     <ClInclude Include="src\host\host_adapter.h" />
+    <ClCompile Include="src\host\code_pages.cpp" />
+    <ClInclude Include="src\host\code_pages.h" />
     <ClInclude Include="src\client_image.h" />
     <ClInclude Include="src\host\build.h" />
     <None Include="src\host\builds.inc" />
