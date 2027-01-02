@@ -4,7 +4,6 @@
 
 namespace host {
 
-bool PrepareDeferredCodePages(const HostBuild& build) noexcept;
-void AbandonDeferredCodePages() noexcept;
+void EnableDeferredCodePages(const HostBuild& build) noexcept;
 
 }  // namespace host

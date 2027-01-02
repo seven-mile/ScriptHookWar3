@@ -50,15 +50,11 @@ bool StartHostAdapter() noexcept {
     return false;
   }
 
-  if (!host::PrepareDeferredCodePages(*build)) {
-    g_state.store(State::Failed, std::memory_order_release);
-    return false;
-  }
   if (!PrepareStartupEnvironment(*build)) {
-    host::AbandonDeferredCodePages();
     g_state.store(State::Failed, std::memory_order_release);
     return false;
   }
+  host::EnableDeferredCodePages(*build);
 
   g_state.store(State::Active, std::memory_order_release);
   return true;
