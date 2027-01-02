@@ -104,9 +104,10 @@ bool host::MaterializeCode(const void* address, std::size_t size);
 - [Probe](../../src/engine/classic/probe.h) 在判断某段代码可读前准备该段，校验仍按原有保护位和字节规则
   失败或通过。
 - 全部游戏内 Hook 安装通过 [统一的 Detour 入口](../../src/engine/classic/detour.h) 进入；它在
-  `DetourAttach` 前先让 Detours 解析跳板目标，再准备最终目标开始的 32 字节，覆盖跳转别名、常见 x64
-  头部改写和跨页读取。之后 Detours 自己调用 `VirtualProtect`、复制并写入指令、恢复保护，Host 不再包装
-  或改变这些系统调用。
+  `DetourAttach` 前先准备传入目标开始的 32 字节，再让 Detours 解析跳板目标；如果解析得到另一个真实
+  入口，也先准备该入口开始的 32 字节。这样 Detours 的解析本身不会提前读取冷页，跳转别名、常见 x64
+  头部改写和跨页读取也都经过准备入口。之后 Detours 自己调用 `VirtualProtect`、复制并写入指令、恢复
+  保护，Host 不再包装或改变这些系统调用。
 
 准备动作来自本次校验范围或 Hook 目标，不要求 Engine Adapter 另外列出待物化页。它也不决定哪些持久代码
 修改应当通过完整性检查。
@@ -116,7 +117,9 @@ bool host::MaterializeCode(const void* address, std::size_t size);
 机制从 `KiUserExceptionDispatcher` 的读取形态发现异常前置槽，不冻结一个 ntdll 偏移。后台对象先匹配
 主映像、loader 和 ntdll，读取只读映像几何，再保存 loader 当前处理器并接入只读桥。loader 之后替换该槽
 时，对象保留新处理器并重新接上桥。异常桥只在映像几何和原处理器发布完成后才让准备原语成功，因此启动期
-尚处于重映射窗口时可读到的未物化字节不会被当作成功结果。
+仍处于重映射窗口时，准备原语不会把已可读的加密 `RX` 页误认为需要物化；后续 `Probe` 的字节校验仍决定
+该页是否真正达到目标构建的内容。准备原语不要求启动队列先排空，也不把“异常桥已接上”解释为整个主映像
+已经物化完成。
 
 共享状态收在一个有明确启停生命周期的对象里：映像和节在发布前构造完成，`RX` 异常槽原处理器以
 release/acquire 发布给可能并发的异常回调；准备原语只观察状态并读取冻结几何。写路径删除后，不再有

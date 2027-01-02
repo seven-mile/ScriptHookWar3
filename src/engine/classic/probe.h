@@ -8,8 +8,12 @@ namespace classic::catalog {
   struct Probe {
     size_t base;
     const GameBuild& b;
+    bool inBounds(size_t offset, size_t bytes) const {
+      return offset < b.identity.imageSize &&
+             bytes <= b.identity.imageSize - offset;
+    }
     bool readable(size_t offset, size_t bytes, DWORD protections) const {
-      if (offset >= b.identity.imageSize || bytes > b.identity.imageSize - offset) return false;
+      if (!inBounds(offset, bytes)) return false;
       const auto address = base + offset;
       MEMORY_BASIC_INFORMATION page{};
       if (!VirtualQuery(reinterpret_cast<void*>(address), &page, sizeof(page)) ||
@@ -21,6 +25,7 @@ namespace classic::catalog {
     }
     static constexpr DWORD code = PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
     bool readableCode(size_t offset, size_t bytes) const {
+      if (!inBounds(offset, bytes)) return false;
       if (!host::MaterializeCode(reinterpret_cast<const void*>(base + offset), bytes)) return false;
       return readable(offset, bytes, code);
     }

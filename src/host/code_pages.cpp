@@ -5,14 +5,19 @@
 #include <atomic>
 #include <cstdint>
 #include <cstring>
-#include <utility>
-#include <vector>
+#include <type_traits>
 
 #ifdef _M_X64
 
 namespace {
 
 constexpr SIZE_T kPageSize = 0x1000;
+constexpr SIZE_T kMaxExecutableSections = 32;
+
+struct ExecutableSection {
+  uintptr_t base{};
+  SIZE_T size{};
+};
 
 using ExceptionSlotFn = void(NTAPI*)(PEXCEPTION_RECORD, PCONTEXT);
 using NtContinueFn = LONG(NTAPI*)(PCONTEXT, BOOLEAN);
@@ -52,8 +57,11 @@ private:
   uintptr_t slotAddress_{};
   std::atomic<PVOID> originalSlot_{};
   NtContinueFn ntContinue_{};
-  std::vector<std::pair<uintptr_t, SIZE_T>> executableSections_;
+  ExecutableSection executableSections_[kMaxExecutableSections]{};
+  SIZE_T executableSectionCount_{};
 };
+
+static_assert(std::is_trivially_destructible_v<DeferredCodeMaterializer>);
 
 DeferredCodeMaterializer g_materializer;
 
@@ -89,38 +97,31 @@ bool IsReadableProtection(DWORD protection) noexcept {
            PAGE_EXECUTE_WRITECOPY)) != 0;
 }
 
-SIZE_T ReadImageSize(uintptr_t base) noexcept {
-  if (!base) return 0;
+bool ReadImage(uintptr_t base, SIZE_T* imageSize,
+               ExecutableSection* executableSections,
+               SIZE_T executableSectionCapacity,
+               SIZE_T* executableSectionCount) noexcept {
+  if (!base || !imageSize) return false;
   IMAGE_DOS_HEADER dos{};
   if (!SafeRead(reinterpret_cast<const void*>(base), &dos, sizeof(dos)) ||
       dos.e_magic != IMAGE_DOS_SIGNATURE ||
       dos.e_lfanew < static_cast<LONG>(sizeof(IMAGE_DOS_HEADER)))
-    return 0;
+    return false;
   IMAGE_NT_HEADERS64 nt{};
   if (!SafeRead(reinterpret_cast<const void*>(base + dos.e_lfanew), &nt,
                 sizeof(nt)) ||
       nt.Signature != IMAGE_NT_SIGNATURE ||
       nt.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC)
-    return 0;
-  return nt.OptionalHeader.SizeOfImage;
-}
-
-bool ReadExecutableSections(
-    uintptr_t base, SIZE_T imageSize,
-    std::vector<std::pair<uintptr_t, SIZE_T>>& sections) noexcept {
-  sections.clear();
-  IMAGE_DOS_HEADER dos{};
-  if (!SafeRead(reinterpret_cast<const void*>(base), &dos, sizeof(dos)) ||
-      dos.e_magic != IMAGE_DOS_SIGNATURE ||
-      dos.e_lfanew < static_cast<LONG>(sizeof(IMAGE_DOS_HEADER)))
     return false;
-  IMAGE_NT_HEADERS64 nt{};
-  if (!SafeRead(reinterpret_cast<const void*>(base + dos.e_lfanew), &nt,
-                sizeof(nt)) ||
-      nt.Signature != IMAGE_NT_SIGNATURE ||
-      nt.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC ||
+  const SIZE_T mappedSize = nt.OptionalHeader.SizeOfImage;
+  if (!mappedSize) return false;
+  *imageSize = mappedSize;
+  if (!executableSections) return true;
+  if (!executableSectionCount || !executableSectionCapacity ||
       nt.FileHeader.NumberOfSections == 0)
     return false;
+  *executableSectionCount = 0;
+
   const uintptr_t table =
       base + dos.e_lfanew +
       FIELD_OFFSET(IMAGE_NT_HEADERS64, OptionalHeader) +
@@ -128,9 +129,11 @@ bool ReadExecutableSections(
   const SIZE_T tableSize =
       static_cast<SIZE_T>(nt.FileHeader.NumberOfSections) *
       sizeof(IMAGE_SECTION_HEADER);
-  if (table < base || table - base >= imageSize ||
-      tableSize > imageSize - (table - base))
+  if (table < base || table - base >= mappedSize ||
+      tableSize > mappedSize - (table - base))
     return false;
+
+  SIZE_T count = 0;
   for (WORD index = 0; index < nt.FileHeader.NumberOfSections; ++index) {
     IMAGE_SECTION_HEADER section{};
     if (!SafeRead(
@@ -142,14 +145,16 @@ bool ReadExecutableSections(
     SIZE_T size = section.Misc.VirtualSize
                       ? section.Misc.VirtualSize
                       : section.SizeOfRawData;
-    if (section.VirtualAddress >= imageSize) return false;
+    if (section.VirtualAddress >= mappedSize) return false;
     const SIZE_T available =
-        imageSize - static_cast<SIZE_T>(section.VirtualAddress);
+        mappedSize - static_cast<SIZE_T>(section.VirtualAddress);
     if (size > available) size = available;
-    if (size)
-      sections.emplace_back(base + section.VirtualAddress, size);
+    if (!size) continue;
+    if (count == executableSectionCapacity) return false;
+    executableSections[count++] = {base + section.VirtualAddress, size};
   }
-  return !sections.empty();
+  *executableSectionCount = count;
+  return count != 0;
 }
 
 bool LocateExceptionSlot(uintptr_t ntdllBase, SIZE_T ntdllSize,
@@ -183,10 +188,11 @@ bool LocateExceptionSlot(uintptr_t ntdllBase, SIZE_T ntdllSize,
 }
 
 bool ContainsExecutableAddress(
-    const std::vector<std::pair<uintptr_t, SIZE_T>>& sections,
+    const ExecutableSection* sections, SIZE_T count,
     uintptr_t address) noexcept {
-  for (const auto& [base, size] : sections) {
-    if (ContainsAddress(base, size, address)) return true;
+  for (SIZE_T index = 0; index < count; ++index) {
+    if (ContainsAddress(sections[index].base, sections[index].size, address))
+      return true;
   }
   return false;
 }
@@ -253,14 +259,13 @@ bool DeferredCodeMaterializer::PrepareGeometry() noexcept {
   imageBase_ = reinterpret_cast<uintptr_t>(image);
   loaderBase_ = reinterpret_cast<uintptr_t>(loader);
   ntdllBase_ = reinterpret_cast<uintptr_t>(ntdll);
-  imageSize_ = ReadImageSize(imageBase_);
-  loaderSize_ = ReadImageSize(loaderBase_);
-  ntdllSize_ = ReadImageSize(ntdllBase_);
   ntContinue_ = reinterpret_cast<NtContinueFn>(
       GetProcAddress(ntdll, "NtContinue"));
-  return imageSize_ && loaderSize_ && ntdllSize_ && ntContinue_ &&
-         ReadExecutableSections(imageBase_, imageSize_,
-                                executableSections_) &&
+  return ntContinue_ &&
+         ReadImage(imageBase_, &imageSize_, executableSections_,
+                   kMaxExecutableSections, &executableSectionCount_) &&
+         ReadImage(loaderBase_, &loaderSize_, nullptr, 0, nullptr) &&
+         ReadImage(ntdllBase_, &ntdllSize_, nullptr, 0, nullptr) &&
          LocateExceptionSlot(ntdllBase_, ntdllSize_, &slotAddress_);
 }
 
@@ -321,7 +326,8 @@ bool DeferredCodeMaterializer::Materialize(
   const uintptr_t last =
       (firstAddress + size - 1) & ~(static_cast<uintptr_t>(kPageSize) - 1);
   for (uintptr_t page = first;; page += kPageSize) {
-    if (ContainsExecutableAddress(executableSections_, page)) {
+    if (ContainsExecutableAddress(executableSections_,
+                                  executableSectionCount_, page)) {
       DWORD protection = 0;
       if (!QueryProtection(page, &protection) ||
           (protection & PAGE_GUARD))
@@ -355,7 +361,8 @@ void DeferredCodeMaterializer::HandleException(
       static_cast<uintptr_t>(record->ExceptionInformation[1]);
   const uintptr_t instructionAddress =
       static_cast<uintptr_t>(context->Rip);
-  if (!ContainsExecutableAddress(executableSections_, faultAddress) ||
+  if (!ContainsExecutableAddress(executableSections_, executableSectionCount_,
+                                 faultAddress) ||
       ContainsAddress(imageBase_, imageSize_, instructionAddress) ||
       ContainsAddress(loaderBase_, loaderSize_, instructionAddress)) {
     original(record, context);
@@ -380,9 +387,7 @@ void DeferredCodeMaterializer::HandleException(
     return;
   }
 
-  CONTEXT resume = *context;
-  resume.ContextFlags = CONTEXT_ALL;
-  ntContinue_(&resume, FALSE);
+  if (ntContinue_(context, FALSE) != 0) original(record, context);
 }
 
 void DeferredCodeMaterializer::Stop() noexcept {
