@@ -2,5 +2,9 @@
 
 #include "host/build.h"
 
-bool PrepareDeferredCodePages(const host::HostBuild& build) noexcept;
+namespace host {
+
+bool PrepareDeferredCodePages(const HostBuild& build) noexcept;
 void AbandonDeferredCodePages() noexcept;
+
+}  // namespace host

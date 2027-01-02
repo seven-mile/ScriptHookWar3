@@ -8,6 +8,7 @@
 #include "engine/classic/jass/vm.h"
 #include "engine/classic/jass/call.h"
 #include "engine/classic/jass/callback_session.h"
+#include "engine/classic/detour.h"
 #include "runtime/mod_session.h"
 #include "ui/host.h"
 
@@ -129,10 +130,10 @@ bool InstallSessionHooks(size_t base, const GameBuild& build) {
                              !classic::attachAbilityFactory(base, build))) ||
       (build.hasInstances() && !classic::attachGrants(base, build)) ||
       !AttachObjectLoader(base, build) ||
-      DetourAttach(reinterpret_cast<PVOID*>(&internString),
-                   reinterpret_cast<PVOID>(OnInternString)) != NO_ERROR ||
-      DetourAttach(reinterpret_cast<PVOID*>(&update), reinterpret_cast<PVOID>(OnUpdate)) != NO_ERROR ||
-      DetourAttach(reinterpret_cast<PVOID*>(&reset), reinterpret_cast<PVOID>(OnReset)) != NO_ERROR) {
+      classic::AttachDetour(reinterpret_cast<PVOID*>(&internString),
+                            reinterpret_cast<PVOID>(OnInternString)) != NO_ERROR ||
+      classic::AttachDetour(reinterpret_cast<PVOID*>(&update), reinterpret_cast<PVOID>(OnUpdate)) != NO_ERROR ||
+      classic::AttachDetour(reinterpret_cast<PVOID*>(&reset), reinterpret_cast<PVOID>(OnReset)) != NO_ERROR) {
     DetourTransactionAbort();
     OutputDebugStringA("ScriptHookWar3: hook staging aborted\n");
     return false;

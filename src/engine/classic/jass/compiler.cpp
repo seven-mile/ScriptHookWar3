@@ -4,6 +4,7 @@
 #include "engine/classic/memory.h"
 #include "engine/classic/objects/assets.h"
 #include "engine/classic/jass/symbols.h"
+#include "engine/classic/detour.h"
 #include "engine/classic/jass/vm.h"
 #include "lua/compile.h"
 #include <algorithm>
@@ -126,7 +127,7 @@ bool AttachScriptCompiler(size_t base, const GameBuild& build) {
   if (MemRead<uint32_t>(address) != build.scriptReader.prefix) return false;
   auto attach = [address](auto& original, auto hook) {
     original = reinterpret_cast<std::remove_reference_t<decltype(original)>>(address);
-    return DetourAttach(reinterpret_cast<void**>(&original), reinterpret_cast<void*>(hook)) == NO_ERROR;
+    return classic::AttachDetour(reinterpret_cast<void**>(&original), reinterpret_cast<void*>(hook)) == NO_ERROR;
   };
 #ifndef _M_X64
   if (build.scriptReader.abi == ScriptReaderAbi::NextSource) return attach(nextSource, OnNextSource);

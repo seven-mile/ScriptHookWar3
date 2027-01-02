@@ -12,6 +12,7 @@
 #include "objects/snapshot_codec.h"
 #include "engine/classic/objects/objects.h"
 #include "engine/classic/objects/assets.h"
+#include "engine/classic/detour.h"
 #include "runtime/mod_session.h"
 #include <bit>
 #include <detours/detours.h>
@@ -317,9 +318,9 @@ bool AttachObjectLoader(size_t base, const GameBuild& build) {
   for (const auto& spec : objects::families)
     fileVtables[spec.kind] = base + layout.files[spec.kind];
   streamVtable = base + layout.streamVtable;
-  if (DetourAttach(reinterpret_cast<PVOID*>(&layer), reinterpret_cast<PVOID>(OnLayer)) != NO_ERROR)
+  if (classic::AttachDetour(reinterpret_cast<PVOID*>(&layer), reinterpret_cast<PVOID>(OnLayer)) != NO_ERROR)
     return false;
-  return DetourAttach(reinterpret_cast<PVOID*>(&original), reinterpret_cast<PVOID>(OnLoad)) ==
+  return classic::AttachDetour(reinterpret_cast<PVOID*>(&original), reinterpret_cast<PVOID>(OnLoad)) ==
          NO_ERROR;
 }
 

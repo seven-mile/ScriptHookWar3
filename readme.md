@@ -28,7 +28,8 @@ msbuild ScriptHookWar3.sln /p:Configuration=Release /p:Platform=x64
 
 3.0.1.24371 x64 的启动环境由 [Host Adapter](src/host/host_adapter.cpp) 按
 [版本表](src/host/builds.inc)匹配；启动工作队列采用该构建的完成策略，不启用可选后台任务。
-主映像中按需物化的可执行页也在这层按普通读写和 `VirtualProtect` 语义透明取得，插件无需逐页指定入口。
+主映像中按需物化的可执行页也由这层处理；普通读取、代码校验和现有 Hook 安装入口会在读取前取得真实明文，
+插件无需逐页指定入口或自行解密。
 同一个 Engine Adapter 支持该版本的 [Session、JASS native 与回调](docs/modding/clients.md#reforged)。
 
 ## 安装与确认

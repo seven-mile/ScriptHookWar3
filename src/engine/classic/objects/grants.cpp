@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "engine/classic/inventory.h"
+#include "engine/classic/detour.h"
 #include "engine/classic/objects/objects.h"
 #include <detours/detours.h>
 
@@ -145,7 +146,7 @@ namespace classic {
     if (abi.declaredId) {
       if (!abi.removeGrant) return false;
       removeAbility = Remove(base + abi.removeGrant);
-      return DetourAttach(reinterpret_cast<void**>(&removeAbility), PVOID(remove)) == NO_ERROR;
+      return classic::AttachDetour(reinterpret_cast<void**>(&removeAbility), PVOID(remove)) == NO_ERROR;
     }
 #ifdef _M_X64
     return false;
@@ -159,9 +160,9 @@ namespace classic {
     wear = reinterpret_cast<void*>(call);
     resume = reinterpret_cast<void*>(call + 5);
     text = Text(call + 5 + MemRead<int>(call + 1));
-    return DetourAttach(reinterpret_cast<void**>(&create), PVOID(created)) == NO_ERROR &&
-           DetourAttach(reinterpret_cast<void**>(&load), PVOID(loaded)) == NO_ERROR &&
-           DetourAttach(&wear, PVOID(wearText)) == NO_ERROR;
+    return classic::AttachDetour(reinterpret_cast<void**>(&create), PVOID(created)) == NO_ERROR &&
+           classic::AttachDetour(reinterpret_cast<void**>(&load), PVOID(loaded)) == NO_ERROR &&
+           classic::AttachDetour(&wear, PVOID(wearText)) == NO_ERROR;
 #endif
   }
 }

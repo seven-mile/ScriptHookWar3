@@ -4,6 +4,7 @@
 #include "engine/classic/memory.h"
 #include "engine/classic/jass/call.h"
 #include "engine/classic/objects/publication_native.h"
+#include "engine/classic/detour.h"
 #include <detours/detours.h>
 #include <cmath>
 #include <numbers>
@@ -75,7 +76,7 @@ namespace classic {
 
   bool attachAppearance(Ptr base, const GameBuild& build) {
     original = reinterpret_cast<Refresh>(base + build.appearance.itemRefresh);
-    return DetourAttach(reinterpret_cast<PVOID*>(&original), reinterpret_cast<PVOID>(refreshItem)) == NO_ERROR;
+    return classic::AttachDetour(reinterpret_cast<PVOID*>(&original), reinterpret_cast<PVOID>(refreshItem)) == NO_ERROR;
   }
 
   uint32_t itemType(Ptr item) { return MemRead<uint32_t>(item + g_build->appearance.itemType); }

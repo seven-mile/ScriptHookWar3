@@ -1,6 +1,7 @@
 #pragma once
 #include "engine/classic/build.h"
 #include "engine/classic/memory.h"
+#include "host/materialize_code.h"
 #include <cstring>
 
 namespace classic::catalog {
@@ -20,6 +21,7 @@ namespace classic::catalog {
     }
     static constexpr DWORD code = PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
     bool readableCode(size_t offset, size_t bytes) const {
+      if (!host::MaterializeCode(reinterpret_cast<const void*>(base + offset), bytes)) return false;
       return readable(offset, bytes, code);
     }
     bool pointsTo(size_t slot, size_t target) const {

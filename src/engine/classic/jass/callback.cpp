@@ -7,6 +7,7 @@
 #include "engine/classic/jass/vm.h"
 #include "engine/classic/jass/callback_session.h"
 #include "engine/classic/jass/symbols.h"
+#include "engine/classic/detour.h"
 #include "runtime/mod_session.h"
 
 #include <detours/detours.h>
@@ -236,8 +237,8 @@ bool AttachCallbackHooks(size_t base, const GameBuild& build) {
   nameOf = reinterpret_cast<Name>(base + build.codeName);
   resolve = reinterpret_cast<Resolve>(base + build.resolveCode);
   loadReturn = base + build.readCodeCall + 5;
-  return (build.reverseInsert || DetourAttach(reinterpret_cast<PVOID*>(&nameOf), reinterpret_cast<PVOID>(SaveName)) == NO_ERROR) &&
-         DetourAttach(reinterpret_cast<PVOID*>(&resolve), reinterpret_cast<PVOID>(LoadCode)) == NO_ERROR;
+  return (build.reverseInsert || classic::AttachDetour(reinterpret_cast<PVOID*>(&nameOf), reinterpret_cast<PVOID>(SaveName)) == NO_ERROR) &&
+         classic::AttachDetour(reinterpret_cast<PVOID*>(&resolve), reinterpret_cast<PVOID>(LoadCode)) == NO_ERROR;
 }
 
 size_t SelectedScriptVM() { return selectedVM; }

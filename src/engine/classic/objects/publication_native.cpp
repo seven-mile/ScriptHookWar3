@@ -3,6 +3,7 @@
 #include "engine/classic/build.h"
 #include "engine/classic/memory.h"
 #include "engine/classic/objects/publication_native.h"
+#include "engine/classic/detour.h"
 #include "objects/rawcode.h"
 #include <detours/detours.h>
 #include <intrin.h>
@@ -114,7 +115,7 @@ namespace classic::publication {
       return false;
     auto attach = [&](auto& original, auto detour) {
       original = native<std::remove_reference_t<decltype(original)>>(l.path);
-      return DetourAttach(reinterpret_cast<PVOID*>(&original), reinterpret_cast<PVOID>(detour));
+      return classic::AttachDetour(reinterpret_cast<PVOID*>(&original), reinterpret_cast<PVOID>(detour));
     };
     auto attachPath = [&]() -> LONG {
       switch (l.pathAbi) {
@@ -125,9 +126,9 @@ namespace classic::publication {
       return ERROR_INVALID_PARAMETER;
     };
     if (DetourUpdateThread(GetCurrentThread()) != NO_ERROR ||
-        DetourAttach(reinterpret_cast<PVOID*>(&countRows), reinterpret_cast<PVOID>(filteredCount)) !=
+        classic::AttachDetour(reinterpret_cast<PVOID*>(&countRows), reinterpret_cast<PVOID>(filteredCount)) !=
             NO_ERROR ||
-        DetourAttach(reinterpret_cast<PVOID*>(&readRow), reinterpret_cast<PVOID>(filteredRow)) !=
+        classic::AttachDetour(reinterpret_cast<PVOID*>(&readRow), reinterpret_cast<PVOID>(filteredRow)) !=
             NO_ERROR ||
         attachPath() != NO_ERROR) {
       DetourTransactionAbort();

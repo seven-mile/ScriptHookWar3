@@ -3,6 +3,7 @@
 #include "engine/classic/objects/publication_native.h"
 #include "engine/classic/ability.h"
 #include "engine/classic/adapter.h"
+#include "engine/classic/detour.h"
 #include <detours/detours.h>
 #include <intrin.h>
 #include <utility>
@@ -38,7 +39,7 @@ namespace classic {
   bool attachVariants(size_t base, const GameBuild& build) {
     if (!build.definitions || !build.variant.insert) return true;
     insert = reinterpret_cast<Insert>(base + build.variant.insert);
-    return DetourAttach(reinterpret_cast<PVOID*>(&insert), reinterpret_cast<PVOID>(allocate)) == NO_ERROR;
+    return classic::AttachDetour(reinterpret_cast<PVOID*>(&insert), reinterpret_cast<PVOID>(allocate)) == NO_ERROR;
   }
 
   constexpr auto cache = GameBuild::VariantLayout::cached;
