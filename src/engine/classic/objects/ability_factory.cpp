@@ -3,7 +3,6 @@
 #include "engine/classic/inventory.h"
 #include "engine/classic/adapter.h"
 #include "engine/classic/detour.h"
-#include <detours/detours.h>
 #include <intrin.h>
 #include <utility>
 

@@ -4,7 +4,6 @@
 #include "engine/classic/detour.h"
 #include "ui/host.h"
 #include "runtime/mod_session.h"
-#include <detours/detours.h>
 
 namespace {
   using Graphics = GameBuild::Graphics;

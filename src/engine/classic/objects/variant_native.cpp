@@ -4,7 +4,6 @@
 #include "engine/classic/ability.h"
 #include "engine/classic/adapter.h"
 #include "engine/classic/detour.h"
-#include <detours/detours.h>
 #include <intrin.h>
 #include <utility>
 

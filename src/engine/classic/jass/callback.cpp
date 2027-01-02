@@ -10,7 +10,6 @@
 #include "engine/classic/detour.h"
 #include "runtime/mod_session.h"
 
-#include <detours/detours.h>
 #include <intrin.h>
 #include <deque>
 #include "engine/classic/objects/objects.h"

@@ -44,7 +44,7 @@ private:
   bool TouchPage(uintptr_t page) noexcept;
 
   std::atomic<State> state_{State::Idle};
-  std::atomic<const host::HostBuild*> build_{};
+  const host::HostBuild* build_{};
   HANDLE stopEvent_{};
   HANDLE workerThread_{};
 
@@ -68,13 +68,6 @@ DeferredCodeMaterializer g_materializer;
 void NTAPI ExceptionBridge(PEXCEPTION_RECORD record,
                            PCONTEXT context) noexcept {
   g_materializer.HandleException(record, context);
-}
-
-bool SafeRead(const void* source, void* destination, SIZE_T size) noexcept {
-  SIZE_T copied = 0;
-  return ReadProcessMemory(GetCurrentProcess(), source, destination, size,
-                           &copied) != FALSE &&
-         copied == size;
 }
 
 bool QueryProtection(uintptr_t address, DWORD* protection) noexcept {
@@ -103,14 +96,14 @@ bool ReadImage(uintptr_t base, SIZE_T* imageSize,
                SIZE_T* executableSectionCount) noexcept {
   if (!base || !imageSize) return false;
   IMAGE_DOS_HEADER dos{};
-  if (!SafeRead(reinterpret_cast<const void*>(base), &dos, sizeof(dos)) ||
-      dos.e_magic != IMAGE_DOS_SIGNATURE ||
+  memcpy(&dos, reinterpret_cast<const void*>(base), sizeof(dos));
+  if (dos.e_magic != IMAGE_DOS_SIGNATURE ||
       dos.e_lfanew < static_cast<LONG>(sizeof(IMAGE_DOS_HEADER)))
     return false;
   IMAGE_NT_HEADERS64 nt{};
-  if (!SafeRead(reinterpret_cast<const void*>(base + dos.e_lfanew), &nt,
-                sizeof(nt)) ||
-      nt.Signature != IMAGE_NT_SIGNATURE ||
+  memcpy(&nt, reinterpret_cast<const void*>(base + dos.e_lfanew),
+         sizeof(nt));
+  if (nt.Signature != IMAGE_NT_SIGNATURE ||
       nt.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC)
     return false;
   const SIZE_T mappedSize = nt.OptionalHeader.SizeOfImage;
@@ -136,11 +129,10 @@ bool ReadImage(uintptr_t base, SIZE_T* imageSize,
   SIZE_T count = 0;
   for (WORD index = 0; index < nt.FileHeader.NumberOfSections; ++index) {
     IMAGE_SECTION_HEADER section{};
-    if (!SafeRead(
-            reinterpret_cast<const void*>(
-                table + index * sizeof(IMAGE_SECTION_HEADER)),
-            &section, sizeof(section)))
-      return false;
+    memcpy(&section,
+           reinterpret_cast<const void*>(
+               table + index * sizeof(IMAGE_SECTION_HEADER)),
+           sizeof(section));
     if (!(section.Characteristics & IMAGE_SCN_MEM_EXECUTE)) continue;
     SIZE_T size = section.Misc.VirtualSize
                       ? section.Misc.VirtualSize
@@ -166,9 +158,7 @@ bool LocateExceptionSlot(uintptr_t ntdllBase, SIZE_T ntdllSize,
       !ContainsAddress(ntdllBase, ntdllSize, dispatcher))
     return false;
   BYTE code[40]{};
-  if (!SafeRead(reinterpret_cast<const void*>(dispatcher), code,
-                sizeof(code)))
-    return false;
+  memcpy(code, reinterpret_cast<const void*>(dispatcher), sizeof(code));
   for (SIZE_T index = 0; index + 7 <= ARRAYSIZE(code); ++index) {
     if (code[index] != 0x48 || code[index + 1] != 0x8b ||
         (code[index + 2] & 0xc7) != 0x05)
@@ -179,6 +169,7 @@ bool LocateExceptionSlot(uintptr_t ntdllBase, SIZE_T ntdllSize,
         dispatcher + index + 7 +
         static_cast<uintptr_t>(static_cast<intptr_t>(displacement));
     if (!ContainsAddress(ntdllBase, ntdllSize, candidate) ||
+        candidate % sizeof(PVOID) != 0 ||
         ntdllSize - (candidate - ntdllBase) < sizeof(PVOID))
       continue;
     *slotAddress = candidate;
@@ -210,9 +201,10 @@ bool WriteExceptionSlot(uintptr_t slotAddress, PVOID value) noexcept {
 }
 
 bool ReadExceptionSlot(uintptr_t slotAddress, PVOID* value) noexcept {
-  return slotAddress &&
-         SafeRead(reinterpret_cast<const void*>(slotAddress), value,
-                  sizeof(*value));
+  if (!slotAddress || !value) return false;
+  *value = ReadPointerAcquire(
+      reinterpret_cast<PVOID const volatile*>(slotAddress));
+  return true;
 }
 
 }  // namespace
@@ -224,7 +216,7 @@ bool DeferredCodeMaterializer::Start(
                                       std::memory_order_acq_rel))
     return expected == State::Preparing || expected == State::Active;
 
-  build_.store(&build, std::memory_order_release);
+  build_ = &build;
   stopEvent_ = CreateEventW(nullptr, TRUE, FALSE, nullptr);
   if (!stopEvent_) {
     state_.store(State::Failed, std::memory_order_release);
@@ -247,7 +239,7 @@ DWORD WINAPI DeferredCodeMaterializer::WorkerEntry(
 }
 
 bool DeferredCodeMaterializer::PrepareGeometry() noexcept {
-  const host::HostBuild* build = build_.load(std::memory_order_acquire);
+  const host::HostBuild* build = build_;
   if (!build) return false;
   const HMODULE image = GetModuleHandleW(nullptr);
   if (client::identify(image) != build->host) return false;
@@ -270,24 +262,37 @@ bool DeferredCodeMaterializer::PrepareGeometry() noexcept {
 }
 
 DWORD DeferredCodeMaterializer::Worker() noexcept {
+  if (state_.load(std::memory_order_acquire) != State::Preparing) return 0;
+
   while (!PrepareGeometry()) {
-    if (WaitForSingleObject(stopEvent_, 10) != WAIT_TIMEOUT) return 0;
+    if (state_.load(std::memory_order_acquire) != State::Preparing ||
+        WaitForSingleObject(stopEvent_, 10) != WAIT_TIMEOUT)
+      return 0;
   }
 
   PVOID current = nullptr;
   while (WaitForSingleObject(stopEvent_, 2) == WAIT_TIMEOUT) {
     if (ReadExceptionSlot(slotAddress_, &current) && current) break;
   }
-  if (!current || WaitForSingleObject(stopEvent_, 0) != WAIT_TIMEOUT)
+  if (state_.load(std::memory_order_acquire) != State::Preparing ||
+      !current || WaitForSingleObject(stopEvent_, 0) != WAIT_TIMEOUT)
     return 0;
 
   originalSlot_.store(current, std::memory_order_release);
-  if (!WriteExceptionSlot(slotAddress_,
-                          reinterpret_cast<PVOID>(ExceptionBridge))) {
+  if (!WriteExceptionSlot(
+          slotAddress_, reinterpret_cast<PVOID>(ExceptionBridge))) {
     state_.store(State::Failed, std::memory_order_release);
     return 1;
   }
-  state_.store(State::Active, std::memory_order_release);
+  State expected = State::Preparing;
+  if (!state_.compare_exchange_strong(expected, State::Active,
+                                      std::memory_order_acq_rel)) {
+    PVOID observed = nullptr;
+    if (ReadExceptionSlot(slotAddress_, &observed) &&
+        observed == reinterpret_cast<PVOID>(ExceptionBridge))
+      WriteExceptionSlot(slotAddress_, current);
+    return 0;
+  }
 
   while (WaitForSingleObject(stopEvent_, 20) == WAIT_TIMEOUT) {
     PVOID observed = nullptr;
@@ -297,6 +302,14 @@ DWORD DeferredCodeMaterializer::Worker() noexcept {
     originalSlot_.store(observed, std::memory_order_release);
     WriteExceptionSlot(slotAddress_,
                        reinterpret_cast<PVOID>(ExceptionBridge));
+  }
+
+  PVOID observed = nullptr;
+  if (ReadExceptionSlot(slotAddress_, &observed) &&
+      observed == reinterpret_cast<PVOID>(ExceptionBridge)) {
+    const PVOID original =
+        originalSlot_.load(std::memory_order_acquire);
+    if (original) WriteExceptionSlot(slotAddress_, original);
   }
   return 0;
 }
@@ -395,21 +408,6 @@ void DeferredCodeMaterializer::Stop() noexcept {
   if (state == State::Idle) return;
   state_.store(State::Stopped, std::memory_order_release);
   if (stopEvent_) SetEvent(stopEvent_);
-  if (workerThread_) {
-    WaitForSingleObject(workerThread_, INFINITE);
-    CloseHandle(workerThread_);
-    workerThread_ = nullptr;
-  }
-  PVOID current = nullptr;
-  if (ReadExceptionSlot(slotAddress_, &current) &&
-      current == reinterpret_cast<PVOID>(ExceptionBridge)) {
-    const PVOID original = originalSlot_.load(std::memory_order_acquire);
-    if (original) WriteExceptionSlot(slotAddress_, original);
-  }
-  if (stopEvent_) {
-    CloseHandle(stopEvent_);
-    stopEvent_ = nullptr;
-  }
 }
 
 #endif

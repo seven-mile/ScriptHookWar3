@@ -7,7 +7,6 @@
 #include "objects/source.h"
 #include <bit>
 #include "engine/classic/objects/objects.h"
-#include <detours/detours.h>
 
 namespace {
   void(__cdecl* clearLayers)();

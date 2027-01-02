@@ -12,9 +12,6 @@
 #include "runtime/mod_session.h"
 #include "ui/host.h"
 
-#include <detours/detours.h>
-
-
 namespace {
   // Forward both floats through XMM registers on Win64. Win32 forwards their stack bits.
 #ifdef _M_X64

@@ -5,7 +5,6 @@
 #include "engine/classic/jass/call.h"
 #include "engine/classic/objects/publication_native.h"
 #include "engine/classic/detour.h"
-#include <detours/detours.h>
 #include <cmath>
 #include <numbers>
 

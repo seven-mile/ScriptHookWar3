@@ -15,7 +15,6 @@
 #include "engine/classic/detour.h"
 #include "runtime/mod_session.h"
 #include <bit>
-#include <detours/detours.h>
 #include <filesystem>
 #include <memory>
 #include <utility>

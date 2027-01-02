@@ -8,7 +8,6 @@
 #include "engine/classic/jass/vm.h"
 #include "lua/compile.h"
 #include <algorithm>
-#include <detours/detours.h>
 #include <deque>
 #include <list>
 

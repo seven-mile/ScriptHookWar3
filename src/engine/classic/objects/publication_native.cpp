@@ -5,7 +5,6 @@
 #include "engine/classic/objects/publication_native.h"
 #include "engine/classic/detour.h"
 #include "objects/rawcode.h"
-#include <detours/detours.h>
 #include <intrin.h>
 #include <map>
 #include <type_traits>

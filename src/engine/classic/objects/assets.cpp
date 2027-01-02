@@ -7,7 +7,6 @@
 #include <StormLib.h>
 #include "engine/classic/objects/assets.h"
 #include "engine/classic/detour.h"
-#include <detours/detours.h>
 #include <memory>
 #include <atomic>
 #include <cstring>

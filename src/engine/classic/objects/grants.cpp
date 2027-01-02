@@ -2,7 +2,6 @@
 #include "engine/classic/inventory.h"
 #include "engine/classic/detour.h"
 #include "engine/classic/objects/objects.h"
-#include <detours/detours.h>
 
 namespace classic {
   namespace {
